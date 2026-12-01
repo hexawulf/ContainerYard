@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Download, Play, Pause, ExternalLink, Search } from "lucide-react";
 import { API_BASE } from "@/lib/api";
+import { useAuth } from "@/components/AuthGate";
 import { SavedSearches } from "@/components/SavedSearches";
 import { LogBookmarks } from "@/components/LogBookmarks";
 
@@ -32,6 +33,7 @@ interface LogsDrawerProps {
   containerName: string;
   initialJumpTimestamp?: string | null;
   initialJumpMetric?: "cpu" | "mem" | "net" | null;
+  initialGrep?: string | null;
 }
 
 export function LogsDrawer({
@@ -42,7 +44,10 @@ export function LogsDrawer({
   containerName,
   initialJumpTimestamp,
   initialJumpMetric,
+  initialGrep,
 }: LogsDrawerProps) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "ADMIN";
   const [grep, setGrep] = useState("");
   const [tail, setTail] = useState("500");
   const [since, setSince] = useState("3600");
@@ -64,19 +69,22 @@ export function LogsDrawer({
     isPausedRef.current = isPaused;
   }, [isPaused]);
 
-  // Handle initial jump
+  // Handle initial jump (metric spike or Log Moment deep link)
   useEffect(() => {
     if (open && initialJumpTimestamp) {
       setIsLive(false);
       setSince(initialJumpTimestamp);
       setJumpTimestamp(initialJumpTimestamp);
+      if (initialGrep) {
+        setGrep(initialGrep);
+      }
       setHighlightActive(true);
       
       // Auto-clear highlight after 5s
       const timer = setTimeout(() => setHighlightActive(false), 5000);
       return () => clearTimeout(timer);
     }
-  }, [open, initialJumpTimestamp]);
+  }, [open, initialJumpTimestamp, initialGrep]);
 
   const { data, isLoading, error, refetch } = useQuery<LogsResponse>({
     queryKey: ["/api/hosts", hostId, "containers", containerId, "logs", { tail, since, grep, stdout, stderr }],
@@ -179,23 +187,24 @@ export function LogsDrawer({
     }
   }, [liveLines, isPaused, isLive]);
 
-  const handleDownload = () => {
+  const handleDownload = (format: "log" | "ndjson" = "log") => {
     // Use server download endpoint for admin users
     const params = new URLSearchParams({
-      scope: 'container',
+      scope: "container",
       hostId,
       containerId,
       tail: tail,
       since: since,
+      format,
     });
-    if (grep) params.set('grep', grep);
-    
+    if (grep) params.set("grep", grep);
+
     const downloadUrl = `${API_BASE}/logs/download?${params}`;
-    
+
     // Create a temporary anchor element to trigger download
     const a = document.createElement("a");
     a.href = downloadUrl;
-    a.download = `${containerName}-logs-${Date.now()}.txt`;
+    a.download = `${containerName}-logs-${Date.now()}.${format}`;
     a.click();
   };
 
@@ -417,6 +426,7 @@ export function LogsDrawer({
              </div>
              <div className="flex flex-wrap items-center gap-2">
                <LogBookmarks
+                 hostId={hostId}
                  containerId={containerId}
                  currentTimestamp={currentTimestamp}
                  currentFilters={grep}
@@ -435,11 +445,17 @@ export function LogsDrawer({
                    Refresh
                  </Button>
                )}
-                 {data && data.mode === "docker" && (
-                   <Button size="sm" variant="outline" onClick={handleDownload}>
-                     <Download className="h-4 w-4 mr-1" />
-                     Download
-                   </Button>
+                 {isAdmin && data && data.mode === "docker" && (
+                   <>
+                     <Button size="sm" variant="outline" onClick={() => handleDownload("log")} data-testid="button-download-log">
+                       <Download className="h-4 w-4 mr-1" />
+                       .log
+                     </Button>
+                     <Button size="sm" variant="outline" onClick={() => handleDownload("ndjson")} data-testid="button-download-ndjson">
+                       <Download className="h-4 w-4 mr-1" />
+                       .ndjson
+                     </Button>
+                   </>
                  )}
               </div>
             </div>

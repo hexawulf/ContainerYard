@@ -31,6 +31,7 @@ import {
   readStoredHostId,
   storeHostId,
 } from "@/lib/hostSelection";
+import { parseLogMomentParams, type LogMomentParams } from "@/lib/logMomentLink";
 
 // Lazy load components with error handling
 const ContainerTable = lazy(() => 
@@ -135,9 +136,13 @@ export default function Dashboard() {
   const [inspectContainerId, setInspectContainerId] = useState<string | null>(null);
   const [showHistoricalMetrics, setShowHistoricalMetrics] = useState(false);
   
-  // Jump state for Metric-to-Log Quick Jump
+  // Jump state for Metric-to-Log Quick Jump & shareable Log Moment deep links
   const [jumpTimestamp, setJumpTimestamp] = useState<string | null>(null);
   const [jumpMetric, setJumpMetric] = useState<"cpu" | "mem" | "net" | null>(null);
+  const [jumpGrep, setJumpGrep] = useState<string | null>(null);
+  const [pendingLogMoment, setPendingLogMoment] = useState<LogMomentParams | null>(() =>
+    typeof window !== "undefined" ? parseLogMomentParams(window.location.search) : null,
+  );
   
   // Filter and sort state
   interface FilterState {
@@ -198,10 +203,17 @@ export default function Dashboard() {
       return;
     }
 
+    if (pendingLogMoment?.hostId && hosts.some((host) => host.id === pendingLogMoment.hostId)) {
+      if (selectedHostId !== pendingLogMoment.hostId) {
+        setSelectedHostId(pendingLogMoment.hostId);
+      }
+      return;
+    }
+
     if (!selectedHostId || !hosts.some((host) => host.id === selectedHostId)) {
       setSelectedHostId(hosts[0].id);
     }
-  }, [hosts, selectedHostId]);
+  }, [hosts, selectedHostId, pendingLogMoment]);
 
   useEffect(() => {
     if (selectedHostId) {
@@ -411,6 +423,36 @@ export default function Dashboard() {
       query.queryKey[2] === "containers" && Boolean(query.queryKey[3])
     });
   };
+
+  // Resolve a shareable Log Moment deep link once the target host's containers load.
+  useEffect(() => {
+    if (!pendingLogMoment || !selectedHostId || !containers.length) return;
+    if (pendingLogMoment.hostId && pendingLogMoment.hostId !== selectedHostId) return;
+
+    const match = containers.find(
+      (c) =>
+        c.id === pendingLogMoment.containerId ||
+        c.id.startsWith(pendingLogMoment.containerId) ||
+        c.name === pendingLogMoment.containerId,
+    );
+    if (!match) return;
+
+    setSelectedContainerId(match.id);
+    setJumpTimestamp(pendingLogMoment.timestamp);
+    setJumpMetric(null);
+    setJumpGrep(pendingLogMoment.filters);
+    setLogsContainerId(match.id);
+    setPendingLogMoment(null);
+
+    if (typeof window !== "undefined") {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("host");
+      cleanUrl.searchParams.delete("container");
+      cleanUrl.searchParams.delete("timestamp");
+      cleanUrl.searchParams.delete("filters");
+      window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
+  }, [pendingLogMoment, selectedHostId, containers]);
 
   const handleTimelineClick = (timestamp: string, metric?: "cpu" | "mem" | "net") => {
     if (selectedContainerId) {
@@ -653,6 +695,7 @@ export default function Dashboard() {
                 setLogsContainerId(null);
                 setJumpTimestamp(null);
                 setJumpMetric(null);
+                setJumpGrep(null);
               }
             }}
             hostId={selectedHostId}
@@ -660,6 +703,7 @@ export default function Dashboard() {
             containerName={logsContainer.name}
             initialJumpTimestamp={jumpTimestamp}
             initialJumpMetric={jumpMetric}
+            initialGrep={jumpGrep}
           />
         </Suspense>
       )}

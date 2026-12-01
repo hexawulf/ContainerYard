@@ -11,18 +11,22 @@ import * as fs from "fs";
 
 const router = Router();
 
-interface DownloadQuery {
+export interface DownloadQuery {
   scope: "container" | "hostlog";
   hostId?: string;
   containerId?: string;
   name?: string;
   tail?: number;
   since?: string | number;
+  grep?: string;
+  format: "log" | "ndjson";
 }
 
-function parseDownloadQuery(query: Request["query"]): DownloadQuery {
+export function parseDownloadQuery(query: Request["query"]): DownloadQuery {
   const scope = query.scope === "hostlog" ? "hostlog" : "container";
   const tail = query.tail ? parseInt(String(query.tail), 10) : 5000;
+  const rawGrep = typeof query.grep === "string" ? query.grep.slice(0, 200) : undefined;
+  const format = query.format === "ndjson" ? "ndjson" : "log";
 
   return {
     scope,
@@ -32,7 +36,27 @@ function parseDownloadQuery(query: Request["query"]): DownloadQuery {
     name: query.name ? String(query.name) : undefined,
     tail: Number.isNaN(tail) ? 5000 : Math.min(Math.max(tail, 1), 10000),
     since: query.since ? String(query.since) : undefined,
+    grep: rawGrep && rawGrep.length > 0 ? rawGrep : undefined,
+    format,
   };
+}
+
+const DOCKER_TS_RE = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\s+(.*)$/;
+
+/** Convert raw Docker/plain log text into newline-delimited JSON ({ ts, line }). */
+export function formatLogsAsNdjson(rawLogs: string): string {
+  if (!rawLogs) return "";
+  return rawLogs
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const m = DOCKER_TS_RE.exec(line);
+      if (m) {
+        return JSON.stringify({ ts: m[1], line: m[2] });
+      }
+      return JSON.stringify({ ts: null, line });
+    })
+    .join("\n");
 }
 
 function safeFilenameToken(s: string): string {
@@ -64,16 +88,22 @@ router.get("/", requireRole("ADMIN"), async (req, res, next) => {
       const logs = await getContainerLogs(host, options.containerId, {
         tail: options.tail,
         since: options.since,
+        grep: options.grep,
         stdout: true,
         stderr: true,
       });
 
-      const filename = `${safeFilenameToken(options.containerId.slice(0, 12))}-${Date.now()}.log`;
+      const isNdjson = options.format === "ndjson";
+      const ext = isNdjson ? "ndjson" : "log";
+      const filename = `${safeFilenameToken(options.containerId.slice(0, 12))}-${Date.now()}.${ext}`;
 
-      res.setHeader("Content-Type", "text/plain");
+      res.setHeader(
+        "Content-Type",
+        isNdjson ? "application/x-ndjson; charset=utf-8" : "text/plain; charset=utf-8",
+      );
       res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
 
-      res.send(logs);
+      res.send(isNdjson ? formatLogsAsNdjson(logs) : logs);
     } else if (options.scope === "hostlog") {
       if (!options.name) {
         return res.status(400).json({

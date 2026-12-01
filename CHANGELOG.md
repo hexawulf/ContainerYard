@@ -3,6 +3,14 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Shareable Log Moment deep links & filtered `.log`/`.ndjson` export:** Log bookmark deep links now include `host` and open directly to the bookmarked host, container, timestamp, and filter on `/dashboard`. `GET /api/logs/download` now honors `grep` filters and supports `format=ndjson` (`application/x-ndjson`).
+
+### Fixed
+- **LogsDrawer RBAC & accessibility polish:** Hid the ADMIN-only log download buttons from `VIEWER` sessions, distinguished Jump vs Copy Deep Link bookmark icons with explicit `aria-label`s, and switched `ApiStatusBanner` from low-contrast `amber-600` (3.11:1) to WCAG AA `status-warning` tokens (4.85:1 light / 10.48:1 dark).
+
 ## [6.1.0] - 2026-11-28
 
 Security release from the 2026-11-28 swarm audit (`docs/security/SECURITY_AUDIT_2026-11-28.md`):
