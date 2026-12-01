@@ -78,7 +78,40 @@ export function errorInfo(err: unknown): ErrorInfo {
   };
 }
 
+import type express from "express";
+
 /** Message of a caught value (Error or anything else). */
 export function errorMessage(err: unknown): string {
   return errorInfo(err).message;
 }
+
+/**
+ * Shared Express error handler: always returns JSON for `/api/*` and
+ * `text/plain` (never `text/html`) for non-API routes, redacting 5xx messages
+ * in production unless `expose` is true.
+ */
+export function createExpressErrorHandler(
+  onServerError?: (status: number, rawMessage: string) => void,
+): express.ErrorRequestHandler {
+  return (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    const info = errorInfo(err);
+    const status = info.status || info.statusCode || 500;
+    const rawMessage = info.message || "Internal Server Error";
+    if (status >= 500 && onServerError) {
+      onServerError(status, rawMessage);
+    }
+    const message =
+      status >= 500 && process.env.NODE_ENV === "production" && !info.expose
+        ? "Internal Server Error"
+        : rawMessage;
+
+    if (req.path?.startsWith("/api/")) {
+      res.status(status).json({ error: message });
+      return;
+    }
+
+    res.status(status).type("text/plain").send(message);
+  };
+}
+
+export const nonApiErrorTextHandler: express.ErrorRequestHandler = createExpressErrorHandler();

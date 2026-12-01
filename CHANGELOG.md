@@ -9,6 +9,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Container name search & keyboard shortcuts:** Added a Name search input to the Dashboard container toolbar (`Cmd/Ctrl + K` to focus, `Esc` to clear) and wired `Cmd/Ctrl + F` (focus grep) and `Cmd/Ctrl + L` (clear live logs / grep) inside `LogsDrawer`.
 - **Live per-row CPU & Memory across all containers:** `/api/hosts/:hostId/summary` now returns a `byContainer` stats map so every running row in `ContainerTable` displays live CPU/Memory percentages and CPU/Memory sorting works across all containers immediately.
 
+### Security
+- **CSP tightening:** Added `form-action 'self'` and `script-src-attr 'none'` to both Firebase-disabled and Firebase-enabled production Content-Security-Policy configurations.
+- **Webhook SSRF IPv6 coverage:** Blocked NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 (`2002::/16`), deprecated IPv4-compatible IPv6 (`::/96`), and hex-form IPv4-mapped IPv6 (`::ffff:XXXX:XXXX`) in `safeWebhook.ts`.
+- **Rate-limit & error-handling parity:** Applied IPv6 `/64` `rateLimitKey` to `actionRateLimiter`, added a dedicated 10/min rate limiter and production error redaction to `POST /api/alerts/channels/:id/test`, set `Content-Type: text/plain` on the non-API Express error fallback, and changed the code default of `COOKIE_SAMESITE` from `"none"` to `"lax"`.
+
 ### Performance
 - **Metrics aggregator concurrency & cAdvisor bulk polling:** `metricsAggregator` now polls Docker container stats with bounded concurrency (5 in-flight) instead of sequentially, guards against overlapping 60s collection ticks, and fetches all remote cAdvisor container stats in a single `/subcontainers` request (`listContainerStats`).
 - **Virtualized `LogsDrawer` & batched SSE log streaming:** `LogsDrawer` now virtualizes log rows using `@tanstack/react-virtual` (reusing the existing dependency) with dynamic `measureElement` row sizing instead of rendering up to 5,000 DOM nodes. Both `LogsDrawer` and `LogsViewer` now batch live SSE log lines per animation frame (`createLogBatcher`), cap live buffers at 5,000 lines (`appendLogLines`), and debounce `grep` input by 300ms to avoid per-keystroke fetches and SSE reconnects.

@@ -20,7 +20,7 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(32).refine((v) => !isPlaceholderSecret(v), PLACEHOLDER_MESSAGE),
   COOKIE_NAME: z.string().default("__Secure-cy.sid"),
   COOKIE_DOMAIN: z.string().optional(),
-  COOKIE_SAMESITE: z.enum(["lax", "strict", "none"]).default("none"),
+  COOKIE_SAMESITE: z.enum(["lax", "strict", "none"]).default("lax"),
   ALLOWED_ORIGINS: z.string().min(1),
   REDIS_URL: z.string().url().refine((v) => !redisUrlHasPlaceholderPassword(v), PLACEHOLDER_MESSAGE),
   DOCKER_HOST: z.string().default("unix:///var/run/docker.sock"),
