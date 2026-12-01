@@ -1,34 +1,39 @@
 # ContainerYard
 
-**Self-hosted Docker observability dashboard: live logs, stack and container actions, metrics and an audit trail in one fast, light/dark web UI.**
+**Log-first, multi-host Docker observability dashboard: virtualized real-time SSE logs, Compose stack controls, accurate hourly metrics, proactive SQLite alerting, and RBAC in one fast web UI.**
 
 [![Website](https://img.shields.io/badge/website-containeryard.org-0D9488)](https://containeryard.org)
 [![GitHub](https://img.shields.io/badge/source-hexawulf%2FContainerYard-181717?logo=github)](https://github.com/hexawulf/ContainerYard)
-[![Release](https://img.shields.io/github/v/release/hexawulf/ContainerYard?label=release)](https://github.com/hexawulf/ContainerYard/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/hexawulf/ContainerYard/blob/main/LICENSE)
+[![Release](https://img.shields.io/github/v/release/hexawulf/ContainerYard?label=release&color=2563EB)](https://github.com/hexawulf/ContainerYard/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0D9488)](https://github.com/hexawulf/ContainerYard/blob/main/LICENSE)
 
-![ContainerYard dashboard (light theme)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/ui-refresh/dashboard-light-1440x900.png)
+![ContainerYard Dashboard (v6.2.0)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/dashboard-light.png)
 
-ContainerYard sits between a bare log viewer and a full monitoring stack. Point it at your Docker socket and you get a log-first dashboard for every container and Compose stack on the host, plus read-only overviews for remote hosts through cAdvisor.
+ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and deploy with `docker compose up -d` for live container logs, Compose stack actions, 90-day hourly metrics, and an audit log — built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
 
 ## Features
 
-- **Real-time logs:** live tail over SSE, virtualized log viewer, `since` / `grep` filtering, Log Moment bookmarks, saved searches, and ADMIN log download.
-- **Compose stacks:** automatic grouping by project, health badges, combined stack logs, and ADMIN start/stop/restart actions with confirmation and audit logging.
-- **Container actions & inspect:** start, stop, restart, pause, unpause, remove, and raw `docker inspect` for ADMINs only; `VIEWER` role sees `[hidden]` env values.
-- **Metrics & historical trends:** live CPU, memory, and network stats per container and host with short TTL + singleflight caching, plus hourly metrics aggregation (JSON/CSV export) and restart tracking persisted in SQLite.
-- **Proactive alerting:** alert rules engine (CPU, memory, status, restarts), notification channels (SSRF-safe webhooks, email, browser), alert history & acknowledgment — works out of the box on SQLite with zero external database.
-- **Users and roles:** `ADMIN` / `VIEWER` roles, optional Google Sign-In (Firebase with email allowlist), password policies, instant session revocation (`sessionVersion`) on password reset, role change, or deletion, and full audit log.
-- **Security by default:** synchronizer CSRF tokens with `Origin` enforcement, `bcrypt` cost 12, rate limiting, Helmet CSP + security headers, `Secure` Redis sessions, SSRF-safe webhooks, and `read_only: true` non-root (`uid 1000`) container runtime.
+- **Virtualized real-time logs & Log Moments:** live tail over SSE with animation-frame batching, 5,000-line ring buffers, debounced `grep` / `since` filtering, shareable Log Moment deep links (`?host=&container=&timestamp=&filters=`), saved searches, and ADMIN-only filtered `.log` / `.ndjson` downloads.
+- **Live multi-host dashboard & keyboard shortcuts:** per-row live CPU and Memory across every running container, instant container name search (`Cmd/Ctrl+K`, `Esc`), `LogsDrawer` shortcuts (`Cmd/Ctrl+F`, `Cmd/Ctrl+L`), and read-only remote host telemetry via cAdvisor (`CY_REMOTE_HOSTS`).
+- **Compose stacks & container lifecycle:** automatic grouping by Compose project, stack health badges, combined stack logs, and audited ADMIN `start`, `stop`, `restart`, `pause`, `unpause`, `remove`, and raw `docker inspect` actions (`VIEWER` accounts get redacted secrets, env values, commands, and host mounts).
+- **Accurate metrics & 90-day history on SQLite:** bounded-concurrency Docker stats + single-request cAdvisor bulk polling with short TTL/singleflight caching, hourly CPU/Memory/Network/Disk delta aggregation (`24h` / `7d` / `30d` / `90d` charts, CSV/JSON export), and container restart tracking — zero PostgreSQL required.
+- **Proactive alerting:** rule engine (CPU, memory, status, restarts), SSRF-hardened webhooks (blocking private, link-local, metadata, NAT64, 6to4, and IPv4-compat IPv6 ranges), alert history, and session-bound acknowledgment.
+- **Local & remote Host Logs (ADMIN):** inspect host Nginx, PM2, journald, and self-container (`cy_app`) logs locally or remotely over read-only PiDeck agents with a unified host switcher and live SSE tailing.
+- **Security & supply-chain hardening:** `ADMIN`/`VIEWER` RBAC, `bcrypt` cost 12, optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, synchronizer CSRF tokens + `Origin` checks, strict CSP + `Permissions-Policy`, `SameSite=Lax` `Secure` Redis sessions, `read_only: true` non-root (`uid 1000`) `tini` runtime, Trivy CRITICAL gate, SBOM, SLSA provenance, and weekly security rebuilds.
 
-| Light | Dark |
-| --- | --- |
-| ![Dashboard, light](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/ui-refresh/dashboard-light-1440x900.png) | ![Dashboard, dark](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/ui-refresh/dashboard-dark-1440x900.png) |
-| ![Host logs, light](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/ui-refresh/hostlogs-light-1440x900.png) | ![Header actions, mobile dark](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/header-actions/header-admin-dark-375px.png) |
+## Screenshots
 
-| About | User administration (ADMIN) |
+| Landing Page | Dashboard & Live Per-Row Telemetry |
 | --- | --- |
-| ![About modal](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/header-actions/modal-about-light-desktop.png) | ![User administration modal](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/header-actions/modal-users-light-desktop.png) |
+| ![ContainerYard landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/landing-light.png) | ![ContainerYard dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/dashboard-light.png) |
+
+| Virtualized Logs Drawer & Export | Historical Metrics (24h–90d) |
+| --- | --- |
+| ![Virtualized Logs Drawer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/logs-drawer-light.png) | ![Historical Metrics chart](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/historical-metrics-light.png) |
+
+| Multi-Host Logs | About & Diagnostics |
+| --- | --- |
+| ![Host Logs](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/host-logs-light.png) | ![About modal](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/modal-about-light.png) |
 
 ## Tags
 
@@ -49,5 +54,7 @@ docker compose pull
 docker compose up -d
 ```
 
+- Listens on `127.0.0.1:5008` behind a TLS reverse proxy (Nginx / Caddy / Traefik).
+- First boot automatically runs `prisma db push` on `/data/app.db` and seeds the initial `ADMIN` account (remove `ADMIN_PASSWORD` from `.env` afterwards).
 - Live demo & docs: **[containeryard.org](https://containeryard.org)**
 - Source & issues: **[github.com/hexawulf/ContainerYard](https://github.com/hexawulf/ContainerYard)**
