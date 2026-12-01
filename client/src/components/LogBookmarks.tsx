@@ -12,13 +12,15 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { Bookmark, BookmarkPlus, Clock, Filter, Trash2, ExternalLink } from 'lucide-react';
+import { ArrowUpRight, Bookmark, BookmarkPlus, Clock, Filter, Link2, Trash2 } from 'lucide-react';
 import { queryClient, apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import type { LogBookmark } from '@shared/schema';
 import { formatRelativeTime } from '@/lib/utils';
+import { buildLogMomentUrl } from '@/lib/logMomentLink';
 
 interface LogBookmarksProps {
+  hostId?: string;
   containerId?: string;
   currentTimestamp?: string;
   currentFilters?: string;
@@ -26,6 +28,7 @@ interface LogBookmarksProps {
 }
 
 export function LogBookmarks({
+  hostId,
   containerId,
   currentTimestamp,
   currentFilters,
@@ -99,14 +102,14 @@ export function LogBookmarks({
   };
 
   const copyDeepLink = (bookmark: LogBookmark) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('container', bookmark.containerId);
-    url.searchParams.set('timestamp', bookmark.timestamp);
-    if (bookmark.filters) {
-      url.searchParams.set('filters', bookmark.filters);
-    }
-    
-    navigator.clipboard.writeText(url.toString());
+    const deepLink = buildLogMomentUrl(window.location.href, {
+      hostId,
+      containerId: bookmark.containerId,
+      timestamp: bookmark.timestamp,
+      filters: bookmark.filters,
+    });
+
+    navigator.clipboard.writeText(deepLink);
     toast({
       title: 'Link copied',
       description: 'Deep link copied to clipboard',
@@ -265,8 +268,9 @@ export function LogBookmarks({
                       onClick={() => handleJumpToBookmark(bookmark)}
                       data-testid={`button-jump-${bookmark.id}`}
                       title="Jump to this moment"
+                      aria-label="Jump to this moment"
                     >
-                      <ExternalLink className="h-3 w-3" />
+                      <ArrowUpRight className="h-3.5 w-3.5" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -275,8 +279,9 @@ export function LogBookmarks({
                       onClick={() => copyDeepLink(bookmark)}
                       data-testid={`button-copy-link-${bookmark.id}`}
                       title="Copy deep link"
+                      aria-label="Copy deep link"
                     >
-                      <ExternalLink className="h-3 w-3" />
+                      <Link2 className="h-3.5 w-3.5" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -285,8 +290,9 @@ export function LogBookmarks({
                       onClick={() => deleteMutation.mutate(bookmark.id)}
                       data-testid={`button-delete-${bookmark.id}`}
                       title="Delete bookmark"
+                      aria-label="Delete bookmark"
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>

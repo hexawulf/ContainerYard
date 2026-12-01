@@ -8,6 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Added
 - **Container name search & keyboard shortcuts:** Added a Name search input to the Dashboard container toolbar (`Cmd/Ctrl + K` to focus, `Esc` to clear) and wired `Cmd/Ctrl + F` (focus grep) and `Cmd/Ctrl + L` (clear live logs / grep) inside `LogsDrawer`.
 - **Live per-row CPU & Memory across all containers:** `/api/hosts/:hostId/summary` now returns a `byContainer` stats map so every running row in `ContainerTable` displays live CPU/Memory percentages and CPU/Memory sorting works across all containers immediately.
+- **Shareable Log Moment deep links & filtered `.log`/`.ndjson` export:** Log bookmark deep links now include `host` and open directly to the bookmarked host, container, timestamp, and filter on `/dashboard`. `GET /api/logs/download` now honors `grep` filters and supports `format=ndjson` (`application/x-ndjson`).
 
 ### Security
 - **CSP tightening:** Added `form-action 'self'` and `script-src-attr 'none'` to both Firebase-disabled and Firebase-enabled production Content-Security-Policy configurations.
@@ -23,6 +24,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Historical Metrics chart (`HistoricalMetricsChart`):** Passes `?days=` to `/metrics/history` (fixing 30d/90d selectors that previously always showed 7d), adds a `24h` window and `Network & Disk` tab, preserves hourly X-axis timestamps instead of collapsing same-day labels, removes erroneous `stackId` stacking of `avg` onto `max` in Area mode, encodes cAdvisor container IDs on CSV/JSON export, and wraps header controls cleanly at 390px.
 - **Live auto-scroll & wrapped log line clipping:** Replaced `LogsDrawer`'s broken `ScrollArea` root `scrollTop` assignment with a real scrollable container + bottom tracking and a "Jump to bottom" button; removed hardcoded 24px row height in `LogsViewer` so wrapped long lines no longer clip or overlap.
 - **Inspect on unselected rows & table keyboard accessibility:** Clicking Inspect on any non-selected row in `ContainerTable` or `StackView` now selects the container and opens `InspectModal` immediately (showing a loading state while details fetch). `ContainerTable` rows now support keyboard selection (`Tab`, `Enter`/`Space`) with a canonical teal left selection accent.
+- **LogsDrawer RBAC & accessibility polish:** Hid the ADMIN-only log download buttons from `VIEWER` sessions, distinguished Jump vs Copy Deep Link bookmark icons with explicit `aria-label`s, and switched `ApiStatusBanner` from low-contrast `amber-600` (3.11:1) to WCAG AA `status-warning` tokens (4.85:1 light / 10.48:1 dark).
 - **Docs:** Trimmed stale README bullets referencing removed query DSL and multi-container log interleaving features.
 
 ## [6.1.0] - 2026-11-28
