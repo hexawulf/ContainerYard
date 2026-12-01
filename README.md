@@ -24,7 +24,7 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 
 | Area | Capabilities |
 |---|---|
-| **Real-Time Log Streaming** | Virtualized SSE log viewer, multi-container interleaving (up to 3), regex & query DSL (`level:warn..error`, `-"exclude"`), JSON field chips, Log Moment bookmarks, saved searches |
+| **Real-Time Log Streaming** | Virtualized SSE log viewer, server grep & client filtering, Log Moment bookmarks, saved searches |
 | **Compose Stack & Lifecycle Controls** | Automatic Compose project grouping, stack health badges, audited bulk stack & per-container actions (`start`, `stop`, `restart`, `pause`, `unpause`, `remove`) |
 | **Multi-Host Observability** | Local Docker Engine + environment-driven remote hosts (`CY_REMOTE_HOSTS`: cAdvisor + optional Dozzle links) and optional remote host logs via PiDeck agents |
 | **Security & RBAC** | `ADMIN`/`VIEWER` roles, bcrypt (cost 12), optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, CSRF enforcement, SSRF-safe webhooks, full audit log |

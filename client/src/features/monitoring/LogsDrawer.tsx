@@ -63,6 +63,7 @@ export function LogsDrawer({
   const [jumpTimestamp, setJumpTimestamp] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const grepInputRef = useRef<HTMLInputElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
   // Read the pause state through a ref so toggling pause doesn't reconnect the stream.
   const isPausedRef = useRef(isPaused);
@@ -75,6 +76,30 @@ export function LogsDrawer({
     const timer = setTimeout(() => setDebouncedGrep(grep), GREP_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [grep]);
+
+  // Keyboard shortcuts while LogsDrawer is open: Cmd/Ctrl+F focuses grep, Cmd/Ctrl+L clears logs/grep.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "f") {
+        event.preventDefault();
+        grepInputRef.current?.focus();
+        grepInputRef.current?.select();
+      } else if (key === "l") {
+        event.preventDefault();
+        if (isLive) {
+          setLiveLines([]);
+        } else {
+          setGrep("");
+          setDebouncedGrep("");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, isLive]);
 
   // Handle initial jump
   useEffect(() => {
@@ -466,6 +491,7 @@ export function LogsDrawer({
           <div className="space-y-2">
             <Label htmlFor="grep">Search (grep)</Label>
             <Input
+              ref={grepInputRef}
               id="grep"
               placeholder="Filter logs..."
               value={grep}

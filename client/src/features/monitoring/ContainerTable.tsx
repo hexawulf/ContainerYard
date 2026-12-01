@@ -101,8 +101,20 @@ export function ContainerTable({
             return (
               <TableRow
                 key={container.id}
-                className={isSelected ? "bg-accent/70" : "hover:bg-muted/50 cursor-pointer"}
+                tabIndex={0}
+                aria-selected={isSelected}
+                className={
+                  isSelected
+                    ? "border-l-2 border-l-primary bg-primary/5 dark:bg-primary/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    : "border-l-2 border-l-transparent hover:bg-muted/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                }
                 onClick={() => onSelect(container.id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelect(container.id);
+                  }
+                }}
               >
                 <TableCell className="px-3 py-2.5 max-w-[140px] sm:max-w-[200px]">
                   <div className="flex items-center gap-1.5 min-w-0">
