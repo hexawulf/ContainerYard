@@ -268,10 +268,10 @@ router.get("/:hostId/metrics/export/csv", async (req, res, next) => {
       metric.maxMemoryPercent,
       metric.avgMemoryBytes,
       metric.maxMemoryBytes,
-      metric.totalNetworkRx,
-      metric.totalNetworkTx,
-      metric.totalBlockRead,
-      metric.totalBlockWrite,
+      metric.totalNetworkRx ?? '',
+      metric.totalNetworkTx ?? '',
+      metric.totalBlockRead ?? '',
+      metric.totalBlockWrite ?? '',
       metric.sampleCount
     ].join(','));
 
@@ -336,10 +336,10 @@ router.get("/:hostId/containers/:containerId/metrics/export/csv", async (req, re
       metric.maxMemoryPercent,
       metric.avgMemoryBytes,
       metric.maxMemoryBytes,
-      metric.totalNetworkRx,
-      metric.totalNetworkTx,
-      metric.totalBlockRead,
-      metric.totalBlockWrite,
+      metric.totalNetworkRx ?? '',
+      metric.totalNetworkTx ?? '',
+      metric.totalBlockRead ?? '',
+      metric.totalBlockWrite ?? '',
       metric.sampleCount
     ].join(','));
 

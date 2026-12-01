@@ -318,13 +318,23 @@ class CadvisorService {
   }
 
   async listContainers(host: HostConfig): Promise<ContainerSummary[]> {
+    const entries = await this.listContainerStats(host);
+    return entries.map((entry) => entry.container);
+  }
+
+  async listContainerStats(
+    host: HostConfig,
+  ): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
     try {
       const endpoint = await this.probeEndpoint();
       const containers = await this.fetchJson<CadvisorContainer[]>(endpoint);
-      
+
       const dockerContainers = containers.filter((container) => isDockerContainerPath(container.name));
-      
-      return dockerContainers.map((container) => toSummary(host, container));
+
+      return dockerContainers.map((container) => ({
+        container: toSummary(host, container),
+        stats: computeStats(host, container.name, container),
+      }));
     } catch (error: unknown) {
       const { message, status } = errorInfo(error);
       if (shouldLogError(host.id)) {

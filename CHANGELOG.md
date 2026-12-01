@@ -3,6 +3,15 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Performance
+- **Metrics aggregator concurrency & cAdvisor bulk polling:** `metricsAggregator` now polls Docker container stats with bounded concurrency (5 in-flight) instead of sequentially, guards against overlapping 60s collection ticks, and fetches all remote cAdvisor container stats in a single `/subcontainers` request (`listContainerStats`).
+
+### Fixed
+- **Hourly Network & Disk I/O counter delta accuracy:** `metricsAggregator` now records per-hour counter deltas (`computeCounterDelta`, resetting cleanly on container restarts) instead of summing cumulative cgroup totals across 60 samples. `ContainerMetricsHourly` network/block columns are now nullable (`String?`) so pre-fix inflated rows can be cleared without losing CPU/memory history.
+- **Historical Metrics chart (`HistoricalMetricsChart`):** Passes `?days=` to `/metrics/history` (fixing 30d/90d selectors that previously always showed 7d), adds a `24h` window and `Network & Disk` tab, preserves hourly X-axis timestamps instead of collapsing same-day labels, removes erroneous `stackId` stacking of `avg` onto `max` in Area mode, encodes cAdvisor container IDs on CSV/JSON export, and wraps header controls cleanly at 390px.
+
 ## [6.1.0] - 2026-11-28
 
 Security release from the 2026-11-28 swarm audit (`docs/security/SECURITY_AUDIT_2026-11-28.md`):
