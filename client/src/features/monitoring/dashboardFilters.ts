@@ -29,6 +29,7 @@ export function mergeSummaryStats(
   statsHistory: Record<string, ContainerStats[]>,
   selectedHostId: string | null,
   provider: HostProvider = "DOCKER",
+  activeContainerId?: string | null,
 ): Record<string, ContainerStats | undefined> {
   const map: Record<string, ContainerStats | undefined> = {};
   if (!selectedHostId) return map;
@@ -57,8 +58,14 @@ export function mergeSummaryStats(
   for (const [key, values] of Object.entries(statsHistory)) {
     if (!key.startsWith(prefix)) continue;
     const containerId = key.slice(prefix.length);
+    if (!containerId) continue;
+    // Only overlay the actively-polled container onto fresh summary stats so
+    // previously-selected containers keep receiving updated summary readings.
+    if (activeContainerId !== undefined && containerId !== activeContainerId && map[containerId]) {
+      continue;
+    }
     const latest = values.at(-1);
-    if (containerId && latest) {
+    if (latest) {
       map[containerId] = latest;
     }
   }

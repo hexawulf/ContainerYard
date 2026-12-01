@@ -97,4 +97,34 @@ test("mergeSummaryStats seeds all containers from host summary and overlays fres
   assert.equal(merged.a?.cpuPercent, 18.2);
   assert.equal(merged.b?.cpuPercent, 4.0);
   assert.equal(merged.b?.memoryPercent, 10.0);
+
+  // When activeContainerId is 'b', stale statsHistory for 'a' must not overwrite fresh summary stats.
+  const mergedWithActive = mergeSummaryStats(
+    {
+      a: { cpuPct: 12.5, memPct: 22.0, memBytes: 220, memLimitBytes: 1000 },
+      b: { cpuPct: 4.0, memPct: 10.0, memBytes: 100, memLimitBytes: 1000 },
+    },
+    {
+      "local:a": [
+        {
+          id: "a",
+          hostId: "local",
+          provider: "DOCKER",
+          cpuPercent: 99.9,
+          memoryUsage: 999,
+          memoryLimit: 1000,
+          memoryPercent: 99.9,
+          networkRx: 0,
+          networkTx: 0,
+          blockRead: 0,
+          blockWrite: 0,
+          timestamp: "2026-12-01T11:00:00Z",
+        },
+      ],
+    },
+    "local",
+    "DOCKER",
+    "b",
+  );
+  assert.equal(mergedWithActive.a?.cpuPercent, 12.5);
 });

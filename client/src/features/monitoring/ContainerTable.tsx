@@ -110,6 +110,7 @@ export function ContainerTable({
                 }
                 onClick={() => onSelect(container.id)}
                 onKeyDown={(event) => {
+                  if (event.target !== event.currentTarget) return;
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     onSelect(container.id);

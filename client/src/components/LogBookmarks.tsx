@@ -103,7 +103,7 @@ export function LogBookmarks({
 
   const copyDeepLink = (bookmark: LogBookmark) => {
     const deepLink = buildLogMomentUrl(window.location.href, {
-      hostId,
+      hostId: bookmark.containerId === containerId ? hostId : undefined,
       containerId: bookmark.containerId,
       timestamp: bookmark.timestamp,
       filters: bookmark.filters,

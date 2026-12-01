@@ -1,6 +1,7 @@
 import { errorMessage } from "../lib/httpError";
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { log } from "../../vite";
 import { prisma } from "../db/client";
 import {
   insertAlertRuleSchema,
@@ -270,6 +271,10 @@ router.post("/channels/:id/test", channelTestRateLimiter, async (req, res, next)
       await sendNotification(channel, testMessage);
       res.json({ success: true, message: "Test notification sent successfully" });
     } catch (error: unknown) {
+      log(
+        `Alert channel test delivery failed (channelId=${id}, type=${channel.type}): ${errorMessage(error) ?? "unknown error"}`,
+        "error",
+      );
       const isProd = process.env.NODE_ENV === "production";
       const safeDetail =
         error instanceof WebhookBlockedError || !isProd

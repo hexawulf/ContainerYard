@@ -381,8 +381,9 @@ export default function Dashboard() {
         statsHistory,
         selectedHostId,
         host?.provider || "DOCKER",
+        selectedContainerId,
       ),
-    [hostSummary?.byContainer, statsHistory, selectedHostId, host?.provider],
+    [hostSummary?.byContainer, statsHistory, selectedHostId, host?.provider, selectedContainerId],
   );
 
   // Filter and sort containers
