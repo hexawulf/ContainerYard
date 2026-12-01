@@ -3,6 +3,14 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Performance
+- **Virtualized `LogsDrawer` & batched SSE log streaming:** `LogsDrawer` now virtualizes log rows using `@tanstack/react-virtual` (reusing the existing dependency) with dynamic `measureElement` row sizing instead of rendering up to 5,000 DOM nodes. Both `LogsDrawer` and `LogsViewer` now batch live SSE log lines per animation frame (`createLogBatcher`), cap live buffers at 5,000 lines (`appendLogLines`), and debounce `grep` input by 300ms to avoid per-keystroke fetches and SSE reconnects.
+
+### Fixed
+- **Live auto-scroll & wrapped log line clipping:** Replaced `LogsDrawer`'s broken `ScrollArea` root `scrollTop` assignment with a real scrollable container + bottom tracking and a "Jump to bottom" button; removed hardcoded 24px row height in `LogsViewer` so wrapped long lines no longer clip or overlap.
+
 ## [6.1.0] - 2026-11-28
 
 Security release from the 2026-11-28 swarm audit (`docs/security/SECURITY_AUDIT_2026-11-28.md`):
