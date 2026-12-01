@@ -169,5 +169,5 @@ test("summary: no running containers", async () => {
     listContainers: async () => [],
     getContainer: () => ({ stats: async () => ({}) }),
   });
-  assert.deepEqual(summary, { totalCpu: 0, memUsed: 0, topCpu: [], topMem: [], containers: 0 });
+  assert.deepEqual(summary, { totalCpu: 0, memUsed: 0, topCpu: [], topMem: [], byContainer: {}, containers: 0 });
 });

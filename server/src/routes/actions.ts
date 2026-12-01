@@ -14,6 +14,7 @@ import { containerActionSchema } from "@shared/schema";
 import { getHost } from "../config/hosts";
 import { performAction } from "../services/docker";
 import { recordAudit } from "../services/audit";
+import { rateLimitKey } from "../lib/rateLimitKey";
 
 const router = Router();
 
@@ -22,6 +23,7 @@ const CONTAINER_REF = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
 
 export const actionRateLimiter = rateLimit({
   windowMs: 60 * 1000,
+  keyGenerator: rateLimitKey,
   max: 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,

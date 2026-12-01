@@ -16,9 +16,11 @@ interface InspectModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   container: ContainerDetail | null;
+  containerName?: string;
+  isLoading?: boolean;
 }
 
-export function InspectModal({ open, onOpenChange, container }: InspectModalProps) {
+export function InspectModal({ open, onOpenChange, container, containerName, isLoading }: InspectModalProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -30,13 +32,13 @@ export function InspectModal({ open, onOpenChange, container }: InspectModalProp
     setTimeout(() => setCopied(false), 2000);
   };
 
-  if (!container) return null;
+  if (!open) return null;
 
   // Handle different response formats from inspect API: cAdvisor-only hosts
   // answer { provider: "CADVISOR_ONLY", spec } instead of full inspect JSON.
-  const inspectData: ContainerDetail & { spec?: unknown } = container;
-  const isCadvisorOnly = inspectData.provider === "CADVISOR_ONLY";
-  const displayData = isCadvisorOnly && inspectData.spec ? inspectData.spec : inspectData;
+  const inspectData = container as (ContainerDetail & { spec?: unknown }) | null;
+  const isCadvisorOnly = inspectData?.provider === "CADVISOR_ONLY";
+  const displayData = inspectData ? (isCadvisorOnly && inspectData.spec ? inspectData.spec : inspectData) : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -44,7 +46,7 @@ export function InspectModal({ open, onOpenChange, container }: InspectModalProp
         <DialogHeader>
           <DialogTitle>Inspect Container</DialogTitle>
           <DialogDescription>
-            {container.name}
+            {container?.name ?? containerName ?? "Container"}
             {isCadvisorOnly && (
               <Badge variant="secondary" className="ml-2">
                 CADVISOR_ONLY (limited data)
@@ -55,7 +57,7 @@ export function InspectModal({ open, onOpenChange, container }: InspectModalProp
 
         <div className="space-y-3">
           <div className="flex justify-end">
-            <Button size="sm" variant="outline" onClick={handleCopy}>
+            <Button size="sm" variant="outline" onClick={handleCopy} disabled={!displayData}>
               {copied ? (
                 <>
                   <Check className="h-4 w-4 mr-1" />
@@ -71,9 +73,13 @@ export function InspectModal({ open, onOpenChange, container }: InspectModalProp
           </div>
 
           <ScrollArea className="h-[500px] w-full rounded-md border">
-            <pre className="text-xs font-mono p-4">
-              {JSON.stringify(displayData, null, 2)}
-            </pre>
+            {isLoading || !displayData ? (
+              <div className="p-4 text-sm text-muted-foreground">Loading container details…</div>
+            ) : (
+              <pre className="text-xs font-mono p-4">
+                {JSON.stringify(displayData, null, 2)}
+              </pre>
+            )}
           </ScrollArea>
         </div>
       </DialogContent>

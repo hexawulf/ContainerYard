@@ -3,6 +3,30 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.2.0] - 2026-12-02
+
+### Added
+- **Container name search & keyboard shortcuts:** Added a Name search input to the Dashboard container toolbar (`Cmd/Ctrl + K` to focus, `Esc` to clear) and wired `Cmd/Ctrl + F` (focus grep) and `Cmd/Ctrl + L` (clear live logs / grep) inside `LogsDrawer`.
+- **Live per-row CPU & Memory across all containers:** `/api/hosts/:hostId/summary` now returns a `byContainer` stats map so every running row in `ContainerTable` displays live CPU/Memory percentages and CPU/Memory sorting works across all containers immediately.
+- **Shareable Log Moment deep links & filtered `.log`/`.ndjson` export:** Log bookmark deep links now include `host` and open directly to the bookmarked host, container, timestamp, and filter on `/dashboard`. `GET /api/logs/download` now honors `grep` filters and supports `format=ndjson` (`application/x-ndjson`).
+
+### Security
+- **CSP tightening:** Added `form-action 'self'` and `script-src-attr 'none'` to both Firebase-disabled and Firebase-enabled production Content-Security-Policy configurations.
+- **Webhook SSRF IPv6 coverage:** Blocked NAT64 (`64:ff9b::/96`, `64:ff9b:1::/48`), 6to4 (`2002::/16`), deprecated IPv4-compatible IPv6 (`::/96`), and hex-form IPv4-mapped IPv6 (`::ffff:XXXX:XXXX`) in `safeWebhook.ts`.
+- **Rate-limit & error-handling parity:** Applied IPv6 `/64` `rateLimitKey` to `actionRateLimiter`, added a dedicated 10/min rate limiter and production error redaction to `POST /api/alerts/channels/:id/test`, set `Content-Type: text/plain` on the non-API Express error fallback, and changed the code default of `COOKIE_SAMESITE` from `"none"` to `"lax"`.
+
+### Performance
+- **Metrics aggregator concurrency & cAdvisor bulk polling:** `metricsAggregator` now polls Docker container stats with bounded concurrency (5 in-flight) instead of sequentially, guards against overlapping 60s collection ticks, and fetches all remote cAdvisor container stats in a single `/subcontainers` request (`listContainerStats`).
+- **Virtualized `LogsDrawer` & batched SSE log streaming:** `LogsDrawer` now virtualizes log rows using `@tanstack/react-virtual` (reusing the existing dependency) with dynamic `measureElement` row sizing instead of rendering up to 5,000 DOM nodes. Both `LogsDrawer` and `LogsViewer` now batch live SSE log lines per animation frame (`createLogBatcher`), cap live buffers at 5,000 lines (`appendLogLines`), and debounce `grep` input by 300ms to avoid per-keystroke fetches and SSE reconnects.
+
+### Fixed
+- **Hourly Network & Disk I/O counter delta accuracy:** `metricsAggregator` now records per-hour counter deltas (`computeCounterDelta`, resetting cleanly on container restarts) instead of summing cumulative cgroup totals across 60 samples. `ContainerMetricsHourly` network/block columns are now nullable (`String?`) so pre-fix inflated rows can be cleared without losing CPU/memory history.
+- **Historical Metrics chart (`HistoricalMetricsChart`):** Passes `?days=` to `/metrics/history` (fixing 30d/90d selectors that previously always showed 7d), adds a `24h` window and `Network & Disk` tab, preserves hourly X-axis timestamps instead of collapsing same-day labels, removes erroneous `stackId` stacking of `avg` onto `max` in Area mode, encodes cAdvisor container IDs on CSV/JSON export, and wraps header controls cleanly at 390px.
+- **Live auto-scroll & wrapped log line clipping:** Replaced `LogsDrawer`'s broken `ScrollArea` root `scrollTop` assignment with a real scrollable container + bottom tracking and a "Jump to bottom" button; removed hardcoded 24px row height in `LogsViewer` so wrapped long lines no longer clip or overlap.
+- **Inspect on unselected rows & table keyboard accessibility:** Clicking Inspect on any non-selected row in `ContainerTable` or `StackView` now selects the container and opens `InspectModal` immediately (showing a loading state while details fetch). `ContainerTable` rows now support keyboard selection (`Tab`, `Enter`/`Space`) with a canonical teal left selection accent.
+- **LogsDrawer RBAC & accessibility polish:** Hid the ADMIN-only log download buttons from `VIEWER` sessions, distinguished Jump vs Copy Deep Link bookmark icons with explicit `aria-label`s, and switched `ApiStatusBanner` from low-contrast `amber-600` (3.11:1) to WCAG AA `status-warning` tokens (4.85:1 light / 10.48:1 dark).
+- **Docs:** Trimmed stale README bullets referencing removed query DSL and multi-container log interleaving features.
+
 ## [6.1.0] - 2026-11-28
 
 Security release from the 2026-11-28 swarm audit (`docs/security/SECURITY_AUDIT_2026-11-28.md`):

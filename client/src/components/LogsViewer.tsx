@@ -1,5 +1,6 @@
 import { errorMessage } from '@/lib/errors';
 import { hostLogReasonMessage } from '@/lib/hostLogErrors';
+import { appendLogLines, createLogBatcher, MAX_LOG_BUFFER_LINES, type LogBatcher } from '@/lib/logBuffer';
 import { useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Button } from '@/components/ui/button';
@@ -44,6 +45,7 @@ export function LogsViewer({
 }: LogsViewerProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const eventSourceRef = useRef<EventSource | null>(null);
+  const batcherRef = useRef<LogBatcher | null>(null);
 
   const [lines, setLines] = useState<string[]>([]);
   const [follow, setFollow] = useState(initialFollow);
@@ -52,6 +54,7 @@ export function LogsViewer({
   const [stderr, setStderr] = useState(initialStderr);
   const [timestamps, setTimestamps] = useState(initialTimestamps);
   const [grep, setGrep] = useState(initialGrep);
+  const [debouncedGrep, setDebouncedGrep] = useState(initialGrep);
   const [clientFilter, setClientFilter] = useState('');
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -59,6 +62,11 @@ export function LogsViewer({
   const [showSettings, setShowSettings] = useState(false);
   const [truncated, setTruncated] = useState(false);
   const [redactedCount, setRedactedCount] = useState(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedGrep(grep), 300);
+    return () => clearTimeout(timer);
+  }, [grep]);
 
   // Build query params
   const buildQueryString = useCallback((includeFollow = false) => {
@@ -68,9 +76,9 @@ export function LogsViewer({
     if (!stdout) params.set('stdout', '0');
     if (!stderr) params.set('stderr', '0');
     if (timestamps) params.set('timestamps', '1');
-    if (grep) params.set('grep', grep);
+    if (debouncedGrep) params.set('grep', debouncedGrep);
     return params.toString();
-  }, [tail, stdout, stderr, timestamps, grep]);
+  }, [tail, stdout, stderr, timestamps, debouncedGrep]);
 
    // Apply client-side filter
    const filteredLines = useMemo(() => {
@@ -158,6 +166,9 @@ export function LogsViewer({
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
     }
+    if (batcherRef.current) {
+      batcherRef.current.dispose();
+    }
 
     // buildQueryString(true) already adds follow=1; don't append it twice.
     const url = `${endpoint}${endpoint.includes('?') ? '&' : '?'}${buildQueryString(!endpoint.includes('/stream'))}`;
@@ -168,16 +179,20 @@ export function LogsViewer({
     setRedactedCount(0);
     setLines([]);
 
+    const batcher = createLogBatcher((batch) => {
+      setLines((prev) => appendLogLines(prev, batch, MAX_LOG_BUFFER_LINES));
+      setIsLoading(false);
+    });
+    batcherRef.current = batcher;
+
     const es = new EventSource(url, { withCredentials: true });
 
     es.addEventListener('line', (e) => {
-      setLines(prev => [...prev, e.data]);
-      setIsLoading(false);
+      batcher.push((e as MessageEvent<string>).data);
     });
 
     es.addEventListener('gap', () => {
-      setLines(prev => [...prev, '--- [some log lines skipped between polls] ---']);
-      setIsLoading(false);
+      batcher.push('--- [some log lines skipped between polls] ---');
     });
 
     es.addEventListener('error', (e: Event) => {
@@ -210,6 +225,10 @@ export function LogsViewer({
 
   // Stop streaming
   const stopStreaming = () => {
+    if (batcherRef.current) {
+      batcherRef.current.dispose();
+      batcherRef.current = null;
+    }
     if (eventSourceRef.current) {
       eventSourceRef.current.close();
       eventSourceRef.current = null;
@@ -426,13 +445,14 @@ export function LogsViewer({
             const line = filteredLines[virtualRow.index];
             return (
               <div
-                key={virtualRow.index}
+                key={virtualRow.key}
+                data-index={virtualRow.index}
+                ref={rowVirtualizer.measureElement}
                 style={{
                   position: 'absolute',
                   top: 0,
                   left: 0,
                   width: '100%',
-                  height: `${virtualRow.size}px`,
                   transform: `translateY(${virtualRow.start}px)`,
                 }}
                 className="px-3 py-1 hover:bg-accent/30 border-b border-border/50 whitespace-pre-wrap break-all"

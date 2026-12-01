@@ -574,5 +574,17 @@ export async function summarizeDockerClient(d: SummaryDockerClient) {
   const topMem = stats.slice().sort((a, b) => b.memBytes - a.memBytes).slice(0, 5);
   const memUsed = stats.reduce((sum, s) => sum + s.memBytes, 0);
   const avgCpu = stats.length ? stats.reduce((sum, s) => sum + s.cpuPct, 0) / stats.length : 0;
-  return { totalCpu: avgCpu, memUsed, topCpu, topMem, containers: stats.length };
+  const byContainer: Record<
+    string,
+    { cpuPct: number; memPct: number; memBytes: number; memLimitBytes: number }
+  > = {};
+  for (const s of stats) {
+    byContainer[s.id] = {
+      cpuPct: s.cpuPct,
+      memPct: s.memLimit > 0 ? (s.memBytes / s.memLimit) * 100 : 0,
+      memBytes: s.memBytes,
+      memLimitBytes: s.memLimit,
+    };
+  }
+  return { totalCpu: avgCpu, memUsed, topCpu, topMem, byContainer, containers: stats.length };
 }

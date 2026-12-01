@@ -1,0 +1,139 @@
+import type { ContainerStats, ContainerSummary, HostProvider } from "@shared/monitoring";
+
+export interface ContainerFilterState {
+  name: string;
+  state: string;
+  label: string;
+  image: string;
+}
+
+export interface ContainerSortState {
+  field: string;
+  direction: string;
+}
+
+export interface SummaryContainerStat {
+  cpuPct: number;
+  memPct: number;
+  memBytes: number;
+  memLimitBytes: number;
+}
+
+/**
+ * Combines per-container stats from the 4s host summary poll with fresher 2s
+ * per-container samples from `statsHistory`, so every running row shows live
+ * CPU/Memory and supports accurate sorting immediately.
+ */
+export function mergeSummaryStats(
+  summaryByContainer: Record<string, SummaryContainerStat> | undefined,
+  statsHistory: Record<string, ContainerStats[]>,
+  selectedHostId: string | null,
+  provider: HostProvider = "DOCKER",
+  activeContainerId?: string | null,
+): Record<string, ContainerStats | undefined> {
+  const map: Record<string, ContainerStats | undefined> = {};
+  if (!selectedHostId) return map;
+
+  if (summaryByContainer) {
+    const nowIso = new Date().toISOString();
+    for (const [containerId, stat] of Object.entries(summaryByContainer)) {
+      map[containerId] = {
+        id: containerId,
+        hostId: selectedHostId,
+        provider,
+        cpuPercent: stat.cpuPct,
+        memoryUsage: stat.memBytes,
+        memoryLimit: stat.memLimitBytes,
+        memoryPercent: stat.memPct,
+        networkRx: 0,
+        networkTx: 0,
+        blockRead: 0,
+        blockWrite: 0,
+        timestamp: nowIso,
+      };
+    }
+  }
+
+  const prefix = `${selectedHostId}:`;
+  for (const [key, values] of Object.entries(statsHistory)) {
+    if (!key.startsWith(prefix)) continue;
+    const containerId = key.slice(prefix.length);
+    if (!containerId) continue;
+    // Only overlay the actively-polled container onto fresh summary stats so
+    // previously-selected containers keep receiving updated summary readings.
+    if (activeContainerId !== undefined && containerId !== activeContainerId && map[containerId]) {
+      continue;
+    }
+    const latest = values.at(-1);
+    if (latest) {
+      map[containerId] = latest;
+    }
+  }
+
+  return map;
+}
+
+export function filterAndSortContainers(
+  containers: ContainerSummary[],
+  filters: ContainerFilterState,
+  sort: ContainerSortState,
+  statsByContainer: Record<string, ContainerStats | undefined>,
+): ContainerSummary[] {
+  let filtered = containers;
+
+  const nameQuery = filters.name.trim().toLowerCase();
+  if (nameQuery) {
+    filtered = filtered.filter((container) =>
+      container.name.toLowerCase().includes(nameQuery),
+    );
+  }
+
+  if (filters.state !== "all") {
+    filtered = filtered.filter((container) => container.state === filters.state);
+  }
+
+  const labelQuery = filters.label.trim().toLowerCase();
+  if (labelQuery) {
+    filtered = filtered.filter((container) =>
+      Object.entries(container.labels || {}).some(([key, value]) =>
+        `${key}=${value}`.toLowerCase().includes(labelQuery),
+      ),
+    );
+  }
+
+  const imageQuery = filters.image.trim().toLowerCase();
+  if (imageQuery) {
+    filtered = filtered.filter((container) =>
+      container.image.toLowerCase().includes(imageQuery),
+    );
+  }
+
+  return [...filtered].sort((a, b) => {
+    const aStats = statsByContainer[a.id];
+    const bStats = statsByContainer[b.id];
+
+    switch (sort.field) {
+      case "name":
+        return sort.direction === "asc"
+          ? a.name.localeCompare(b.name)
+          : b.name.localeCompare(a.name);
+      case "cpu": {
+        const aCpu = aStats?.cpuPercent ?? 0;
+        const bCpu = bStats?.cpuPercent ?? 0;
+        return sort.direction === "desc" ? bCpu - aCpu : aCpu - bCpu;
+      }
+      case "memory": {
+        const aMem = aStats?.memoryPercent ?? 0;
+        const bMem = bStats?.memoryPercent ?? 0;
+        return sort.direction === "desc" ? bMem - aMem : aMem - bMem;
+      }
+      case "uptime": {
+        const aUptime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const bUptime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return sort.direction === "desc" ? bUptime - aUptime : aUptime - bUptime;
+      }
+      default:
+        return 0;
+    }
+  });
+}

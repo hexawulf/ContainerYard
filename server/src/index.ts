@@ -1,4 +1,4 @@
-import { errorInfo } from "./lib/httpError";
+import { createExpressErrorHandler, errorInfo } from "./lib/httpError";
 import { buildHelmetOptions, permissionsPolicyMiddleware } from "./lib/csp";
 import { initFirebaseAtStartup } from "./services/firebaseAuth";
 import express from "express";
@@ -213,26 +213,7 @@ export async function createApp() {
     });
   }
 
-  app.use((err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    const info = errorInfo(err);
-    const status = info.status || info.statusCode || 500;
-    const rawMessage = info.message || "Internal Server Error";
-    if (status >= 500) {
-      log(`${status} ${rawMessage}`, "error");
-    }
-    const message =
-      status >= 500 && process.env.NODE_ENV === "production" && !info.expose
-        ? "Internal Server Error"
-        : rawMessage;
-
-    // Always return JSON for API routes (defensive)
-    if (req.path?.startsWith("/api/")) {
-      return res.status(status).json({ error: message });
-    }
-
-    // Non-API: plain text fallback
-    res.status(status).send(message);
-  });
+  app.use(createExpressErrorHandler((status, rawMessage) => log(`${status} ${rawMessage}`, "error")));
 
   if (prisma) {
     try {

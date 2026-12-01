@@ -126,10 +126,10 @@ model ContainerMetricsHourly {
   maxMemoryPercent String
   avgMemoryBytes   String
   maxMemoryBytes   String
-  totalNetworkRx   String
-  totalNetworkTx   String
-  totalBlockRead   String
-  totalBlockWrite  String
+  totalNetworkRx   String?
+  totalNetworkTx   String?
+  totalBlockRead   String?
+  totalBlockWrite  String?
   sampleCount      Int
   createdAt        DateTime @default(now())
 

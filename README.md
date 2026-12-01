@@ -24,14 +24,14 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 
 | Area | Capabilities |
 |---|---|
-| **Real-Time Log Streaming** | Virtualized SSE log viewer, multi-container interleaving (up to 3), regex & query DSL (`level:warn..error`, `-"exclude"`), JSON field chips, Log Moment bookmarks, saved searches |
+| **Real-Time Log Streaming** | Virtualized SSE log viewer, server grep & client filtering, Log Moment bookmarks, saved searches |
 | **Compose Stack & Lifecycle Controls** | Automatic Compose project grouping, stack health badges, audited bulk stack & per-container actions (`start`, `stop`, `restart`, `pause`, `unpause`, `remove`) |
 | **Multi-Host Observability** | Local Docker Engine + environment-driven remote hosts (`CY_REMOTE_HOSTS`: cAdvisor + optional Dozzle links) and optional remote host logs via PiDeck agents |
 | **Security & RBAC** | `ADMIN`/`VIEWER` roles, bcrypt (cost 12), optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, CSRF enforcement, SSRF-safe webhooks, full audit log |
 | **Supply-Chain Hardening** | Digest-pinned `node:22-bookworm-slim` (no `npm`/`yarn`/`corepack` in runtime), non-root `uid 1000` under `tini`, `read_only` rootfs + `cap_drop: [ALL]`, Trivy CRITICAL gate + SARIF, SBOM & SLSA provenance, weekly security rebuilds |
 | **UX & Accessibility** | Light/dark themes (WCAG AA, zero flash on load), responsive desktop & mobile layouts, keyboard shortcuts (`Cmd/Ctrl+K`, `L`, `F`, `Esc`), About diagnostics modal |
 
-> Full version history (v3.0–v6.1) lives in [CHANGELOG.md](./CHANGELOG.md).
+> Full version history (v3.0–v6.2) lives in [CHANGELOG.md](./CHANGELOG.md).
 
 ---
 

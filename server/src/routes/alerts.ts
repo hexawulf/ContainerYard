@@ -1,5 +1,7 @@
 import { errorMessage } from "../lib/httpError";
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { log } from "../../vite";
 import { prisma } from "../db/client";
 import {
   insertAlertRuleSchema,
@@ -9,11 +11,21 @@ import { requireRole } from "../middleware/auth";
 import { channelConfigForRole } from "../lib/redact";
 import { sendNotification } from "../services/notifications";
 import { recordAudit, type AuditOutcome } from "../services/audit";
-import { validateWebhookUrl } from "../lib/safeWebhook";
+import { validateWebhookUrl, WebhookBlockedError } from "../lib/safeWebhook";
+import { rateLimitKey } from "../lib/rateLimitKey";
 
 const router = Router();
 const patchChannelSchema = insertNotificationChannelSchema.partial();
 const patchAlertRuleSchema = insertAlertRuleSchema.partial();
+
+export const channelTestRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  keyGenerator: rateLimitKey,
+  max: 10,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many test notifications. Please wait a minute." },
+});
 
 /**
  * Audit action for a mutating alerts request, or null for reads. Paths are
@@ -136,7 +148,7 @@ router.get("/channels", async (req, res, next) => {
 router.get("/channels/:id", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid channel ID" });
 
     const channel = await prisma.notificationChannel.findUnique({ where: { id } });
@@ -181,7 +193,7 @@ router.post("/channels", async (req, res, next) => {
 router.patch("/channels/:id", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) {
       return res.status(400).json({ error: "Invalid channel ID" });
     }
@@ -228,7 +240,7 @@ router.patch("/channels/:id", async (req, res, next) => {
 router.delete("/channels/:id", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid channel ID" });
 
     await prisma.notificationChannel.deleteMany({ where: { id } });
@@ -238,10 +250,10 @@ router.delete("/channels/:id", async (req, res, next) => {
   }
 });
 
-router.post("/channels/:id/test", async (req, res, next) => {
+router.post("/channels/:id/test", channelTestRateLimiter, async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid channel ID" });
 
     const channel = await prisma.notificationChannel.findUnique({ where: { id } });
@@ -259,9 +271,18 @@ router.post("/channels/:id/test", async (req, res, next) => {
       await sendNotification(channel, testMessage);
       res.json({ success: true, message: "Test notification sent successfully" });
     } catch (error: unknown) {
-      res.status(500).json({
+      log(
+        `Alert channel test delivery failed (channelId=${id}, type=${channel.type}): ${errorMessage(error) ?? "unknown error"}`,
+        "error",
+      );
+      const isProd = process.env.NODE_ENV === "production";
+      const safeDetail =
+        error instanceof WebhookBlockedError || !isProd
+          ? errorMessage(error)
+          : "Delivery failed (check server logs)";
+      res.status(error instanceof WebhookBlockedError ? 400 : 500).json({
         error: "Failed to send test notification",
-        details: errorMessage(error),
+        details: safeDetail,
       });
     }
   } catch (error) {
@@ -286,7 +307,7 @@ router.get("/rules", async (_req, res, next) => {
 router.get("/rules/:id", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid rule ID" });
 
     const rule = await prisma.alertRule.findUnique({ where: { id } });
@@ -332,7 +353,7 @@ router.post("/rules", async (req, res, next) => {
 router.patch("/rules/:id", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) {
       return res.status(400).json({ error: "Invalid rule ID" });
     }
@@ -393,7 +414,7 @@ router.patch("/rules/:id", async (req, res, next) => {
 router.delete("/rules/:id", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid rule ID" });
 
     await prisma.alertRule.deleteMany({ where: { id } });
@@ -424,7 +445,7 @@ router.get("/history", async (req, res, next) => {
 router.post("/history/:id/acknowledge", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
-    const id = parseIntParam(req.params.id);
+    const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid alert ID" });
 
     // Who acknowledged comes from the session, never from the request body.

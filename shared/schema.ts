@@ -198,10 +198,10 @@ export interface ContainerMetricsHourly {
   maxMemoryPercent: string;
   avgMemoryBytes: string;
   maxMemoryBytes: string;
-  totalNetworkRx: string;
-  totalNetworkTx: string;
-  totalBlockRead: string;
-  totalBlockWrite: string;
+  totalNetworkRx: string | null;
+  totalNetworkTx: string | null;
+  totalBlockRead: string | null;
+  totalBlockWrite: string | null;
   sampleCount: number;
   createdAt: Date;
 }

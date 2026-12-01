@@ -222,7 +222,7 @@ describe("verifyFirebaseLogin", () => {
 });
 
 describe("buildCsp and buildHelmetOptions", () => {
-  test("off in production matches v5.2.0 policy byte for byte with no COOP override", () => {
+  test("off in production sets strict policy with form-action/script-src-attr and no COOP override", () => {
     const envOff = { NODE_ENV: "production" };
     const csp = buildCsp(envOff);
     assert.deepEqual(csp, {
@@ -230,11 +230,13 @@ describe("buildCsp and buildHelmetOptions", () => {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
         imgSrc: ["'self'", "data:", "blob:"],
         connectSrc: ["'self'"],
         frameAncestors: ["'self'"],
+        formAction: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
       },

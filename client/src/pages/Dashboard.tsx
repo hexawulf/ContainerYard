@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, lazy, Suspense, Component, type ErrorInfo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, lazy, Suspense, Component, type ErrorInfo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,7 @@ const StatsChips = lazy(() =>
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { X, List, Layers } from "lucide-react";
+import { X, List, Layers, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { NormalizedStats } from "@shared/monitoring";
 import { ensureArray } from "@/lib/utils";
@@ -31,6 +31,14 @@ import {
   readStoredHostId,
   storeHostId,
 } from "@/lib/hostSelection";
+import {
+  filterAndSortContainers,
+  mergeSummaryStats,
+  type ContainerFilterState,
+  type ContainerSortState,
+  type SummaryContainerStat,
+} from "@/features/monitoring/dashboardFilters";
+import { parseLogMomentParams, type LogMomentParams } from "@/lib/logMomentLink";
 
 // Lazy load components with error handling
 const ContainerTable = lazy(() => 
@@ -135,28 +143,23 @@ export default function Dashboard() {
   const [inspectContainerId, setInspectContainerId] = useState<string | null>(null);
   const [showHistoricalMetrics, setShowHistoricalMetrics] = useState(false);
   
-  // Jump state for Metric-to-Log Quick Jump
+  // Jump state for Metric-to-Log Quick Jump & shareable Log Moment deep links
   const [jumpTimestamp, setJumpTimestamp] = useState<string | null>(null);
   const [jumpMetric, setJumpMetric] = useState<"cpu" | "mem" | "net" | null>(null);
+  const [jumpGrep, setJumpGrep] = useState<string | null>(null);
+  const [pendingLogMoment, setPendingLogMoment] = useState<LogMomentParams | null>(() =>
+    typeof window !== "undefined" ? parseLogMomentParams(window.location.search) : null,
+  );
   
-  // Filter and sort state
-  interface FilterState {
-    state: string;
-    label: string;
-    image: string;
-  }
-  
-  interface SortState {
-    field: string;
-    direction: string;
-  }
-  
-  const [filters, setFilters] = useState<FilterState>(() => {
+  const nameSearchInputRef = useRef<HTMLInputElement>(null);
+
+  const [filters, setFilters] = useState<ContainerFilterState>(() => {
     try {
       const saved = localStorage.getItem(FILTERS_STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as Partial<FilterState>;
+        const parsed = JSON.parse(saved) as Partial<ContainerFilterState>;
         return {
+          name: typeof parsed.name === "string" ? parsed.name : "",
           state: typeof parsed.state === "string" ? parsed.state : "all",
           label: typeof parsed.label === "string" ? parsed.label : "",
           image: typeof parsed.image === "string" ? parsed.image : "",
@@ -165,13 +168,13 @@ export default function Dashboard() {
     } catch {
       // Ignore corrupt or unavailable localStorage
     }
-    return { state: "all", label: "", image: "" };
+    return { name: "", state: "all", label: "", image: "" };
   });
-  const [sort, setSort] = useState<SortState>(() => {
+  const [sort, setSort] = useState<ContainerSortState>(() => {
     try {
       const saved = localStorage.getItem(SORT_STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as Partial<SortState>;
+        const parsed = JSON.parse(saved) as Partial<ContainerSortState>;
         return {
           field: typeof parsed.field === "string" ? parsed.field : "name",
           direction: parsed.direction === "desc" ? "desc" : "asc",
@@ -184,6 +187,27 @@ export default function Dashboard() {
   });
   
   const [viewMode, setViewMode] = useState<"containers" | "stacks">("containers");
+
+  // Keyboard shortcut: Cmd/Ctrl + K focuses container search.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        if (nameSearchInputRef.current) {
+          nameSearchInputRef.current.focus();
+          nameSearchInputRef.current.select();
+          return;
+        }
+        setViewMode("containers");
+        requestAnimationFrame(() => {
+          nameSearchInputRef.current?.focus();
+          nameSearchInputRef.current?.select();
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const { data: hostsData, isLoading: hostsLoading } = useQuery<HostSummary[]>({
     queryKey: ["/api/hosts"],
@@ -198,10 +222,17 @@ export default function Dashboard() {
       return;
     }
 
+    if (pendingLogMoment?.hostId && hosts.some((host) => host.id === pendingLogMoment.hostId)) {
+      if (selectedHostId !== pendingLogMoment.hostId) {
+        setSelectedHostId(pendingLogMoment.hostId);
+      }
+      return;
+    }
+
     if (!selectedHostId || !hosts.some((host) => host.id === selectedHostId)) {
       setSelectedHostId(hosts[0].id);
     }
-  }, [hosts, selectedHostId]);
+  }, [hosts, selectedHostId, pendingLogMoment]);
 
   useEffect(() => {
     if (selectedHostId) {
@@ -328,79 +359,43 @@ export default function Dashboard() {
   const statsKey = selectedHostId && selectedContainerId ? createHistoryKey(selectedHostId, selectedContainerId) : null;
   const history = statsKey ? statsHistory[statsKey] ?? [] : [];
   const normalizedHistory = statsKey ? normalizedStatsHistory[statsKey] ?? [] : [];
-  
+
+  // Reuse the same 4s host summary query as MetricsWidgets (shared cache, zero extra requests).
+  const { data: hostSummary } = useQuery<{
+    byContainer?: Record<string, SummaryContainerStat>;
+  }>({
+    queryKey: ["/api/hosts", selectedHostId, "summary"],
+    queryFn: getQueryFn<{ byContainer?: Record<string, SummaryContainerStat> }>({ on401: "throw" }),
+    enabled: Boolean(selectedHostId),
+    refetchInterval: 4000,
+    refetchIntervalInBackground: false,
+  });
+
   const logsContainer = containers.find((c) => c.id === logsContainerId);
+  const inspectContainer = containers.find((c) => c.id === inspectContainerId);
 
-  const latestStatsByContainer = useMemo(() => {
-    const map: Record<string, ContainerStats | undefined> = {};
-    if (!selectedHostId) return map;
-
-    for (const [key, values] of Object.entries(statsHistory)) {
-      const [hostId, containerId] = key.split(":");
-      if (hostId === selectedHostId && containerId) {
-        map[containerId] = values.at(-1);
-      }
-    }
-    return map;
-  }, [statsHistory, selectedHostId]);
+  const latestStatsByContainer = useMemo(
+    () =>
+      mergeSummaryStats(
+        hostSummary?.byContainer,
+        statsHistory,
+        selectedHostId,
+        host?.provider || "DOCKER",
+        selectedContainerId,
+      ),
+    [hostSummary?.byContainer, statsHistory, selectedHostId, host?.provider, selectedContainerId],
+  );
 
   // Filter and sort containers
-  const filteredAndSortedContainers = useMemo(() => {
-    let filtered = containers;
+  const filteredAndSortedContainers = useMemo(
+    () => filterAndSortContainers(containers, filters, sort, latestStatsByContainer),
+    [containers, filters, sort, latestStatsByContainer],
+  );
 
-    // Apply state filter
-    if (filters.state !== "all") {
-      filtered = filtered.filter(container => container.state === filters.state);
-    }
-
-    // Apply label filter
-    if (filters.label) {
-      filtered = filtered.filter(container => 
-        Object.entries(container.labels || {}).some(([key, value]) => 
-          `${key}=${value}`.toLowerCase().includes(filters.label.toLowerCase())
-        )
-      );
-    }
-
-    // Apply image filter
-    if (filters.image) {
-      filtered = filtered.filter(container => 
-        container.image.toLowerCase().includes(filters.image.toLowerCase())
-      );
-    }
-
-    // Apply sorting
-    const sorted = [...filtered].sort((a, b) => {
-      const aStats = latestStatsByContainer[a.id];
-      const bStats = latestStatsByContainer[b.id];
-      
-      switch (sort.field) {
-        case "name":
-          return sort.direction === "asc" 
-            ? a.name.localeCompare(b.name) 
-            : b.name.localeCompare(a.name);
-        case "cpu": {
-          const aCpu = aStats?.cpuPercent || 0;
-          const bCpu = bStats?.cpuPercent || 0;
-          return sort.direction === "desc" ? bCpu - aCpu : aCpu - bCpu;
-        }
-        case "memory": {
-          const aMem = aStats?.memoryPercent || 0;
-          const bMem = bStats?.memoryPercent || 0;
-          return sort.direction === "desc" ? bMem - aMem : aMem - bMem;
-        }
-        case "uptime": {
-          const aUptime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-          const bUptime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-          return sort.direction === "desc" ? bUptime - aUptime : aUptime - bUptime;
-        }
-        default:
-          return 0;
-      }
-    });
-
-    return sorted;
-  }, [containers, filters, sort, latestStatsByContainer]);
+  const handleInspectClick = (containerId: string) => {
+    setSelectedContainerId(containerId);
+    setInspectContainerId(containerId);
+  };
 
   const handleHostChange = (hostId: string) => {
     setSelectedContainerId(null);
@@ -411,6 +406,36 @@ export default function Dashboard() {
       query.queryKey[2] === "containers" && Boolean(query.queryKey[3])
     });
   };
+
+  // Resolve a shareable Log Moment deep link once the target host's containers load.
+  useEffect(() => {
+    if (!pendingLogMoment || !selectedHostId || !containers.length) return;
+    if (pendingLogMoment.hostId && pendingLogMoment.hostId !== selectedHostId) return;
+
+    const match = containers.find(
+      (c) =>
+        c.id === pendingLogMoment.containerId ||
+        c.id.startsWith(pendingLogMoment.containerId) ||
+        c.name === pendingLogMoment.containerId,
+    );
+    if (!match) return;
+
+    setSelectedContainerId(match.id);
+    setJumpTimestamp(pendingLogMoment.timestamp);
+    setJumpMetric(null);
+    setJumpGrep(pendingLogMoment.filters);
+    setLogsContainerId(match.id);
+    setPendingLogMoment(null);
+
+    if (typeof window !== "undefined") {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("host");
+      cleanUrl.searchParams.delete("container");
+      cleanUrl.searchParams.delete("timestamp");
+      cleanUrl.searchParams.delete("filters");
+      window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
+  }, [pendingLogMoment, selectedHostId, containers]);
 
   const handleTimelineClick = (timestamp: string, metric?: "cpu" | "mem" | "net") => {
     if (selectedContainerId) {
@@ -488,6 +513,28 @@ export default function Dashboard() {
               <div className="px-4 py-2.5 border-b bg-muted/20 flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Filter</span>
 
+                {/* Name Search (Cmd/Ctrl + K) */}
+                <div className="relative flex-1 min-w-[140px] sm:max-w-[180px]">
+                  <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    ref={nameSearchInputRef}
+                    placeholder="Search name…"
+                    aria-label="Search containers by name"
+                    value={filters.name}
+                    onChange={(e) => setFilters(prev => ({ ...prev, name: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape" && filters.name) {
+                        e.stopPropagation();
+                        setFilters(prev => ({ ...prev, name: "" }));
+                      }
+                    }}
+                    className="h-8 pl-8 pr-9 text-xs"
+                  />
+                  <kbd className="hidden sm:inline-flex items-center px-1 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border border-border/80 rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                    ⌘K
+                  </kbd>
+                </div>
+
                 {/* State Filter */}
                 <Select value={filters.state} onValueChange={(value) => setFilters(prev => ({ ...prev, state: value }))}>
                   <SelectTrigger className="w-24 h-8 text-xs" aria-label="Filter by state">
@@ -506,7 +553,7 @@ export default function Dashboard() {
                   aria-label="Filter by label"
                   value={filters.label}
                   onChange={(e) => setFilters(prev => ({ ...prev, label: e.target.value }))}
-                  className="flex-1 min-w-[96px] sm:max-w-[130px] h-8 text-xs"
+                  className="flex-1 min-w-[96px] sm:max-w-[120px] h-8 text-xs"
                 />
 
                 {/* Image Filter */}
@@ -515,17 +562,17 @@ export default function Dashboard() {
                   aria-label="Filter by image"
                   value={filters.image}
                   onChange={(e) => setFilters(prev => ({ ...prev, image: e.target.value }))}
-                  className="flex-1 min-w-[96px] sm:max-w-[130px] h-8 text-xs"
+                  className="flex-1 min-w-[96px] sm:max-w-[120px] h-8 text-xs"
                 />
 
                 {/* Clear Filters */}
-                {(filters.state !== "all" || filters.label || filters.image) && (
+                {(filters.name || filters.state !== "all" || filters.label || filters.image) && (
                   <Button
                     variant="ghost"
                     size="sm"
                     className="h-8 px-2"
                     aria-label="Clear filters"
-                    onClick={() => setFilters({ state: "all", label: "", image: "" })}
+                    onClick={() => setFilters({ name: "", state: "all", label: "", image: "" })}
                   >
                     <X className="h-4 w-4" />
                   </Button>
@@ -571,7 +618,7 @@ export default function Dashboard() {
                 statsByContainer={latestStatsByContainer}
                 isLoading={containersLoading}
                 onLogsClick={setLogsContainerId}
-                onInspectClick={setInspectContainerId}
+                onInspectClick={handleInspectClick}
               />
               </>
               )}
@@ -582,7 +629,7 @@ export default function Dashboard() {
                     host={hosts.find(h => h.id === selectedHostId) || null}
                     onContainerSelect={setSelectedContainerId}
                     onLogsClick={setLogsContainerId}
-                    onInspectClick={setInspectContainerId}
+                    onInspectClick={handleInspectClick}
                     selectedContainerId={selectedContainerId}
                   />
                 </div>
@@ -653,6 +700,7 @@ export default function Dashboard() {
                 setLogsContainerId(null);
                 setJumpTimestamp(null);
                 setJumpMetric(null);
+                setJumpGrep(null);
               }
             }}
             hostId={selectedHostId}
@@ -660,16 +708,19 @@ export default function Dashboard() {
             containerName={logsContainer.name}
             initialJumpTimestamp={jumpTimestamp}
             initialJumpMetric={jumpMetric}
+            initialGrep={jumpGrep}
           />
         </Suspense>
       )}
 
-      {inspectContainerId && containerDetail && containerDetail.id === inspectContainerId && (
+      {inspectContainerId && (
         <Suspense>
           <InspectModal
             open={Boolean(inspectContainerId)}
             onOpenChange={(open) => !open && setInspectContainerId(null)}
-            container={containerDetail}
+            container={containerDetail?.id === inspectContainerId ? containerDetail : null}
+            containerName={inspectContainer?.name}
+            isLoading={detailLoading || containerDetail?.id !== inspectContainerId}
           />
         </Suspense>
       )}

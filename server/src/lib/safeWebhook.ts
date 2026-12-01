@@ -42,6 +42,11 @@ alwaysBlocked.addSubnet("169.254.0.0", 16, "ipv4"); // link-local + cloud metada
 alwaysBlocked.addSubnet("224.0.0.0", 4, "ipv4"); // multicast
 alwaysBlocked.addSubnet("240.0.0.0", 4, "ipv4"); // reserved + broadcast
 alwaysBlocked.addAddress("::", "ipv6");
+// Deprecated IPv4-compatible IPv6 (::/96 excluding :: and loopback ::1)
+alwaysBlocked.addRange("0:0:0:0:0:0:0:2", "0:0:0:0:0:0:ffff:ffff", "ipv6");
+alwaysBlocked.addSubnet("64:ff9b::", 96, "ipv6"); // RFC 6052 well-known NAT64
+alwaysBlocked.addSubnet("64:ff9b:1::", 48, "ipv6"); // RFC 8215 local-use NAT64
+alwaysBlocked.addSubnet("2002::", 16, "ipv6"); // 6to4
 alwaysBlocked.addSubnet("fe80::", 10, "ipv6"); // link-local
 alwaysBlocked.addSubnet("ff00::", 8, "ipv6"); // multicast
 alwaysBlocked.addAddress("fd00:ec2::254", "ipv6"); // AWS IMDS v6
@@ -76,10 +81,17 @@ export function policyFromEnv(env: NodeJS.ProcessEnv = process.env): WebhookPoli
   };
 }
 
-/** Unwrap IPv4-mapped IPv6 (::ffff:10.0.0.1) so v4 rules apply. */
+/** Unwrap IPv4-mapped IPv6 (::ffff:10.0.0.1 or ::ffff:a9fe:a9fe) so v4 rules apply. */
 function normalizeIp(ip: string): { address: string; family: "ipv4" | "ipv6" } {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
-  if (mapped) return { address: mapped[1], family: "ipv4" };
+  const mappedDotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mappedDotted) return { address: mappedDotted[1], family: "ipv4" };
+  const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(ip);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    const v4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+    return { address: v4, family: "ipv4" };
+  }
   return { address: ip, family: net.isIPv6(ip) ? "ipv6" : "ipv4" };
 }
 
