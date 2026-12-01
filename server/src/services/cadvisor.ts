@@ -426,6 +426,7 @@ export function getCadvisorService(host: HostConfig): CadvisorService | null {
 export type CadStat = {
   name: string;
   id: string;
+  cgroupPath?: string;
   image?: string;
   state?: string;
   cpuPct?: number;
@@ -454,7 +455,7 @@ export async function listContainersOld(baseUrl: string): Promise<CadStat[]> {
     const lim = c.spec?.memory?.limit ?? 0;
     
     out.push({
-      name, id, image: c.spec?.image,
+      name, id, cgroupPath: c.name, image: c.spec?.image,
       state: "running",
       cpuPct: cpuPercentFromSamples(prev, last),
       memBytes: mem,
@@ -472,6 +473,22 @@ export async function hostSummary(baseUrl: string) {
     const avgCpu = arr.length ? arr.reduce((a,b)=>a+(b.cpuPct||0),0)/arr.length : 0;
     const topCpu = arr.slice().sort((a,b)=>(b.cpuPct||0)-(a.cpuPct||0)).slice(0,5);
     const topMem = arr.slice().sort((a,b)=>(b.memBytes||0)-(a.memBytes||0)).slice(0,5);
-    return { totalCpu: avgCpu, memUsed, topCpu, topMem, containers: arr.length };
+    const byContainer: Record<
+      string,
+      { cpuPct: number; memPct: number; memBytes: number; memLimitBytes: number }
+    > = {};
+    for (const c of arr) {
+      const memBytes = c.memBytes ?? 0;
+      const memLimitBytes = c.memLimitBytes ?? 0;
+      const entry = {
+        cpuPct: c.cpuPct ?? 0,
+        memPct: memLimitBytes > 0 ? (memBytes / memLimitBytes) * 100 : 0,
+        memBytes,
+        memLimitBytes,
+      };
+      if (c.cgroupPath) byContainer[c.cgroupPath] = entry;
+      byContainer[c.id] = entry;
+    }
+    return { totalCpu: avgCpu, memUsed, topCpu, topMem, byContainer, containers: arr.length };
   });
 }

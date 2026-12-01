@@ -3,6 +3,16 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Container name search & keyboard shortcuts:** Added a Name search input to the Dashboard container toolbar (`Cmd/Ctrl + K` to focus, `Esc` to clear) and wired `Cmd/Ctrl + F` (focus grep) and `Cmd/Ctrl + L` (clear live logs / grep) inside `LogsDrawer`.
+- **Live per-row CPU & Memory across all containers:** `/api/hosts/:hostId/summary` now returns a `byContainer` stats map so every running row in `ContainerTable` displays live CPU/Memory percentages and CPU/Memory sorting works across all containers immediately.
+
+### Fixed
+- **Inspect on unselected rows & table keyboard accessibility:** Clicking Inspect on any non-selected row in `ContainerTable` or `StackView` now selects the container and opens `InspectModal` immediately (showing a loading state while details fetch). `ContainerTable` rows now support keyboard selection (`Tab`, `Enter`/`Space`) with a canonical teal left selection accent.
+- **Docs:** Trimmed stale README bullets referencing removed query DSL and multi-container log interleaving features.
+
 ## [6.1.0] - 2026-11-28
 
 Security release from the 2026-11-28 swarm audit (`docs/security/SECURITY_AUDIT_2026-11-28.md`):
