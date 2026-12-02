@@ -3,6 +3,16 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- **`websocket-driver` pinned to `^0.8.3`** with an npm override (GHSA-c4gv-fww2-jp3r, GHSA-v36f-rjg3-3v46, GHSA-9g4r-f5gq-qjrr, GHSA-7487-9gcw-9w8w, GHSA-v674-7268-hvqh). It is a runtime dependency through `firebase-admin` → `@firebase/database` → `faye-websocket`.
+- **`ws` 8.22.1 → 8.23.1** (GHSA-37g9-w4hg-h9qr, memory exhaustion through unbounded automatic pong responses).
+- Dev only: `cross-spawn` 7.0.6 → 7.1.2 (GHSA-ghv9-86vm-4v8m). `npm audit`: 0 vulnerabilities.
+
+### Changed
+- Dependabot ignores TypeScript major updates; the TypeScript 6/7 migration is planned work, not a routine bump.
+
 ## [6.2.0] - 2026-12-02
 
 ### Added
