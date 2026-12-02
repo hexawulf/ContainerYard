@@ -36,7 +36,7 @@ Internet / LAN
 │ Docker Compose network (cy-internal)                      │
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │ app (0xwulf/containeryard:5.5.0)                    │  │
+│  │ app (0xwulf/containeryard:6.2.0)                    │  │
 │  │  • uid 1000 (node), tini PID 1, read-only rootfs    │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
@@ -99,8 +99,8 @@ This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/hos
 Use `scripts/docker-deploy.sh` to pull a new version, back up the `cy-data` SQLite database volume, recreate the container, and verify `/health`:
 
 ```bash
-scripts/docker-deploy.sh 5.5.0 --dry-run   # preview actions
-scripts/docker-deploy.sh 5.5.0             # deploy and verify
+scripts/docker-deploy.sh 6.2.0 --dry-run   # preview actions
+scripts/docker-deploy.sh 6.2.0             # deploy and verify
 ```
 
 ### Backup & Restore
@@ -226,7 +226,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 | `DOCKER_HOST` | No | `unix:///var/run/docker.sock` | Local Docker socket path |
 | `COOKIE_NAME` | No | `__Secure-cy.sid` | Session cookie name |
 | `COOKIE_DOMAIN` | No | unset | Optional session cookie domain |
-| `COOKIE_SAMESITE` | No | `none` | Cookie SameSite policy (`lax` recommended when UI & API share origin) |
+| `COOKIE_SAMESITE` | No | `lax` | Cookie SameSite policy (`lax` recommended when UI & API share origin) |
 | `METRICS_TOKEN` | No | unset | Optional token via `x-metrics-token` header for `GET /metrics` |
 | `PUBLIC_API_BASE` | No | request origin | Optional override returned by `/api/runtime-config` |
 | `WEBHOOK_ALLOW_PRIVATE` | No | `false` | Allow alert webhooks to private/LAN IPs |
@@ -252,7 +252,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 If you are currently running ContainerYard under PM2 on `:5008`:
 
 1. Ensure `REDIS_PASSWORD` is set in `.env` (`openssl rand -hex 24`).
-2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 5.5.0`.
+2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 6.2.0`.
 3. Once verified, remove the legacy PM2 process:
    ```bash
    pm2 delete containeryard-api && pm2 save

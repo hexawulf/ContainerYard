@@ -39,6 +39,13 @@ Server-Sent Events (SSE) endpoint for real-time log streaming (Docker hosts only
 - **Query parameters:** `stdout`, `stderr`, `grep`
 - **Events:** `event: line` (log payload), `:heartbeat` (keep-alive every 15s)
 
+### `GET /api/logs/download`
+
+`ADMIN` only. Downloads filtered container or host logs.
+
+- **Query parameters:** `scope` (`container` | `hostlog`), `hostId`, `containerId` (or `source`), `tail`, `since`, `grep` (literal filter), `format` (`log` | `ndjson`, default `log`)
+- **Content-Type:** `text/plain; charset=utf-8` (`.log`) or `application/x-ndjson; charset=utf-8` (`.ndjson`, one `{ ts, line }` JSON record per line)
+
 ---
 
 ## Container Stats & Stacks
@@ -117,7 +124,7 @@ Returns detailed container list and aggregated metrics for a single stack.
 - **Alert Rules:** `GET/POST /api/alerts/rules`, `PATCH/DELETE /api/alerts/rules/:id`
 - **Alert History:** `GET /api/alerts/history?limit=100`, `POST /api/alerts/history/:id/acknowledge`
 - **Historical Metrics:**
-  - `GET /api/hosts/:hostId/containers/:containerId/metrics/history?days=7`
+  - `GET /api/hosts/:hostId/containers/:containerId/metrics/history?days=7` (`days` clamped to `1..90`; `totalNetworkRx/Tx` and `totalBlockRead/Write` are hourly byte deltas or `null`)
   - `GET /api/hosts/:hostId/metrics/summary?days=7`
   - `GET /api/hosts/:hostId/metrics/top-cpu?limit=5`
   - `GET /api/hosts/:hostId/metrics/top-memory?limit=5`
