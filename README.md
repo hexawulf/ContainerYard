@@ -2,7 +2,7 @@
 
 # ContainerYard 🐳
 
-**Log-first, multi-host Docker observability dashboard with real-time SSE streaming, Compose stack controls, RBAC, and hardened multi-arch images.**
+**Log-first, multi-host Docker observability dashboard with virtualized SSE streaming, Compose stack controls, accurate hourly metrics, SQLite alerting, RBAC, and hardened multi-arch images.**
 
 [![Website](https://img.shields.io/badge/website-containeryard.org-0D9488?style=flat-square)](https://containeryard.org)
 [![Release](https://img.shields.io/github/v/release/hexawulf/ContainerYard?label=release&color=2563EB&style=flat-square)](https://github.com/hexawulf/ContainerYard/releases/latest)
@@ -12,26 +12,44 @@
 
 </div>
 
-![ContainerYard Dashboard — Light Theme](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/header-actions/header-admin-light-desktop.png)
+![ContainerYard Dashboard — v6.2.0](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/dashboard-light.png)
 
 ---
 
 ## Why ContainerYard
 
-ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get real-time container logs, Docker Compose stack operations, multi-host cAdvisor/Docker telemetry, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
+ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights
+## ✨ Highlights (v6.2.0)
 
 | Area | Capabilities |
 |---|---|
-| **Real-Time Log Streaming** | Virtualized SSE log viewer, server grep & client filtering, Log Moment bookmarks, saved searches |
-| **Compose Stack & Lifecycle Controls** | Automatic Compose project grouping, stack health badges, audited bulk stack & per-container actions (`start`, `stop`, `restart`, `pause`, `unpause`, `remove`) |
-| **Multi-Host Observability** | Local Docker Engine + environment-driven remote hosts (`CY_REMOTE_HOSTS`: cAdvisor + optional Dozzle links) and optional remote host logs via PiDeck agents |
-| **Security & RBAC** | `ADMIN`/`VIEWER` roles, bcrypt (cost 12), optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, CSRF enforcement, SSRF-safe webhooks, full audit log |
-| **Supply-Chain Hardening** | Digest-pinned `node:22-bookworm-slim` (no `npm`/`yarn`/`corepack` in runtime), non-root `uid 1000` under `tini`, `read_only` rootfs + `cap_drop: [ALL]`, Trivy CRITICAL gate + SARIF, SBOM & SLSA provenance, weekly security rebuilds |
-| **UX & Accessibility** | Light/dark themes (WCAG AA, zero flash on load), responsive desktop & mobile layouts, keyboard shortcuts (`Cmd/Ctrl+K`, `L`, `F`, `Esc`), About diagnostics modal |
+| **Real-Time Log Streaming** | Virtualized SSE log viewer (`@tanstack/react-virtual`) with `rAF` frame batching, 5,000-line ring buffers, debounced `grep` / `since` filters, shareable Log Moment deep links (`?host=&container=&timestamp=&filters=`), saved searches, and ADMIN-only `.log` / `.ndjson` export |
+| **Live Telemetry & Historical Metrics** | Live per-row CPU & Memory across every running container, bounded-concurrency Docker polling + single-request cAdvisor bulk polling, accurate hourly CPU/Memory/Network/Disk deltas (`24h` / `7d` / `30d` / `90d` charts, CSV/JSON export), and restart tracking — persisted in SQLite with zero external database |
+| **Compose Stack & Lifecycle Controls** | Automatic Compose project grouping, stack health badges, combined stack logs, and audited ADMIN bulk stack & per-container actions (`start`, `stop`, `restart`, `pause`, `unpause`, `remove`, raw `docker inspect`) |
+| **Multi-Host & Host Logs** | Local Docker Engine + environment-driven remote hosts (`CY_REMOTE_HOSTS`: cAdvisor + optional Dozzle links) and ADMIN local/remote host logs (Nginx, PM2, journald, `cy_app`) via read-only PiDeck agents with a unified host switcher |
+| **Proactive Alerting** | Alert rules (CPU, memory, status, restarts), SSRF-hardened webhooks (blocking private, link-local, metadata, NAT64, 6to4, and IPv4-compat IPv6 ranges), alert history, and session-bound acknowledgment |
+| **Security & RBAC** | `ADMIN`/`VIEWER` roles with strict VIEWER redaction, `bcrypt` cost 12, optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, synchronizer CSRF + `Origin` checks, strict CSP + `Permissions-Policy`, `SameSite=Lax` Redis sessions, and full audit log |
+| **Supply-Chain Hardening** | Digest-pinned `node:22-bookworm-slim` (no `npm`/`yarn`/`corepack` in runtime), non-root `uid 1000` under `tini`, `read_only` rootfs + `cap_drop: [ALL]`, Compose memory/PID/CPU limits, Trivy CRITICAL gate + SARIF, SBOM & SLSA provenance, weekly security rebuilds |
+| **UX & Accessibility** | Canonical teal light/dark themes (WCAG AA, zero flash on load), responsive desktop & mobile layouts, container name search (`Cmd/Ctrl+K`, `Esc`), log shortcuts (`Cmd/Ctrl+F`, `Cmd/Ctrl+L`), keyboard-accessible table rows, and About diagnostics modal |
 
 > Full version history (v3.0–v6.2) lives in [CHANGELOG.md](./CHANGELOG.md).
+
+---
+
+## 📸 Screenshots
+
+| Landing Page | Virtualized Logs Drawer & Export |
+|---|---|
+| ![ContainerYard Landing Page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/landing-light.png) | ![Virtualized Logs Drawer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/logs-drawer-light.png) |
+
+| Historical Metrics (24h–90d) | Multi-Host Logs |
+|---|---|
+| ![Historical Metrics Chart](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/historical-metrics-light.png) | ![Host Logs](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/host-logs-light.png) |
+
+| About & Runtime Diagnostics |
+|---|
+| ![About Modal](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/modal-about-light.png) |
 
 ---
 
@@ -66,8 +84,8 @@ docker compose up -d
 ```
 
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
-- `docker/entrypoint.sh` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot.
-- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
+- `docker/entrypoint.sh` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
+- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:6.2.0`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development
@@ -85,9 +103,9 @@ npm run dev
 npm run check            # TypeScript (app)
 npm run check:tests      # TypeScript (tests)
 npm run lint             # ESLint
-npm test                 # Unit tests (no Docker or DB required)
-npm run test:e2e:ci      # Playwright E2E suite (against live stack)
-npm run build            # Production build + dist verification
+npm test                 # Unit tests (276 tests; no Docker or DB required)
+npm run test:e2e:ci      # Playwright E2E suite (against live Compose stack)
+npm run build            # Production build (Vite 8 + esbuild) + dist verification
 ```
 
 ---
@@ -102,17 +120,18 @@ See [.env.example](./.env.example) for the complete list. Core variables:
 | `REDIS_URL` / `REDIS_PASSWORD` | Redis session store (bundled in `docker-compose.yml`) |
 | `DATABASE_URL` | SQLite path (default `file:/data/app.db`) |
 | `CY_LOCAL_HOST_ID` / `CY_LOCAL_HOST_NAME` | Local Docker host identifier & display name |
-| `CY_REMOTE_HOSTS` | Optional JSON array of remote cAdvisor / Dozzle hosts |
+| `CY_REMOTE_HOSTS` | Optional JSON array of remote cAdvisor / Dozzle / PiDeck-agent hosts |
 | `ALLOWED_ORIGINS` | Comma-separated public origin(s) for CORS & CSRF checks |
+| `COOKIE_SAMESITE` | Session cookie SameSite policy (default `lax`) |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Bootstrap admin credentials (used only when `User` table is empty) |
 
 ---
 
 ## 🔑 Keyboard Shortcuts
 
-- `Cmd/Ctrl + K` — Focus search
-- `Cmd/Ctrl + L` — Clear logs
-- `Cmd/Ctrl + F` — Find in logs
+- `Cmd/Ctrl + K` — Focus container name search
+- `Cmd/Ctrl + F` — Focus grep filter inside Logs Drawer
+- `Cmd/Ctrl + L` — Clear live logs (when streaming) or grep filter inside Logs Drawer
 - `Esc` — Close dialogs / clear search
 
 ---
@@ -120,7 +139,7 @@ See [.env.example](./.env.example) for the complete list. Core variables:
 ## 📚 Documentation
 
 - **[Architecture](./docs/ARCHITECTURE.md)** — Topology, trust boundaries, and security controls
-- **[API Reference](./docs/API.md)** — REST, SSE streaming, stack/container actions, RBAC, audit, and Prometheus endpoints
+- **[API Reference](./docs/API.md)** — REST, SSE streaming, log export, stack/container actions, RBAC, audit, and Prometheus endpoints
 - **[Deployment Guide](./DEPLOYMENT.md)** — Production Docker Compose, reverse proxy, volumes, and operations
 - **[Docker Image Guide](./docker/README.md)** — Multi-arch tags, hardening flags, and environment overlays
 - **[Security Policy](./SECURITY.md)** — Threat model and vulnerability reporting
