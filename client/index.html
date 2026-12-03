@@ -18,10 +18,10 @@
     <script src="/theme-init.js"></script>
     
     <!-- SEO and Open Graph -->
-    <title>ContainerYard - Self-Hosted Docker Management</title>
+    <title>ContainerYard — self-hosted Docker container yard</title>
     <meta name="description" content="Fast, log-first Docker container observability with live tail, status visualization, and debugging tools" />
     <link rel="canonical" href="https://containeryard.org/" />
-    <meta property="og:title" content="ContainerYard - Self-Hosted Docker Management" />
+    <meta property="og:title" content="ContainerYard — self-hosted Docker container yard" />
     <meta property="og:description" content="Fast, log-first Docker container observability with live tail, status visualization, and debugging tools" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://containeryard.org/" />
@@ -30,7 +30,7 @@
     
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="ContainerYard - Self-Hosted Docker Management" />
+    <meta name="twitter:title" content="ContainerYard — self-hosted Docker container yard" />
     <meta name="twitter:description" content="Fast, log-first Docker container observability with live tail, status visualization, and debugging tools" />
     <meta name="twitter:image" content="https://containeryard.org/screenshot.png" />
     
@@ -60,7 +60,22 @@
   </head>
   <body>
     <a href="#main-content" class="sr-only focus:not-sr-only">Skip to content</a>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Static intro for crawlers and slow loads; React replaces it on mount. -->
+      <main id="static-intro">
+        <h1>ContainerYard — self-hosted Docker container yard</h1>
+        <p>
+          ContainerYard is a self-hosted container yard for Docker: one place to see, search and manage every
+          container you run. Just as a shipping container yard keeps all its containers in view, ContainerYard
+          gives you live log streaming, status and resource metrics, and Docker Compose stack controls for
+          the containers on your hosts.
+        </p>
+        <p>
+          It is free, open source and runs on your own hardware, from a Raspberry Pi to a server, with
+          role-based access and an audit log.
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
