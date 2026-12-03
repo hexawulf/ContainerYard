@@ -1,5 +1,5 @@
 import { errorMessage } from "@/lib/errors";
-import { Switch, Route } from "wouter";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -10,6 +10,7 @@ import { AuthProvider, AuthGate } from "@/components/AuthGate";
 import Layout from "@/components/Layout";
 import { checkApiHealthSafe, bootstrapRuntimeConfig } from "@/lib/authBootstrap";
 import { Skeleton } from "@/components/ui/skeleton";
+import { applyRouteSeo } from "@/lib/seo";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
 const Login = lazy(() => import("@/pages/Login"));
@@ -38,6 +39,15 @@ function ProtectedHostLogs({ params }: { params: { hostId: string } }) {
   );
 }
 
+/** Keeps <link rel="canonical"> and the robots meta in sync with the current route. */
+function RouteSeo() {
+  const [location] = useLocation();
+  useEffect(() => {
+    applyRouteSeo(document, { origin: window.location.origin, pathname: window.location.pathname });
+  }, [location]);
+  return null;
+}
+
 function Router() {
 
   return (
@@ -50,6 +60,7 @@ function Router() {
         </div>
       </div>
     }>
+      <RouteSeo />
       <Switch>
         <Route path="/">
           <Layout>
