@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import dns from "node:dns";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { DockerLogDemuxer, demuxDockerLogs } from "../../src/lib/dockerDemux";
@@ -89,7 +90,9 @@ test("ssrf: URL validation", () => {
   assert.ok(validateWebhookUrl("http://ntfy.lan/topic", allow));
 });
 
-test("ssrf: hostname resolving to loopback is blocked at connect time", async () => {
+test("ssrf: hostname resolving to loopback is blocked at connect time", async (t) => {
+  t.mock.method(dns, "lookup", ((_host: string, _opts: unknown, cb: (e: null, a: dns.LookupAddress[]) => void) =>
+    cb(null, [{ address: "127.0.0.1", family: 4 }])) as typeof dns.lookup);
   const server = http.createServer((_req, res) => res.end("ok"));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   const { port } = server.address() as AddressInfo;
