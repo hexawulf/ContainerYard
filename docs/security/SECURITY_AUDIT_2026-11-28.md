@@ -1125,7 +1125,7 @@ image: 0xwulf/containeryard:${CY_TAG:-latest}
 
 **Fix.** Optionally verify the pulled digest against the release attestation (docker buildx imagetools / cosign) and pin by digest.
 
-**Status:** Not fixed (info): reported as a recommendation, see section 8.
+**Status:** Fixed in #88 (6.2.4): `release.yml` creates a GitHub artifact attestation for every pushed image, and `scripts/docker-deploy.sh` runs `gh attestation verify` (signer `release.yml`) on the pulled digest before any change and stops if it fails. Releases before 6.2.4 need `--allow-unattested`.
 
 ### [INFO] CY-43 — PM2 host-log resolution follows symlinks in the PM2 log directory
 

@@ -17,6 +17,11 @@
 # exists before Docker Hub is touched. The weekly refresh leaves the release
 # as published. Pre-releases and republishes with `latest` unticked are never
 # marked Latest, which the weekly refresh relies on to find the newest release.
+# Artifact attestation: every pushed image index (tag, manual republish and
+# weekly refresh alike) gets a GitHub artifact attestation: SLSA provenance
+# signed for this repository's release workflow and pushed beside the image.
+# scripts/docker-deploy.sh refuses an image that fails `gh attestation verify`,
+# so a re-pushed tag from a leaked Docker Hub token cannot be deployed (CY-42).
 name: Release
 
 on:
@@ -143,6 +148,8 @@ jobs:
     permissions:
       contents: read
       security-events: write   # Trivy SARIF -> Security tab
+      id-token: write          # artifact attestation (Sigstore signing certificate)
+      attestations: write      # artifact attestation
     outputs:
       version: ${{ steps.meta.outputs.version }}
       digest: ${{ steps.push.outputs.digest }}
@@ -284,6 +291,15 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Runs for the weekly refresh too: its rebuild is a new digest, and the
+      # deploy script only accepts attested digests.
+      - name: Attest the image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: index.docker.io/0xwulf/containeryard
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
       - name: Sync Docker Hub description
         continue-on-error: true
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
@@ -329,10 +345,10 @@ jobs:
             echo
             echo "\`0xwulf/containeryard:$VERSION\` at \`$DIGEST\`"
             echo
-            echo "The image passed the Trivy gate (no fixable CRITICAL) before the push and carries SBOM and SLSA provenance attestations in the registry. The SPDX SBOMs below are the ones attached to this digest:"
+            echo "The image passed the Trivy gate (no fixable CRITICAL) before the push. It carries a GitHub artifact attestation (SLSA provenance signed for this repository's release workflow) and BuildKit SBOM attestations; the SPDX SBOMs below are the ones attached to this digest. Verify both:"
             echo
             echo '```'
-            echo "docker buildx imagetools inspect 0xwulf/containeryard@$DIGEST --format '{{json .Provenance}}'"
+            echo "gh attestation verify oci://index.docker.io/0xwulf/containeryard@$DIGEST --repo hexawulf/ContainerYard --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml"
             echo "sha256sum -c SHA256SUMS"
             echo '```'
             echo

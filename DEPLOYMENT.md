@@ -103,6 +103,17 @@ scripts/docker-deploy.sh 6.2.3 --dry-run   # preview actions
 scripts/docker-deploy.sh 6.2.3             # deploy and verify
 ```
 
+Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
+
+```bash
+gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
+  --repo hexawulf/ContainerYard \
+  --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
+  --deny-self-hosted-runners
+```
+
+If the check fails, the script stops without changing anything. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys.
+
 ### Backup & Restore
 
 **Volumes:**
