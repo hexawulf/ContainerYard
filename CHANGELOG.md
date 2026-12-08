@@ -3,6 +3,17 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.2.2] - 2026-12-08
+
+### Added
+- **`/llms.txt`** ([llmstxt.org](https://llmstxt.org) format): a short summary of ContainerYard for AI search engines and agents, with links to the docs, the Docker Hub image, the security policy and the latest audit. It is served from `client/public` like `robots.txt`; a missing file is a plain 404, never the SPA shell, and `verify:dist` fails without it (#83).
+
+### Changed
+- **SEO:** `/login` and `/styleguide` are `noindex`, every route sets its own canonical URL, and the landing page ships a static intro for crawlers (#78).
+
+### Tests
+- The SSRF loopback connect-time test stubs `dns.lookup`, so it no longer depends on the runner's resolver (#79).
+
 ## [6.2.1] - 2026-12-02
 
 ### Security
