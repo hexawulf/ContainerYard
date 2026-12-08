@@ -201,7 +201,7 @@ export async function createApp() {
       const isDynamicRoute = req.path.startsWith("/hosts/");
       
       // Explicitly handle missing static files that might fall through express.static
-      if (req.path === "/sitemap.xml" || req.path === "/robots.txt") {
+      if (req.path === "/sitemap.xml" || req.path === "/robots.txt" || req.path === "/llms.txt") {
         return res.status(404).send("Not Found");
       }
 
