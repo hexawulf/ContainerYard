@@ -3,7 +3,7 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [6.2.3] - 2026-12-08
 
 ### Changed
 - **The release workflow creates the GitHub release.** Until 6.2.2 the GitHub release was made by hand after the images were pushed. A new `release` job now creates it from the tag's `CHANGELOG.md` section (`scripts/release-notes.sh`) and attaches both SPDX SBOMs (amd64, arm64) and `SHA256SUMS`. The notes name the image digest. A manual republish updates the existing release instead of failing. Pre-releases, and republishes with `latest` unticked, are never marked Latest, because the weekly refresh rebuilds whichever release is Latest. The tag job now refuses a tag with no CHANGELOG section before anything is pushed to Docker Hub.
