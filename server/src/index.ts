@@ -38,6 +38,7 @@ import { getHost, listHosts } from "./config/hosts";
 import { listContainers as listDockerContainers } from "./services/docker";
 import { summaryForRole } from "./lib/redact";
 import { getCadvisorService } from "./services/cadvisor";
+import { createSpaFallback } from "./spaFallback";
 
 export async function createApp() {
   const app = express();
@@ -196,21 +197,7 @@ export async function createApp() {
     }
 
     app.use(express.static(distPath));
-    app.get(/^\/(?!api\/).*/, (req, res) => {
-      const validRoutes = ["/", "/login", "/dashboard", "/styleguide"];
-      const isDynamicRoute = req.path.startsWith("/hosts/");
-      
-      // Explicitly handle missing static files that might fall through express.static
-      if (req.path === "/sitemap.xml" || req.path === "/robots.txt" || req.path === "/llms.txt") {
-        return res.status(404).send("Not Found");
-      }
-
-      if (!validRoutes.includes(req.path) && !isDynamicRoute) {
-        res.status(404).sendFile(path.join(distPath, "index.html"));
-      } else {
-        res.sendFile(path.join(distPath, "index.html"));
-      }
-    });
+    app.get(/^\/(?!api\/).*/, createSpaFallback(distPath));
   }
 
   app.use(createExpressErrorHandler((status, rawMessage) => log(`${status} ${rawMessage}`, "error")));

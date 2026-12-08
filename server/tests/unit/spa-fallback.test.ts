@@ -1,0 +1,96 @@
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import { createSpaFallback, noindexShell } from "../../src/spaFallback";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const realIndexHtml = fs.readFileSync(path.resolve(__dirname, "../../../client/index.html"), "utf8");
+const ROBOTS_NOINDEX = /<meta name="robots" content="noindex" \/>/;
+
+describe("noindexShell", () => {
+  test("replaces the landing-page canonical of the real index.html with the robots meta", () => {
+    assert.match(realIndexHtml, /<link rel="canonical"/, "fixture: index.html has a canonical");
+    const html = noindexShell(realIndexHtml);
+    assert.match(html, ROBOTS_NOINDEX);
+    assert.doesNotMatch(html, /<link rel="canonical"/);
+    assert.equal(html.match(/<meta name="robots"/g)?.length, 1);
+  });
+
+  test("adds the robots meta before </head> when there is no canonical", () => {
+    const html = noindexShell("<html><head><title>x</title></head><body></body></html>");
+    assert.match(html, /<meta name="robots" content="noindex" \/>\n {2}<\/head>/);
+  });
+
+  test("refuses HTML without </head> instead of serving an unmarked page", () => {
+    assert.throws(() => noindexShell("<p>no head</p>"), /no <\/head>/);
+  });
+});
+
+describe("createSpaFallback", () => {
+  let dir: string;
+  let server: http.Server;
+  let base: string;
+
+  before(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-spa-"));
+    fs.writeFileSync(path.join(dir, "index.html"), realIndexHtml);
+    const app = express();
+    app.use(express.static(dir));
+    app.get(/^\/(?!api\/).*/, createSpaFallback(dir));
+    server = http.createServer(app);
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  after(async () => {
+    await new Promise<void>((r) => server.close(() => r()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function get(p: string) {
+    const res = await fetch(base + p);
+    return { status: res.status, type: res.headers.get("content-type"), robots: res.headers.get("x-robots-tag"), body: await res.text() };
+  }
+
+  for (const p of ["/login", "/styleguide"]) {
+    test(`${p}: 200, noindex in the HTML and the header, no canonical`, async () => {
+      const r = await get(p);
+      assert.equal(r.status, 200);
+      assert.match(r.type ?? "", /^text\/html/);
+      assert.equal(r.robots, "noindex");
+      assert.match(r.body, ROBOTS_NOINDEX);
+      assert.doesNotMatch(r.body, /<link rel="canonical"/);
+    });
+  }
+
+  test("/login/ (trailing slash) is still noindex, with the unknown-route 404", async () => {
+    const r = await get("/login/");
+    assert.equal(r.status, 404);
+    assert.equal(r.robots, "noindex");
+    assert.match(r.body, ROBOTS_NOINDEX);
+  });
+
+  for (const [p, status] of [["/", 200], ["/dashboard", 200], ["/hosts/local", 200], ["/nope", 404]] as const) {
+    test(`${p}: ${status}, the unchanged shell with its canonical and no noindex`, async () => {
+      const r = await get(p);
+      assert.equal(r.status, status);
+      assert.equal(r.robots, null);
+      assert.doesNotMatch(r.body, /<meta name="robots"/);
+      assert.match(r.body, /<link rel="canonical" href="https:\/\/containeryard\.org\/" \/>/);
+    });
+  }
+
+  for (const p of ["/sitemap.xml", "/robots.txt", "/llms.txt"]) {
+    test(`${p} missing from dist: a plain 404, never the SPA shell`, async () => {
+      const r = await get(p);
+      assert.equal(r.status, 404);
+      assert.equal(r.body, "Not Found");
+    });
+  }
+});
