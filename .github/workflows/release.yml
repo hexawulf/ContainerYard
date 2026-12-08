@@ -11,6 +11,12 @@
 # findings go to the job summary and the Security tab (SARIF). The weekly
 # refresh only reports, so a new CVE never blocks the rebuild that fixes it.
 # Accepted findings go in .trivyignore with a reason and an expiry.
+# GitHub release: after the push, the release job creates (or, on a manual
+# republish, updates) the GitHub Release: notes from the tag's CHANGELOG.md
+# section, both SPDX SBOMs and SHA256SUMS. The tag job checks that section
+# exists before Docker Hub is touched. The weekly refresh leaves the release
+# as published. Pre-releases and republishes with `latest` unticked are never
+# marked Latest, which the weekly refresh relies on to find the newest release.
 name: Release
 
 on:
@@ -90,7 +96,10 @@ jobs:
         with:
           ref: ${{ steps.check.outputs.ref }}
           persist-credentials: false
-          sparse-checkout: package.json
+          sparse-checkout: |
+            package.json
+            CHANGELOG.md
+            scripts/release-notes.sh
           sparse-checkout-cone-mode: false
 
       - name: Tag matches package.json version
@@ -100,6 +109,18 @@ jobs:
           pkg=$(jq -r .version package.json)
           if [ "v$pkg" != "$TAG" ]; then
             echo "::error::package.json version is $pkg, tag is $TAG"
+            exit 1
+          fi
+
+      # The release job builds its notes from this section; check it now, so a
+      # missing entry stops the release before anything is pushed.
+      - name: CHANGELOG.md has a section for the version
+        if: github.event_name != 'schedule'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          if ! scripts/release-notes.sh "${TAG#v}" > /dev/null; then
+            echo "::error::CHANGELOG.md has no non-empty '## [${TAG#v}]' section"
             exit 1
           fi
 
@@ -122,6 +143,9 @@ jobs:
     permissions:
       contents: read
       security-events: write   # Trivy SARIF -> Security tab
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -240,6 +264,7 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -268,3 +293,96 @@ jobs:
           repository: 0xwulf/containeryard
           short-description: Self-hosted Docker observability dashboard with real-time logs, stack actions, and metrics
           readme-filepath: ./docker/README.md
+
+  release:
+    name: GitHub release (notes, SBOM, SHA256SUMS)
+    # The weekly refresh re-pushes the image tags of a release that already
+    # exists; its GitHub release keeps the notes and assets of the tagged build.
+    if: github.repository == 'hexawulf/ContainerYard' && github.event_name != 'schedule'
+    needs: [tag, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # create the release and upload its assets
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/release-notes.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          {
+            scripts/release-notes.sh "$VERSION"
+            echo
+            echo "---"
+            echo
+            echo "## Container image (linux/amd64, linux/arm64)"
+            echo
+            echo "\`0xwulf/containeryard:$VERSION\` at \`$DIGEST\`"
+            echo
+            echo "The image passed the Trivy gate (no fixable CRITICAL) before the push and carries SBOM and SLSA provenance attestations in the registry. The SPDX SBOMs below are the ones attached to this digest:"
+            echo
+            echo '```'
+            echo "docker buildx imagetools inspect 0xwulf/containeryard@$DIGEST --format '{{json .Provenance}}'"
+            echo "sha256sum -c SHA256SUMS"
+            echo '```'
+            echo
+            echo "The Monday refresh rebuilds the latest release with Debian security updates and re-pushes the same tags, so \`:$VERSION\` can later point at a newer digest than this one."
+          } > "$RUNNER_TEMP/notes.md"
+
+      - name: Extract SPDX SBOMs and write SHA256SUMS
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          cd "$RUNNER_TEMP/assets"
+          for arch in amd64 arm64; do
+            file="containeryard-${VERSION}-linux-${arch}.spdx.json"
+            docker buildx imagetools inspect "0xwulf/containeryard@${DIGEST}" --format '{{json .SBOM}}' \
+              | jq --arg p "linux/${arch}" '.[$p].SPDX' > "$file"
+            jq -e '.SPDXID == "SPDXRef-DOCUMENT"' "$file" > /dev/null
+          done
+          sha256sum ./*.spdx.json > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.tag.outputs.tag }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          # true for a tag push; a manual republish follows its `latest` input
+          LATEST: ${{ github.event_name != 'workflow_dispatch' || inputs.latest }}
+        run: |
+          create_flags=()
+          edit_flags=()
+          if [[ "$TAG" == *-* ]]; then
+            create_flags+=(--prerelease --latest=false)
+            edit_flags+=(--prerelease)
+          elif [ "$LATEST" = true ]; then
+            create_flags+=(--latest)
+            edit_flags+=(--latest)
+          else
+            create_flags+=(--latest=false)
+          fi
+          cd "$RUNNER_TEMP/assets"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "ContainerYard $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${edit_flags[@]}"
+            gh release upload "$TAG" ./*.spdx.json SHA256SUMS --clobber
+          else
+            gh release create "$TAG" --verify-tag --title "ContainerYard $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" "${create_flags[@]}" ./*.spdx.json SHA256SUMS
+          fi
+          gh release view "$TAG" --json url,isPrerelease,assets \
+            --jq '"\(.url) prerelease=\(.isPrerelease) assets=\([.assets[].name] | join(", "))"'
+          echo "Latest release (what the weekly refresh rebuilds): $(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
