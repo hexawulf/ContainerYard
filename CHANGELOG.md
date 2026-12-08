@@ -3,7 +3,7 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [6.2.4] - 2026-12-08
 
 ### Security
 - **Signed build provenance, verified on deploy (CY-42).** The release workflow now creates a GitHub artifact attestation for every image it pushes, including the weekly rebuild: SLSA provenance, signed for this repository's `release.yml` and stored beside the image. `scripts/docker-deploy.sh` runs `gh attestation verify` on the exact digest it pulled and refuses to deploy an image that fails the check. A tag re-pushed with a leaked Docker Hub token can therefore no longer reach production. The release notes include the verify command. Releases before 6.2.4 have no attestation; deploy them with `--allow-unattested`, which logs a warning.
