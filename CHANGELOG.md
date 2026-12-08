@@ -8,6 +8,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - **The release workflow creates the GitHub release.** Until 6.2.2 the GitHub release was made by hand after the images were pushed. A new `release` job now creates it from the tag's `CHANGELOG.md` section (`scripts/release-notes.sh`) and attaches both SPDX SBOMs (amd64, arm64) and `SHA256SUMS`. The notes name the image digest. A manual republish updates the existing release instead of failing. Pre-releases, and republishes with `latest` unticked, are never marked Latest, because the weekly refresh rebuilds whichever release is Latest. The tag job now refuses a tag with no CHANGELOG section before anything is pushed to Docker Hub.
 
+### Fixed
+- **`/login` and `/styleguide` are `noindex` in the HTML as served.** 6.2.2 set the robots meta only from JavaScript after the app loaded, so the page the server sent still carried the landing page's canonical URL and no robots tag. The SPA fallback (`server/src/spaFallback.ts`) now sends those routes with `<meta name="robots" content="noindex" />` in place of the canonical link, plus an `X-Robots-Tag: noindex` header. The route list lives in `shared/seo.ts` and the client uses the same list. A unit test covers the fallback, and an integration test checks the served HTML of the real image in CI.
+
 ## [6.2.2] - 2026-12-08
 
 ### Added

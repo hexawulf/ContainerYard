@@ -2,15 +2,12 @@
  * Per-route SEO tags for the SPA shell. Every route is served the same
  * index.html, so the canonical link and robots meta must be updated on route
  * change; otherwise Google sees the landing-page canonical on every URL.
+ * The server already sends noindex routes marked (server/src/spaFallback.ts);
+ * this keeps the tags right when the user navigates inside the app.
  */
+import { isNoindexPath } from "@shared/seo";
 
-/** Routes that must not appear in search results. */
-const NOINDEX_PATHS = new Set(["/login", "/styleguide"]);
-
-export function isNoindexPath(pathname: string): boolean {
-  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
-  return NOINDEX_PATHS.has(normalized);
-}
+export { isNoindexPath };
 
 export function canonicalHref(origin: string, pathname: string): string {
   return origin + pathname;
