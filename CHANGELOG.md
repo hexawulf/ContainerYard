@@ -3,6 +3,11 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [6.2.5] - 2026-12-11
+
+### Changed
+- **Drop unused server cache-reset helpers (#90).** Removed the unreferenced `resetFirebaseAdminForTests()` export from `server/src/services/firebaseAuth.ts` and `clearProviderCache()` from `server/src/services/hostLogs/index.ts`. No runtime behavior changes.
+
 ## [6.2.4] - 2026-12-08
 
 ### Security
