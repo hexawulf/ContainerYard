@@ -25,10 +25,6 @@ export function getProvider(hostId: string): HostLogProvider | null {
   return null;
 }
 
-export function clearProviderCache(): void {
-  providerCache.clear();
-}
-
 export * from "./types";
 export { createLocalHostLogProvider } from "./localProvider";
 export { createPideckAgentProvider } from "./pideckAgentProvider";

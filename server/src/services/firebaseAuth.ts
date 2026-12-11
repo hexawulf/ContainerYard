@@ -50,10 +50,6 @@ export interface FirebaseConfigValidation {
 
 let firebaseAdminApp: App | null = null;
 
-export function resetFirebaseAdminForTests(): void {
-  firebaseAdminApp = null;
-}
-
 function isFlagEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const val = (env.FIREBASE_ENABLED || "").trim().toLowerCase();
   return val === "true" || val === "1" || val === "yes";
