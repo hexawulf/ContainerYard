@@ -34,6 +34,9 @@ export default defineConfig(async () => {
       sourcemap: false,
       minify: true,
       cssMinify: true,
+      // Emits .vite/manifest.json: the bundle-budget gate and the lazy-chunk
+      // proofs read the real module graph from it.
+      manifest: true,
     },
     server: {
       fs: {

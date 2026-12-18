@@ -3,6 +3,11 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- **Dependencies updated inside their declared ranges; `npm audit` reports 0 findings.** The `ws`, `@types/ws` and `bufferutil` packages are removed (nothing imported them; `bufferutil` was only `ws`'s optional accelerator), and the `qs` and `websocket-driver` overrides are dropped because the registry versions their dependents resolve to now already satisfy the security floors (`qs@6.17.2`, `websocket-driver@0.8.3`, proven with `npm ls`). The `@prisma/config` `deepmerge-ts`/`effect` override stays: `@prisma/config` pins the exact older versions it exists to replace. CI gains four gate steps inside the two existing jobs (names unchanged): knip, circular imports, dependency audit and a bundle budget checked both on the local build and against the built image.
+
 ## [6.2.5] - 2026-12-11
 
 ### Changed

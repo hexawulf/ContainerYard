@@ -1,0 +1,52 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema-jsonc.json",
+  // Test and spec files are entry points of the test runners: an export used
+  // only by a test is not dead code.
+  "entry": [
+    "server/tests/**/*.test.ts",
+    "client/tests/**/*.test.ts",
+    "e2e/**/*.spec.ts"
+  ],
+  "ignore": [
+    // PM2 process file, kept by choice (documented deploy option); PM2 reads
+    // it outside the module graph.
+    "ecosystem.config.cjs",
+    // Maintainer script run by hand when the favicons change; not imported.
+    "scripts/generate-favicons.mjs"
+  ],
+  "ignoreIssues": {
+    // shadcn/ui kit files are copied in whole from the generator; their
+    // unused re-exports are intentional kit surface, not dead code.
+    "client/src/components/ui/**": ["exports", "types"],
+    // Accepted at the 6.2.5 baseline (main 4fd1a13). Each entry is a proven
+    // unused export/type; the slop-refactor package deletes the code and
+    // removes the entry, which makes this gate stricter over time.
+    "client/src/components/header/AboutModal.tsx": ["exports"],
+    "client/src/hooks/use-toast.ts": ["exports"],
+    "client/src/lib/theme.ts": ["exports"],
+    "server/src/config/env.ts": ["exports"],
+    "server/src/config/hostlogs.ts": ["exports"],
+    "server/src/config/remoteHosts.ts": ["exports"],
+    "server/src/lib/csp.ts": ["types"],
+    "server/src/lib/placeholderSecrets.ts": ["exports"],
+    "server/src/lib/redact.ts": ["exports"],
+    "server/src/lib/safeWebhook.ts": ["exports"],
+    "server/src/lib/userPolicy.ts": ["types"],
+    "server/src/middleware/auth.ts": ["exports"],
+    "server/src/models/containers.ts": ["types"],
+    "server/src/routes/alerts.ts": ["exports"],
+    "server/src/routes/auth.ts": ["exports"],
+    "server/src/services/cadvisor.ts": ["exports"],
+    "server/src/services/docker.ts": ["exports"],
+    "server/src/services/firebaseAuth.ts": ["exports"],
+    "server/src/services/hostLogs/index.ts": ["exports"],
+    "server/src/services/hostLogs/localProvider.ts": ["exports"],
+    "server/src/services/metricsAggregator.ts": ["types"],
+    "server/src/types/zod.ts": ["exports", "types"],
+    "server/tests/unit/_fakeDockerEngine.ts": ["types"],
+    "server/tests/unit/_fakePideckAgent.ts": ["types"],
+    "shared/monitoring.ts": ["types"],
+    "shared/schema.ts": ["exports"],
+    "shared/seo.ts": ["exports"]
+  }
+}
