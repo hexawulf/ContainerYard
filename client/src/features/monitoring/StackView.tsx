@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { getQueryFn, apiRequest } from "@/lib/queryClient";
@@ -15,9 +15,6 @@ import {
   RotateCw, 
   ChevronDown, 
   ChevronRight,
-  Activity,
-  AlertCircle,
-  CheckCircle2,
   Layers,
   Logs
 } from "lucide-react";
@@ -46,20 +43,15 @@ interface StackViewProps {
 
 function HealthBadge({ status }: { status: StackSummary["healthStatus"] }) {
   const config = {
-    healthy: { icon: CheckCircle2, variant: "default" as const, label: "Healthy", className: "" },
-    unhealthy: { icon: AlertCircle, variant: "destructive" as const, label: "Unhealthy", className: "" },
-    partial: { icon: Activity, variant: "outline" as const, label: "Partial", className: "text-status-warning border-status-warning/40 bg-status-warning/10" },
-    unknown: { icon: AlertCircle, variant: "secondary" as const, label: "Unknown", className: "" },
+    healthy: { tone: "running" as const, label: "Healthy" },
+    unhealthy: { tone: "danger" as const, label: "Unhealthy" },
+    partial: { tone: "warning" as const, label: "Partial" },
+    unknown: { tone: "neutral" as const, label: "Unknown" },
   };
 
-  const { icon: Icon, variant, label, className } = config[status];
+  const { tone, label } = config[status];
 
-  return (
-    <Badge variant={variant} className={`gap-1 ${className}`}>
-      <Icon className="h-3 w-3" />
-      {label}
-    </Badge>
-  );
+  return <StatusPill tone={tone} label={label} />;
 }
 
 function ContainerRow({
@@ -75,12 +67,12 @@ function ContainerRow({
   onLogsClick: () => void;
   onInspectClick: () => void;
 }) {
-  const stateColor = {
-    running: "text-status-running border-status-running/30 bg-status-running/10",
-    exited: "text-muted-foreground border-border bg-muted/50",
-    restarting: "text-status-warning border-status-warning/30 bg-status-warning/10",
-    paused: "text-status-info border-status-info/30 bg-status-info/10",
-  }[container.state] || "text-muted-foreground border-border bg-muted/50";
+  const stateStatus = {
+    running: { tone: "running" as const, label: "running" },
+    exited: { tone: "neutral" as const, label: "exited" },
+    restarting: { tone: "warning" as const, label: "restarting" },
+    paused: { tone: "info" as const, label: "paused" },
+  }[container.state] || { tone: "neutral" as const, label: container.state };
 
   return (
     <div
@@ -93,9 +85,7 @@ function ContainerRow({
         <div className="flex items-center gap-2 min-w-0">
           <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span className="text-sm font-medium truncate" title={container.name}>{container.name}</span>
-          <Badge className={`shrink-0 ${stateColor}`} variant="outline">
-            {container.state}
-          </Badge>
+          <StatusPill {...stateStatus} className="shrink-0" />
         </div>
         <p className="text-xs text-muted-foreground mt-1 truncate" title={container.image}>{container.image}</p>
       </div>

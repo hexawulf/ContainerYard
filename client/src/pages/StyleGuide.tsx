@@ -2,6 +2,7 @@ import React from "react";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/StatusPill";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Logo from "@/components/Logo";
 import { useTheme } from "@/components/theme-provider";
@@ -165,18 +166,10 @@ const StyleGuidePage: React.FC = () => {
         <section className="space-y-4">
           <h2 className="text-heading">Status &amp; Log Level Tokens</h2>
           <div className="flex flex-wrap gap-3 items-center">
-            <Badge variant="outline" className="text-status-running border-status-running/30 bg-status-running/10">
-              running / healthy
-            </Badge>
-            <Badge variant="outline" className="text-status-warning border-status-warning/30 bg-status-warning/10">
-              restarting / warning
-            </Badge>
-            <Badge variant="outline" className="text-status-danger border-status-danger/30 bg-status-danger/10">
-              unhealthy / error
-            </Badge>
-            <Badge variant="outline" className="text-muted-foreground border-border bg-muted/50">
-              stopped / exited
-            </Badge>
+            <StatusPill tone="running" label="running / healthy" />
+            <StatusPill tone="warning" label="restarting / warning" />
+            <StatusPill tone="danger" label="unhealthy / error" />
+            <StatusPill tone="neutral" label="stopped / exited" />
             <span className="font-mono text-xs font-semibold log-info">INFO</span>
             <span className="font-mono text-xs font-semibold log-warn">WARN</span>
             <span className="font-mono text-xs font-semibold log-error">ERROR</span>

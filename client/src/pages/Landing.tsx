@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/StatusPill";
 import { Ship, Terminal, GitFork, Activity, Search, ShieldCheck } from "lucide-react";
 
 const SAMPLE_LOGS = [
@@ -60,9 +61,7 @@ const LandingPage: React.FC = () => {
                     <span className="h-2.5 w-2.5 rounded-full bg-status-running" />
                     <span className="font-mono text-xs font-medium text-foreground">edge-01 • live tail</span>
                   </div>
-                  <Badge variant="outline" className="font-mono text-[11px] text-status-running border-status-running/30 bg-status-running/10">
-                    SSE Connected
-                  </Badge>
+                  <StatusPill tone="running" label="SSE Connected" className="font-mono" />
                 </div>
                 <CardContent className="divide-y divide-border/60 p-0 font-mono text-xs">
                   {SAMPLE_LOGS.map((row) => (

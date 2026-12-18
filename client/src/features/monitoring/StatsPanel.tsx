@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatusPill, containerStatus } from "@/components/StatusPill";
 import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
 import { formatBytes, startedLabel } from "@/lib/utils";
@@ -49,21 +50,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
           <>
             <div className="flex flex-wrap gap-2 items-center">
               <Badge variant="secondary">{detail.provider}</Badge>
-              <Badge
-                variant={
-                  detail.health === "unhealthy"
-                    ? "destructive"
-                    : detail.state === "running"
-                      ? "default"
-                      : "secondary"
-                }
-              >
-                {detail.health === "unhealthy"
-                  ? "UNHEALTHY"
-                  : detail.health === "starting"
-                    ? "STARTING"
-                    : (detail.state?.toUpperCase() || "UNKNOWN")}
-              </Badge>
+              <StatusPill {...containerStatus(detail.state, detail.health)} />
               <span className="text-xs text-muted-foreground">
                 Started {startedLabel(detail)}
               </span>

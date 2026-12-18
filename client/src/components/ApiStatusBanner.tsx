@@ -13,7 +13,7 @@ export function ApiStatusBanner() {
   // Show offline/static mode banner
   if (!online || AUTH_DISABLED) {
     return (
-      <div className="bg-status-warning/10 text-status-warning border-b border-status-warning/30 px-4 py-2">
+      <div className="bg-card text-status-warning border-b border-status-warning/40 px-4 py-2">
         <div className="container mx-auto">
           <p className="text-sm text-center">
             {AUTH_DISABLED 

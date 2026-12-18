@@ -33,7 +33,7 @@ test.describe("Docker healthchecks in the dashboard", () => {
     await expect(webRow).toBeVisible();
   });
 
-  test("the detail panel shows UNHEALTHY for the failing container", async ({ page }) => {
+  test("the detail panel shows unhealthy for the failing container", async ({ page }) => {
     await page.goto("/dashboard");
     const host = await waitForDemo(page, SERVICES);
     const worker = demoByService(host, "worker");
@@ -41,6 +41,12 @@ test.describe("Docker healthchecks in the dashboard", () => {
     const workerRow = page.getByRole("row", { name: new RegExp(esc(worker.name)) });
     await expect(workerRow.getByText("unhealthy", { exact: true })).toBeVisible({ timeout: 45000 });
     await workerRow.click();
-    await expect(page.getByText("UNHEALTHY", { exact: true })).toBeVisible({ timeout: 15000 });
+    // The detail panel is the card titled "Container overview" (CardTitle
+    // renders a div, so match by text, not by heading role); its status pill
+    // is sentence-case like every other pill since the 7.0 ui-foundation.
+    const overview = page
+      .locator(".shadcn-card")
+      .filter({ has: page.getByText("Container overview", { exact: true }) });
+    await expect(overview.getByText("unhealthy", { exact: true })).toBeVisible({ timeout: 15000 });
   });
 });
