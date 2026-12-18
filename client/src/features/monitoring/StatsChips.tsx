@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { LineChart, Line, ResponsiveContainer, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NormalizedStats } from "@shared/monitoring";
@@ -26,13 +25,46 @@ interface ChipProps {
   tooltip?: string;
 }
 
-function StatChip({ label, value, data, color, tooltip }: ChipProps) {
-  const chartData = useMemo(
-    () => Array.isArray(data) ? data.map((val, idx) => ({ idx, val })) : [],
-    [data]
-  );
-
+/**
+ * Small sparkline as a plain SVG polyline (no chart library): the chip row
+ * renders on every dashboard open, so it must not pull in recharts.
+ */
+function Sparkline({ data, color }: { data: number[]; color: string }) {
   const maxValue = useMemo(() => Math.max(...data, 1), [data]);
+  const points = useMemo(() => {
+    if (data.length < 2) return "";
+    return data
+      .map((v, i) => {
+        const x = (i / (data.length - 1)) * 64;
+        const y = 32 - (Math.max(0, Math.min(v, maxValue)) / maxValue) * 32;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  }, [data, maxValue]);
+
+  return (
+    <svg
+      width={64}
+      height={32}
+      viewBox="0 0 64 32"
+      className="w-16 h-8 shrink-0"
+      aria-hidden="true"
+    >
+      {points && (
+        <polyline
+          points={points}
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+function StatChip({ label, value, data, color, tooltip }: ChipProps) {
 
   return (
     <Tooltip>
@@ -42,21 +74,7 @@ function StatChip({ label, value, data, color, tooltip }: ChipProps) {
             <div className="text-xs text-muted-foreground">{label}</div>
             <div className="text-sm font-semibold font-mono tabular-nums">{value}</div>
           </div>
-          <div className="w-16 h-8 shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
-                <YAxis domain={[0, maxValue]} hide />
-                <Line
-                  type="monotone"
-                  dataKey="val"
-                  stroke={color}
-                  strokeWidth={2}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <Sparkline data={Array.isArray(data) ? data : []} color={color} />
         </div>
       </TooltipTrigger>
       {tooltip && (

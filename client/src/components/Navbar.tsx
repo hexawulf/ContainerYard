@@ -1,4 +1,4 @@
-import React from "react";
+import React, { lazy, Suspense } from "react";
 import { LayoutDashboard } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import Logo from "./Logo";
@@ -6,9 +6,17 @@ import { useAuth } from "./AuthGate";
 import { ThemeToggle } from "./theme-toggle";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
-import { AboutModal } from "./header/AboutModal";
-import { ChangePasswordModal } from "./header/ChangePasswordModal";
-import { UsersModal } from "./header/UsersModal";
+// Header modals are lazy: they are opened rarely, and their chunks (the user
+// administration dialog especially) stay out of the initial bundle.
+const AboutModal = lazy(() =>
+  import("./header/AboutModal").then((m) => ({ default: m.AboutModal })),
+);
+const ChangePasswordModal = lazy(() =>
+  import("./header/ChangePasswordModal").then((m) => ({ default: m.ChangePasswordModal })),
+);
+const UsersModal = lazy(() =>
+  import("./header/UsersModal").then((m) => ({ default: m.UsersModal })),
+);
 import { LogoutButton } from "./header/LogoutButton";
 
 const Navbar: React.FC = () => {
@@ -62,11 +70,21 @@ const Navbar: React.FC = () => {
             </Tooltip>
           )}
 
-          <AboutModal />
+          <Suspense fallback={null}>
+            <AboutModal />
+          </Suspense>
           <ThemeToggle />
 
-          {user && <ChangePasswordModal />}
-          {user?.role === "ADMIN" && <UsersModal />}
+          {user && (
+            <Suspense fallback={null}>
+              <ChangePasswordModal />
+            </Suspense>
+          )}
+          {user?.role === "ADMIN" && (
+            <Suspense fallback={null}>
+              <UsersModal />
+            </Suspense>
+          )}
           {user && <LogoutButton />}
         </div>
       </div>
