@@ -1,6 +1,6 @@
 # ContainerYard Architecture
 
-ContainerYard is a self-hosted, multi-host Docker observability platform built as a single TypeScript monorepo (`client/`, `server/`, `shared/`) shipped as a hardened, non-root, multi-arch (`linux/amd64`, `linux/arm64`) Docker image.
+ContainerYard is a self-hosted, multi-host Docker observability platform built as a single TypeScript repository (`client/`, `server/`, `shared/`) shipped as a hardened, non-root, multi-arch (`linux/amd64`, `linux/arm64`) Docker image.
 
 ## Topology & Trust Boundaries
 
@@ -22,8 +22,8 @@ flowchart LR
 
 | Layer | Technology | Responsibility |
 |---|---|---|
-| **Frontend (`client/`)** | React, TypeScript, Vite, Tailwind CSS, TanStack Query & Virtual, Recharts, Wouter | Real-time dashboard, virtualized log streaming, Compose stack views, RBAC user/password modals, light/dark themes |
-| **API & SSE (`server/src/`)** | Node.js 22, Express, `dockerode`, Zod 4, Helmet, `prom-client` | REST API, Server-Sent Events log demuxing (`dockerDemux.ts`), container/stack lifecycle actions, Prometheus `/metrics` |
+| **Frontend (`client/`)** | React 19, TypeScript, Vite 8, Tailwind CSS 3, TanStack Query & Virtual, Recharts (history chart only), Wouter | Real-time dashboard, virtualized log streaming, Compose stack views, RBAC user/password modals, light/dark themes |
+| **API & SSE (`server/src/`)** | Node.js 22, Express 5, `dockerode`, Zod 4, Helmet, `prom-client` | REST API, Server-Sent Events log demuxing (`dockerDemux.ts`), container/stack lifecycle actions, Prometheus `/metrics` |
 | **Sessions** | `express-session` + `connect-redis` (Redis 7 AOF on internal network) | Server-side session storage, `SameSite` cookies, instant revocation via `User.sessionVersion` |
 | **Persistence** | Prisma + SQLite (`/data/app.db`) | Users, RBAC roles (`ADMIN`/`VIEWER`), `AuditLog`, `LogBookmark`, `SavedSearch`, `NotificationChannel`, `AlertRule`, `AlertHistory`, `ContainerMetricsHourly`, `ContainerRestart` |
 | **Multi-Host Sources** | Docker Engine API, cAdvisor HTTP, PiDeck Agent API | Local read/write Docker host + remote read-only cAdvisor/Dozzle and host-log nodes |
