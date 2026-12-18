@@ -18,6 +18,7 @@ import { stacksRouter } from "./routes/stacks";
 import { alertsRouter } from "./routes/alerts";
 import { metricsRouter } from "./routes/metrics";
 import summaryRouter from "./routes/summary";
+import eventsRouter from "./routes/events";
 import inspectRouter from "./routes/inspect";
 import { registerRuntimeConfigRoute } from "./routes/runtimeConfig";
 import { attachUserToResponse, globalRateLimiter, requireAuth, requireRole } from "./middleware/auth";
@@ -29,6 +30,7 @@ import { auditRouter } from "./routes/audit";
 import { usersRouter } from "./routes/users";
 import { pruneAudit } from "./services/audit";
 import { pruneMonitoring } from "./services/retention";
+import { dockerEventsHub } from "./services/dockerEvents";
 import { log, setupVite } from "../vite";
 import { registerMetrics } from "./metrics";
 import { alertWorker } from "./services/alertWorker";
@@ -104,6 +106,7 @@ export async function createApp() {
   app.use("/api/hosts", requireAuth, actionsRouter);
   app.use("/api/hosts", requireAuth, metricsRouter);
   app.use("/api/hosts", requireAuth, summaryRouter);
+  app.use("/api/hosts", requireAuth, eventsRouter);
   app.use("/api/hosts", requireAuth, hostLogsRouter);
   app.use(inspectRouter);
   app.use("/api/logs/download", logDownloadRouter); // has its own requireAdmin middleware
@@ -188,6 +191,7 @@ export async function createApp() {
       const runAuditPrune = () => {
         pruneAudit().catch((error) => log("Failed to prune audit log", "error", error));
         pruneMonitoring().catch((error) => log("Failed to prune monitoring tables", "error", error));
+        dockerEventsHub.pruneOldEvents().catch((error) => log("Failed to prune container events", "error", error));
       };
       auditPruneTimer = setInterval(runAuditPrune, 24 * 60 * 60 * 1000);
       auditPruneTimer.unref();

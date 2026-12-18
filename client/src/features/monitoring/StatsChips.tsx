@@ -71,8 +71,8 @@ function StatChip({ label, value, data, color, tooltip }: ChipProps) {
       <TooltipTrigger asChild>
         <div className="flex items-center gap-2 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border bg-card hover:bg-accent/50 transition-colors cursor-help">
           <div className="flex-1 min-w-0 space-y-0.5">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="text-sm font-semibold font-mono tabular-nums">{value}</div>
+            <div className="text-xs text-muted-foreground truncate">{label}</div>
+            <div className="text-sm font-semibold font-mono tabular-nums truncate" title={value}>{value}</div>
           </div>
           <Sparkline data={Array.isArray(data) ? data : []} color={color} />
         </div>

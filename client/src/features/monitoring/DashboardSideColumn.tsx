@@ -4,6 +4,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LazyPart } from "@/components/LazyPart";
 import { loadStatsChips } from "@/features/monitoring/dashboardLazy";
 import { StatsPanel } from "@/features/monitoring/StatsPanel";
+import { EventsCard } from "@/features/monitoring/EventsCard";
+import type { EventsStreamState, HostEventItem } from "@/hooks/useHostEvents";
 
 interface DashboardSideColumnProps {
   normalizedHistory: NormalizedStats[];
@@ -12,9 +14,12 @@ interface DashboardSideColumnProps {
   containerDetail: ContainerDetail | null | undefined;
   history: ContainerStats[];
   onTimelineClick: (timestamp: string, metric?: "cpu" | "mem" | "net") => void;
+  /** B4: recent container events for the events list and the timeline marks. */
+  events: HostEventItem[];
+  eventsState: EventsStreamState;
 }
 
-/** Right column of the dashboard: real-time chips and the container detail panel. */
+/** Right column of the dashboard: real-time chips, the container detail panel and the events list. */
 export function DashboardSideColumn({
   normalizedHistory,
   detailLoading,
@@ -22,6 +27,8 @@ export function DashboardSideColumn({
   containerDetail,
   history,
   onTimelineClick,
+  events,
+  eventsState,
 }: DashboardSideColumnProps) {
   return (
     <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
@@ -62,8 +69,11 @@ export function DashboardSideColumn({
           detail={containerDetail ?? null}
           statsHistory={history}
           onTimelineClick={onTimelineClick}
+          events={events}
         />
       )}
+
+      <EventsCard events={events} state={eventsState} />
     </div>
   );
 }

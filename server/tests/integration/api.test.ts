@@ -527,3 +527,172 @@ test("container lifecycle actions", { skip: skipActions }, async () => {
   r = await act("restart");
   assert.equal(r.body.state, "running");
 });
+
+// ---------- B4/F2 container events ----------
+
+interface EventJson {
+  id: number;
+  hostId: string;
+  containerId: string;
+  containerName: string | null;
+  action: string;
+  attributes: Record<string, string> | null;
+  createdAt: string;
+}
+
+/** Persistent SSE frame reader: frames are parsed once, awaited many times. */
+class SseFrames {
+  private reader: ReadableStreamDefaultReader<Uint8Array>;
+  private decoder = new TextDecoder();
+  private buffer = "";
+  private queue: EventJson[] = [];
+  private waiters: Array<() => void> = [];
+  private done = false;
+
+  constructor(res: Response) {
+    assert.equal(res.status, 200, "stream must open");
+    assert.match(res.headers.get("content-type") ?? "", /text\/event-stream/);
+    this.reader = res.body!.getReader();
+    void this.pump();
+  }
+
+  private async pump() {
+    try {
+      for (;;) {
+        const { done, value } = await this.reader.read();
+        if (done) break;
+        this.buffer += this.decoder.decode(value, { stream: true });
+        let idx = this.buffer.indexOf("\n\n");
+        while (idx !== -1) {
+          const frame = this.buffer.slice(0, idx);
+          this.buffer = this.buffer.slice(idx + 2);
+          if (frame.startsWith("event: event")) {
+            const dataLine = frame.split("\n").find((l) => l.startsWith("data: "));
+            if (dataLine) this.queue.push(JSON.parse(dataLine.slice(6)) as EventJson);
+          }
+          idx = this.buffer.indexOf("\n\n");
+        }
+        this.waiters.splice(0).forEach((w) => w());
+      }
+    } catch {
+      // Stream closed or cancelled.
+    } finally {
+      this.done = true;
+      this.waiters.splice(0).forEach((w) => w());
+    }
+  }
+
+  /** Next queued event matching `pick`, or null when the timeout wins. */
+  async next(pick: (e: EventJson) => boolean, timeoutMs: number): Promise<EventJson | null> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const idx = this.queue.findIndex(pick);
+      if (idx !== -1) return this.queue.splice(idx, 1)[0];
+      if (this.done || Date.now() >= deadline) return null;
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, Math.max(1, deadline - Date.now()));
+        this.waiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
+
+  isDone(): boolean {
+    return this.done;
+  }
+
+  /** Drop queued frames (used to separate measurement phases). */
+  clear() {
+    this.queue.length = 0;
+  }
+
+  async close() {
+    await this.reader.cancel().catch(() => {});
+  }
+}
+
+test("B4: events routes need a session", { skip: skipAll }, async () => {
+  const anon = new Client();
+  assert.equal((await anon.req(`/api/hosts/${HOST}/events`)).status, 401);
+  assert.equal((await anon.req(`/api/hosts/${HOST}/events/stream`)).status, 401);
+});
+
+test("B4: GET events returns the documented array shape", { skip: skipAll }, async () => {
+  const res = await admin.req(`/api/hosts/${HOST}/events?limit=5`);
+  assert.equal(res.status, 200);
+  const events = (await res.json()) as EventJson[];
+  assert.ok(Array.isArray(events));
+  assert.ok(events.length <= 5);
+  for (const e of events) {
+    assert.equal(typeof e.id, "number");
+    assert.equal(e.hostId, HOST);
+    assert.equal(typeof e.containerId, "string");
+    assert.equal(typeof e.action, "string");
+    assert.equal(typeof e.createdAt, "string");
+    assert.ok("attributes" in e);
+  }
+});
+
+test("B4: start and stop events reach the stream within 3s of the action", { skip: skipActions, timeout: 30_000 }, async (t) => {
+  assert.ok(containerId, "CY_TEST_CONTAINER must exist in the container list");
+  const frames = new SseFrames(await admin.req(`/api/hosts/${HOST}/events/stream`));
+  try {
+    // Give the stream a moment to subscribe before acting.
+    await new Promise((r) => setTimeout(r, 500));
+
+    const act = async (action: string) => {
+      const started = Date.now();
+      const res = await admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
+      assert.equal(res.status, 200, `action ${action} failed`);
+      return Date.now() - started;
+    };
+
+    // Ensure a known running state first: starting an already-running
+    // container is a noop and emits no event (the lifecycle test above leaves
+    // it running).
+    await act("start");
+    frames.clear();
+
+    // Stop waits out Docker's grace period inside the action response, so the
+    // delivery budget is measured from the response; the action duration is
+    // recorded next to it.
+    const stopActionMs = await act("stop");
+    const stopEvent = await frames.next(
+      (e) => e.containerId === containerId && ["stop", "die", "kill"].includes(e.action),
+      3_000,
+    );
+    assert.ok(stopEvent, "no stop event within 3s of the action response");
+    t.diagnostic(`stop: action ${stopActionMs}ms (includes Docker grace period), event ${stopEvent.action}`);
+
+    // Start is fast (no grace period): the strict request-to-event budget.
+    // The queue is cleared first so only the new event can satisfy it.
+    frames.clear();
+    const startedAt = Date.now();
+    const startActionMs = await act("start");
+    const startEvent = await frames.next((e) => e.containerId === containerId && e.action === "start", 3_000);
+    assert.ok(startEvent, "no start event within 3s of the action");
+    const startTotalMs = Date.now() - startedAt;
+    t.diagnostic(`start: action ${startActionMs}ms, request-to-event ${startTotalMs}ms`);
+    assert.ok(startTotalMs < 3_000, `start event took ${startTotalMs}ms from the request`);
+  } finally {
+    await frames.close();
+  }
+});
+
+test("B4: the events stream ends when the session ends", { skip: skipAll, timeout: 40_000 }, async () => {
+  // Runs last in this file: it logs out the shared admin session.
+  const res = await admin.req(`/api/hosts/${HOST}/events/stream`);
+  const frames = new SseFrames(res);
+  const logoutRes = await admin.mutate("/api/auth/logout", "POST", {});
+  assert.ok([200, 204].includes(logoutRes.status), `logout status ${logoutRes.status}`);
+
+  // The heartbeat (15s) checks the session store and closes the stream.
+  const deadline = Date.now() + 25_000;
+  while (!frames.isDone() && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.ok(frames.isDone(), "stream did not close within 25s of logout");
+  await frames.close();
+});
