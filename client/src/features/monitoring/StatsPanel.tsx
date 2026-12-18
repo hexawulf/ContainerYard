@@ -57,8 +57,20 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
           <>
             <div className="flex flex-wrap gap-2 items-center">
               <Badge variant="secondary">{detail.provider}</Badge>
-              <Badge variant={detail.state === "running" ? "default" : "secondary"}>
-                {detail.state?.toUpperCase() || 'UNKNOWN'}
+              <Badge
+                variant={
+                  detail.health === "unhealthy"
+                    ? "destructive"
+                    : detail.state === "running"
+                      ? "default"
+                      : "secondary"
+                }
+              >
+                {detail.health === "unhealthy"
+                  ? "UNHEALTHY"
+                  : detail.health === "starting"
+                    ? "STARTING"
+                    : (detail.state?.toUpperCase() || "UNKNOWN")}
               </Badge>
               <span className="text-xs text-muted-foreground">
                 Started {detail.createdAt ? formatRelativeTime(detail.createdAt) : "unknown"}

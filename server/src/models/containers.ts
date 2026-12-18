@@ -48,6 +48,31 @@ export interface ContainerSummary {
   networks: NormalizedNetwork[];
   ports: NormalizedPort[];
   composeProject?: string | null;
+  /** Docker healthcheck state ("healthy" | "unhealthy" | "starting"), null when the container has no healthcheck or the provider cannot see one (cAdvisor). */
+  health?: string | null;
+}
+
+/**
+ * Reads the Docker healthcheck state and the exit code out of the Status
+ * string the list API returns ("Up 2 hours (healthy)", "Exited (0) 2 hours
+ * ago"), so callers get health without one inspect call per container.
+ * Anything unparseable yields nulls.
+ */
+export function parseContainerStatus(status: string | null | undefined): {
+  health: "healthy" | "unhealthy" | "starting" | null;
+  exitCode: number | null;
+} {
+  const s = status ?? "";
+  let health: "healthy" | "unhealthy" | "starting" | null = null;
+  if (/\(healthy\)/i.test(s)) health = "healthy";
+  else if (/\(unhealthy\)/i.test(s)) health = "unhealthy";
+  else if (/\(health:\s*starting\)/i.test(s)) health = "starting";
+
+  let exitCode: number | null = null;
+  const m = /^Exited \((\d+)\)/i.exec(s);
+  if (m) exitCode = Number(m[1]);
+
+  return { health, exitCode };
 }
 
 export interface ContainerDetail extends ContainerSummary {
