@@ -5,6 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Logo from "@/components/Logo";
 import { useTheme } from "@/components/theme-provider";
+import DirectionA from "@/pages/styleguide/DirectionA";
+import DirectionAScreens from "@/pages/styleguide/DirectionAScreens";
+import DirectionB from "@/pages/styleguide/DirectionB";
+import DirectionBScreens from "@/pages/styleguide/DirectionBScreens";
 
 const TOKEN_SWATCHES = [
   { name: "background", className: "bg-background text-foreground border" },
@@ -52,6 +56,47 @@ const StyleGuidePage: React.FC = () => {
             </Button>
           </div>
         </div>
+
+        {/* 7.0 design proposal: two directions inside today's layout */}
+        <section className="space-y-6 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:p-6">
+          <div className="space-y-2">
+            <h2 className="text-heading">7.0 design proposal — two directions</h2>
+            <p className="max-w-3xl text-sm text-muted-foreground">
+              Two directions for the 7.0 refresh, both inside today's layout (sticky top bar, title row, three summary
+              cards, two columns, logs drawer, Host Logs page). Every name on this page is synthetic. Use the theme
+              buttons above to see every mock in light and dark; light stays the default. The full spec, the defect
+              list and the computed contrast tables are in <code className="font-mono text-xs">docs/design/7.0-spec.md</code>.
+            </p>
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+              <div className="rounded-md border border-card-border bg-card p-3">
+                <p className="text-sm font-semibold">Direction A — Operations console</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Dense and utilitarian: 13 px base, monospace numbers, one-row toolbar, status as a colored left border
+                  plus an outline pill, actions collapsed into a menu. Closer to a terminal than to a marketing page.
+                </p>
+              </div>
+              <div className="rounded-md border border-card-border bg-card p-3">
+                <p className="text-sm font-semibold">Direction B — Calm cards</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Spacious and guided: 14 px base, sentence-case labels, one clear number per card, meters instead of raw
+                  numbers, and a next step in every empty, error and offline state.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2 border-t border-primary/20 pt-4">
+            <h3 className="text-lg font-semibold">Direction A — Operations console</h3>
+            <DirectionA />
+            <DirectionAScreens />
+          </div>
+
+          <div className="space-y-2 border-t border-primary/20 pt-4">
+            <h3 className="text-lg font-semibold">Direction B — Calm cards</h3>
+            <DirectionB />
+            <DirectionBScreens />
+          </div>
+        </section>
 
         {/* Dual-Theme Comparison */}
         <section className="space-y-4">
