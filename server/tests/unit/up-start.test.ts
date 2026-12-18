@@ -29,6 +29,13 @@ test("parseUpStart handles healthcheck suffixes and sub-second ups", () => {
   assert.ok(Math.abs(Date.parse(lessThanSecond) - NOW) < 2000);
 });
 
+test("parseUpStart understands Docker's rounded durations", () => {
+  assert.equal(parseUpStart("Up About a minute", NOW), "2026-12-18T11:59:00.000Z");
+  assert.equal(parseUpStart("Up About a minute (healthy)", NOW), "2026-12-18T11:59:00.000Z");
+  assert.equal(parseUpStart("Up About an hour", NOW), "2026-12-18T11:00:00.000Z");
+  assert.equal(parseUpStart("Up About an hour (Paused)", NOW), "2026-12-18T11:00:00.000Z");
+});
+
 test("parseUpStart returns null when the container is not running", () => {
   assert.equal(parseUpStart("Exited (0) 2 hours ago", NOW), null);
   assert.equal(parseUpStart("Created", NOW), null);

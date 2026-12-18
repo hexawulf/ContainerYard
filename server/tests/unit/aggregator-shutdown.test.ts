@@ -106,3 +106,46 @@ test("D10: flush() with no samples saves nothing", async () => {
   await svc.flush();
   assert.equal(saved.length, 0);
 });
+
+test("D11: samples on both sides of an hour boundary go to their own rows", async () => {
+  const saved: HourlyMetricsRow[] = [];
+  let current = new Date("2026-12-18T10:40:00.000Z");
+  const svc = new MetricsAggregatorService(makeDeps(saved), { now: () => current });
+
+  await svc.collectMetrics(); // hour 10
+  current = new Date("2026-12-18T11:05:00.000Z");
+  await svc.collectMetrics(); // hour 11
+  current = new Date("2026-12-18T11:40:00.000Z");
+  await svc.saveCompletedHours(); // the hourly timer of an app started at 10:40
+  assert.deepEqual(
+    saved.map((r) => [r.aggregatedAt.toISOString(), r.sampleCount]),
+    [["2026-12-18T10:00:00.000Z", 1]],
+    "the running hour is not saved yet, so one hour never gets two rows",
+  );
+
+  current = new Date("2026-12-18T11:50:00.000Z");
+  await svc.collectMetrics(); // hour 11 again
+  current = new Date("2026-12-18T12:40:00.000Z");
+  await svc.saveCompletedHours();
+  assert.deepEqual(
+    saved.map((r) => [r.aggregatedAt.toISOString(), r.sampleCount]),
+    [
+      ["2026-12-18T10:00:00.000Z", 1],
+      ["2026-12-18T11:00:00.000Z", 2],
+    ],
+  );
+});
+
+test("D10: flush() saves completed hours and the running one", async () => {
+  const saved: HourlyMetricsRow[] = [];
+  let current = new Date("2026-12-18T10:59:00.000Z");
+  const svc = new MetricsAggregatorService(makeDeps(saved), { now: () => current });
+  await svc.collectMetrics();
+  current = new Date("2026-12-18T11:01:00.000Z");
+  await svc.collectMetrics();
+  await svc.flush();
+  assert.deepEqual(
+    saved.map((r) => r.aggregatedAt.toISOString()),
+    ["2026-12-18T10:00:00.000Z", "2026-12-18T11:00:00.000Z"],
+  );
+});

@@ -26,7 +26,8 @@ const AUTH_DISABLED = isAuthDisabled();
 
 // Requests per client IP per 15 minutes. A logged-in dashboard polls stats and
 // summaries for every host (~80 requests/minute with four hosts), so signed-in
-// sessions get a higher ceiling; anonymous traffic keeps the strict one.
+// sessions get a higher ceiling; anonymous traffic keeps the strict one. Each
+// kind has its own counter, so polling never uses up the anonymous allowance.
 const GLOBAL_LIMIT_ANONYMOUS = 1000;
 const GLOBAL_LIMIT_AUTHENTICATED = 10000;
 
@@ -34,10 +35,15 @@ function globalRequestLimit(req: Request): number {
   return req.session?.user?.id ? GLOBAL_LIMIT_AUTHENTICATED : GLOBAL_LIMIT_ANONYMOUS;
 }
 
+function globalRateLimitKey(req: Request): string {
+  const key = rateLimitKey(req);
+  return req.session?.user?.id ? `signed-in:${key}` : key;
+}
+
 // Must be mounted after the session middleware so req.session is populated.
 export const globalRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: globalRateLimitKey,
   max: (req) => globalRequestLimit(req as Request),
   standardHeaders: "draft-7",
   legacyHeaders: false,
