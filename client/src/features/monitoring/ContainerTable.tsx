@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { StatusPill, containerStatus } from "@/components/StatusPill";
 import {
   Table,
   TableBody,
@@ -28,32 +28,6 @@ interface ContainerTableProps {
 function formatPercent(value?: number) {
   if (value === undefined || Number.isNaN(value)) return "—";
   return `${value.toFixed(1)}%`;
-}
-
-function stateBadgeClass(state?: string, health?: string | null) {
-  if (health === "unhealthy") {
-    return "bg-status-danger/10 text-status-danger border-status-danger/30";
-  }
-  if (health === "starting") {
-    return "bg-status-warning/10 text-status-warning border-status-warning/30";
-  }
-  switch (state) {
-    case "running":
-      return "bg-status-running/10 text-status-running border-status-running/30";
-    case "restarting":
-      return "bg-status-warning/10 text-status-warning border-status-warning/30";
-    case "paused":
-      return "bg-status-info/10 text-status-info border-status-info/30";
-    default:
-      return "bg-muted text-muted-foreground border-border";
-  }
-}
-
-/** What the state badge shows: the healthcheck state when it says something, else the Docker state. */
-function stateBadgeText(container: { state: string; health?: string | null }): string {
-  if (container.health === "unhealthy") return "unhealthy";
-  if (container.health === "starting") return "starting";
-  return container.state;
 }
 
 export function ContainerTable({
@@ -149,9 +123,7 @@ export function ContainerTable({
                   </div>
                 </TableCell>
                 <TableCell className="hidden sm:table-cell px-2 py-2.5">
-                  <Badge variant="outline" className={`font-medium text-[11px] px-1.5 py-0 ${stateBadgeClass(container.state, container.health)}`}>
-                    {stateBadgeText(container)}
-                  </Badge>
+                  <StatusPill {...containerStatus(container.state, container.health)} />
                 </TableCell>
                 <TableCell className="hidden 2xl:table-cell px-2 py-2.5 text-xs text-muted-foreground max-w-[120px] truncate">{networks}</TableCell>
                 <TableCell className="hidden xl:table-cell px-2 py-2.5 text-xs font-mono text-muted-foreground max-w-[140px] truncate">{ports}</TableCell>

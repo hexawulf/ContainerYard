@@ -29,7 +29,7 @@
 | `--card-foreground` | `222 47% 11%` | Card primary text |
 | `--card-border` | `214 32% 89%` | Crisp 1px card border |
 | `--border` | `214 28% 86%` | Standard structural divider |
-| `--input` | `214 26% 82%` | Form control border |
+| `--input` | `214 26% 55%` | Form control border — darkened in 7.0 to reach the 3:1 UI contrast bar (WCAG 1.4.11) on background (3.55:1) and card (3.63:1); was `214 26% 82%` (1.53:1) |
 | `--primary` | `175 77% 26%` | Canonical 0xWulf deep teal (`#0F766E`, ~5.47:1 with white & on white) |
 | `--primary-foreground` | `0 0% 100%` | Button / badge text on primary |
 | `--ring` / `--chart-1` | `173 84% 32%` | Canonical light active teal (`#0D9488`, `teal-600`) |
@@ -59,7 +59,7 @@
 | `--card-foreground` | `210 25% 96%` | Card primary text |
 | `--card-border` | `220 16% 18%` | 1px card border |
 | `--border` | `220 15% 20%` | Standard structural divider |
-| `--input` | `220 15% 24%` | Form control border |
+| `--input` | `220 15% 45%` | Form control border — lightened in 7.0 to reach the 3:1 UI contrast bar on background (3.65:1) and card (3.43:1); was `220 15% 24%` (1.67:1) |
 | `--primary` | `173 80% 40%` | Canonical 0xWulf primary teal (`#14B8A6`, `teal-500`, ~7.1:1 on dark card) |
 | `--primary-foreground` | `180 48% 6%` | Deep teal-ink text on dark primary (~7.4:1 contrast) |
 | `--chart-1` | `172 66% 50%` | Dark chart teal accent (`#2DD4BF`, `teal-400`) |
@@ -109,7 +109,16 @@
 - **No-Flash Script**: Blocking `<script src="/theme-init.js">` in `client/index.html` (CSP-safe external script) sets `<html class="light|dark">`, `document.documentElement.style.colorScheme`, and `<meta name="theme-color">` before any module loads
 - **Transition**: 150ms color transition applied only on user toggle (`html.theme-transition`) and disabled under `prefers-reduced-motion: reduce` and during first paint
 
-### E. Header Action Row (`Navbar`)
+### E. Status Pills (7.0)
+
+Container and stack states render as **`StatusPill`** (`client/src/components/StatusPill.tsx`): an outline pill — a leading dot plus the status word in the status color directly on the surface, `rounded-full border px-2 py-0.5 text-[11px] font-medium`, border at 40% alpha of the status color. **No tint fill.**
+
+- **Why:** the previous tinted badge (status text on a 10% tint of the same color) measured 4.43:1 (running) and 4.35:1 (warning) in the light theme — below WCAG AA 4.5:1. The outline pill measures 4.97–6.64:1 light and 5.94–10.00:1 dark. Guarded by `client/tests/unit/contrast-tokens.test.ts`, which computes every token pair from `index.css` in both themes.
+- **Tones:** `running`, `warning`, `danger`, `info`, `neutral` map to the `--status-*` tokens. `containerStatus(state, health)` maps a container's Docker state and healthcheck to a tone + word (health wins when it says something: `unhealthy` → danger, `starting` → warning).
+- **Labels are sentence-case** (`running`, `unhealthy`, `Healthy`), never all-caps.
+- The offline/API banner keeps its warning color as text on the card surface with a warning-colored bottom border — same rule: no tint fill behind status text.
+
+### F. Header Action Row (`Navbar`)
 
 The top-right `Navbar` action row follows a strict left-to-right visual and tab order across all routes:
 
