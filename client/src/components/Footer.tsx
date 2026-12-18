@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "wouter";
 import Logo from "./Logo";
-import { APP_VERSION } from "./header/AboutModal";
+import { APP_VERSION } from "@/lib/buildInfo";
 
 const Footer: React.FC = () => {
   return (

@@ -16,13 +16,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "@/hooks/use-toast";
 
-declare const __APP_VERSION__: string;
-declare const __BUILD_DATE__: string;
-
-export const APP_VERSION =
-  typeof __APP_VERSION__ === "undefined" ? "dev" : __APP_VERSION__;
-const BUILD_DATE =
-  typeof __BUILD_DATE__ === "undefined" ? "dev" : __BUILD_DATE__;
+import { APP_VERSION, BUILD_DATE } from "@/lib/buildInfo";
 
 const TAGLINE =
   "Fast, log-first Docker container observability with live tail, status visualization, and debugging tools";
