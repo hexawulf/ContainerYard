@@ -14,7 +14,7 @@ import {
   ScrollText,
   Search,
 } from "lucide-react";
-import { LogsViewer } from "@/components/LogsViewer";
+import { HostLogView } from "@/features/hostlogs/HostLogView";
 import { Link, useLocation } from "wouter";
 import {
   Dialog,
@@ -370,13 +370,10 @@ export default function HostLogs({ hostId }: { hostId: string }) {
           </DialogHeader>
           {selectedLog && (
             <div className="flex-1 min-h-0">
-              <LogsViewer
+              <HostLogView
                 key={`${hostId}/${selectedLog.name}`}
                 endpoint={`${API_BASE}/hosts/${encodeURIComponent(hostId)}/logs/${selectedLog.name}`}
-                title=""
-                initialFollow={false}
-                initialTail={500}
-                allowDownload={true}
+                downloadName={selectedLog.name}
               />
             </div>
           )}
