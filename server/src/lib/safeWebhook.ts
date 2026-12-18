@@ -69,7 +69,7 @@ export interface WebhookPolicy {
   allowedHosts: Set<string>;
 }
 
-export function policyFromEnv(env: NodeJS.ProcessEnv = process.env): WebhookPolicy {
+function policyFromEnv(env: NodeJS.ProcessEnv = process.env): WebhookPolicy {
   return {
     allowPrivate: /^(1|true|yes)$/i.test(env.WEBHOOK_ALLOW_PRIVATE ?? ""),
     allowedHosts: new Set(

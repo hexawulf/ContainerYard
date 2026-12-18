@@ -4,7 +4,7 @@
  * secret or Redis password. Every placeholder in .env.example starts with
  * "change-me"; keep docker/entrypoint.sh in step with this check.
  */
-export const PLACEHOLDER_PREFIX = "change-me";
+const PLACEHOLDER_PREFIX = "change-me";
 
 export function isPlaceholderSecret(value: string | undefined | null): boolean {
   return typeof value === "string" && value.trim().toLowerCase().startsWith(PLACEHOLDER_PREFIX);

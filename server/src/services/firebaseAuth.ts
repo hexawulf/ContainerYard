@@ -219,7 +219,7 @@ export function getFirebasePublicConfig(env: NodeJS.ProcessEnv = process.env): F
   };
 }
 
-export function getFirebaseAdminApp(env: NodeJS.ProcessEnv = process.env): App {
+function getFirebaseAdminApp(env: NodeJS.ProcessEnv = process.env): App {
   if (firebaseAdminApp) {
     return firebaseAdminApp;
   }

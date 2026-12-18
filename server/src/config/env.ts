@@ -2,6 +2,7 @@ import { z } from "zod";
 import { HOST_ID_REGEX, parseRemoteHostsEnv, plainHttpAgentHosts } from "./remoteHosts";
 import { isPlaceholderSecret, redisUrlHasPlaceholderPassword } from "../lib/placeholderSecrets";
 import { checkAuthDisabledPolicy } from "../lib/authDisabled";
+import { log } from "../../vite";
 
 const PLACEHOLDER_MESSAGE = "still set to the .env.example placeholder; generate a real value";
 
@@ -52,7 +53,7 @@ const envSchema = z.object({
 
 const parsedEnv = envSchema.parse(rawEnv);
 for (const warning of checkAuthDisabledPolicy({ ...process.env, NODE_ENV: parsedEnv.NODE_ENV })) {
-  console.warn(`[env] WARNING: ${warning}`);
+  log(`[env] WARNING: ${warning}`, "warn");
 }
 export const remoteHostsConfig = parseRemoteHostsEnv(
   parsedEnv.CY_REMOTE_HOSTS,
@@ -61,10 +62,8 @@ export const remoteHostsConfig = parseRemoteHostsEnv(
 
 const plainHttpAgents = plainHttpAgentHosts(remoteHostsConfig);
 if (plainHttpAgents.length > 0 && process.env.CY_HOSTLOG_ALLOW_HTTP !== "true") {
-  console.warn(
-    `[env] WARNING: PiDeck agent logs.url uses plain http for host(s) ${plainHttpAgents.join(", ")}; ` +
-      "the agent bearer token is sent unencrypted. Use https:// or a private tunnel, then set CY_HOSTLOG_ALLOW_HTTP=true.",
-  );
+  log(`[env] WARNING: PiDeck agent logs.url uses plain http for host(s) ${plainHttpAgents.join(", ")}; ` +
+      "the agent bearer token is sent unencrypted. Use https:// or a private tunnel, then set CY_HOSTLOG_ALLOW_HTTP=true.", "warn");
 }
 
 export const env = {
@@ -74,5 +73,3 @@ export const env = {
 
 export const allowedOrigins = env.ALLOWED_ORIGINS.split(",").map((origin) => origin.trim()).filter(Boolean);
 
-export const isProduction = env.NODE_ENV === "production";
-export const isTest = env.NODE_ENV === "test";

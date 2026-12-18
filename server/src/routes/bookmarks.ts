@@ -1,5 +1,5 @@
 /**
- * Log Moment bookmarks, per user, stored with Prisma (SQLite or PostgreSQL).
+ * Log Moment bookmarks, per user, stored with Prisma (SQLite).
  *
  * The client component (client/src/components/LogBookmarks.tsx) has called
  * these endpoints since Oct 2025, but no server route ever existed, so every

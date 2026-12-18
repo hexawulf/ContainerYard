@@ -21,14 +21,14 @@ export function envForRole(env: ContainerEnvVar[] | undefined, role: string | un
  * when the image sets an entrypoint, so no token is safe to keep: non-admins
  * get the whole command hidden.
  */
-export function commandForRole(command: string | null | undefined, role: string | undefined): string | null {
+function commandForRole(command: string | null | undefined, role: string | undefined): string | null {
   if (command === undefined || command === null) return null;
   if (role === "ADMIN") return command;
   return command.trim() ? HIDDEN_VALUE : command;
 }
 
 /** Host-side mount paths reveal host layout; non-admins see the container side only. */
-export function mountsForRole(mounts: ContainerMount[] | undefined, role: string | undefined): ContainerMount[] {
+function mountsForRole(mounts: ContainerMount[] | undefined, role: string | undefined): ContainerMount[] {
   if (!mounts) return [];
   if (role === "ADMIN") return mounts;
   return mounts.map((m) => ({ ...m, source: m.source ? HIDDEN_VALUE : m.source }));
@@ -39,14 +39,14 @@ export function mountsForRole(mounts: ContainerMount[] | undefined, role: string
  * need (not working_dir / config_files / environment_file, which hold host
  * paths) and the OCI image metadata.
  */
-export const SAFE_LABEL_KEYS = new Set([
+const SAFE_LABEL_KEYS = new Set([
   "com.docker.compose.project",
   "com.docker.compose.service",
   "com.docker.compose.container-number",
   "com.docker.compose.oneoff",
   "com.docker.compose.version",
 ]);
-export const SAFE_LABEL_PREFIXES = ["org.opencontainers.image."];
+const SAFE_LABEL_PREFIXES = ["org.opencontainers.image."];
 
 function isSafeLabel(key: string): boolean {
   return SAFE_LABEL_KEYS.has(key) || SAFE_LABEL_PREFIXES.some((p) => key.startsWith(p));

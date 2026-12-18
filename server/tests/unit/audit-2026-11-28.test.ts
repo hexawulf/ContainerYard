@@ -442,7 +442,9 @@ describe("CY-03 (review): container label values are admin-only", () => {
     const read = (f: string) => fs.readFileSync(path.resolve(process.cwd(), f), "utf8");
     assert.equal((read("server/src/routes/hosts.ts").match(/summaryForRole\(/g) ?? []).length, 3);
     assert.equal((read("server/src/routes/stacks.ts").match(/summaryForRole\(/g) ?? []).length, 2);
-    assert.equal((read("server/src/index.ts").match(/summaryForRole\(/g) ?? []).length, 3);
+    // A5: GET /api/containers (the only container route in index.ts) was removed;
+    // 0 proves no unfiltered container-returning route remains in index.ts.
+    assert.equal((read("server/src/index.ts").match(/summaryForRole\(/g) ?? []).length, 0);
     assert.match(read("server/src/routes/inspect.ts"), /labelsForRole\(spec\.labels/);
   });
 });

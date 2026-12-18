@@ -5,7 +5,9 @@ import { mapWithConcurrency } from "../lib/concurrency";
 import { HttpError, errorInfo } from "../lib/httpError";
 import { DockerLogDemuxer, demuxDockerLogs } from "../lib/dockerDemux";
 import { statsCache } from "../lib/ttlCache";
+import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import type { ContainerAction } from "@shared/schema";
+import { log } from "../../vite";
 import {
   parseContainerStatus,
   parseUpStart,
@@ -19,7 +21,7 @@ import {
 } from "../models/containers";
 
 /** At most this many container stats calls in flight at the Docker socket. */
-export const STATS_CONCURRENCY = 5;
+const STATS_CONCURRENCY = 5;
 
 type DockerClient = InstanceType<typeof Docker>;
 
@@ -430,7 +432,7 @@ export async function performBulkAction(host: HostConfig, containerIds: string[]
       try {
         await performAction(host, containerId, action);
       } catch (error) {
-        console.error(`Failed to ${action} container ${containerId}:`, error);
+        log(`Failed to ${action} container ${containerId}: ${error}`, "error");
         throw error;
       }
     })
@@ -464,7 +466,7 @@ export async function performAction(host: HostConfig, containerId: string, actio
 }
 
 /** Drop cached stats/summary for a host (and its socket). */
-export function invalidateHostStatsCache(host: HostConfig): void {
+function invalidateHostStatsCache(host: HostConfig): void {
   statsCache.invalidate(`ctr:${host.id}:`);
   statsCache.invalidate(`hoststats:${host.id}`);
   if (host.docker?.socketPath) statsCache.invalidate(`summary:${host.docker.socketPath}`);
@@ -585,22 +587,12 @@ export async function summarizeDockerClient(d: SummaryDockerClient) {
     }
   });
   const stats = samples.filter((s): s is ContainerStatSample => s !== null);
-
-  const topCpu = stats.slice().sort((a, b) => b.cpuPct - a.cpuPct).slice(0, 5);
-  const topMem = stats.slice().sort((a, b) => b.memBytes - a.memBytes).slice(0, 5);
-  const memUsed = stats.reduce((sum, s) => sum + s.memBytes, 0);
-  const avgCpu = stats.length ? stats.reduce((sum, s) => sum + s.cpuPct, 0) / stats.length : 0;
-  const byContainer: Record<
-    string,
-    { cpuPct: number; memPct: number; memBytes: number; memLimitBytes: number }
-  > = {};
-  for (const s of stats) {
-    byContainer[s.id] = {
-      cpuPct: s.cpuPct,
-      memPct: s.memLimit > 0 ? (s.memBytes / s.memLimit) * 100 : 0,
-      memBytes: s.memBytes,
-      memLimitBytes: s.memLimit,
-    };
-  }
-  return { totalCpu: avgCpu, memUsed, topCpu, topMem, byContainer, containers: stats.length };
+  const entries: Array<HostSummaryEntry<ContainerStatSample>> = stats.map((s) => ({
+    sample: s,
+    keys: [s.id],
+    cpuPct: s.cpuPct,
+    memBytes: s.memBytes,
+    memLimitBytes: s.memLimit,
+  }));
+  return aggregateHostSummary(entries);
 }

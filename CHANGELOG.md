@@ -14,6 +14,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - **Dependencies updated inside their declared ranges; `npm audit` reports 0 findings.** The `ws`, `@types/ws` and `bufferutil` packages are removed (nothing imported them; `bufferutil` was only `ws`'s optional accelerator), and the `qs` and `websocket-driver` overrides are dropped because the registry versions their dependents resolve to now already satisfy the security floors (`qs@6.17.2`, `websocket-driver@0.8.3`, proven with `npm ls`). The `@prisma/config` `deepmerge-ts`/`effect` override stays: `@prisma/config` pins the exact older versions it exists to replace. CI gains four gate steps inside the two existing jobs (names unchanged): knip, circular imports, dependency audit and a bundle budget checked both on the local build and against the built image.
+- **Dead weight removed; no behavior change.** One set of shared types (`shared/monitoring.ts` is the single source for client and server), one `formatBytes`, one host-summary aggregation shared by the Docker and cAdvisor providers, and server logging routed through the existing `log()` helper instead of 44 raw `console.*` calls. Proven-unused exports, the `runtime-config` `isPostgreSQL` field (always false; the app is SQLite-only) and misleading PostgreSQL/Express 4 comments are gone. The four largest files were split by task (dashboard page, user administration dialog, alert routes, host-log routes); the raw knip list shrank from 69 unused exports and 36 unused types to only the intentional shadcn/ui kit surface, so the knip gate now fails on any new unused export.
+
+### Breaking
+- **Five endpoints without a caller are removed:** `GET /api/containers`, `GET /api/hosts/:id/metrics/summary`, `GET /api/hosts/:id/metrics/top-cpu`, `GET /api/hosts/:id/metrics/top-memory` and `GET /api/hosts/:id/stats`. Every screen uses the per-host container, summary and stats routes that remain.
+- **`GET /metrics` answers 404 when `METRICS_TOKEN` is not configured.** The Prometheus endpoint is no longer public by default; set `METRICS_TOKEN` and send the `x-metrics-token` header to scrape it (a wrong token still answers 403). `/health` and `/api/health` are unchanged.
 
 ## [6.2.5] - 2026-12-11
 

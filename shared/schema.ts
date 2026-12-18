@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Stats Data Point
-export const statsDataPointSchema = z.object({
+const statsDataPointSchema = z.object({
   ts: z.string(),
   cpuPct: z.number(),
   memPct: z.number(),

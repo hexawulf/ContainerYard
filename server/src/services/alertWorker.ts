@@ -80,7 +80,7 @@ class AlertWorkerService {
           } else {
             const service = getCadvisorService(host);
             if (!service) {
-              console.warn(`cAdvisor service unavailable for host ${host.id}`);
+              log(`cAdvisor service unavailable for host ${host.id}`, "warn");
               containers = [];
             } else {
               containers = await service.listContainers(host);
@@ -88,7 +88,7 @@ class AlertWorkerService {
           }
           allContainers.push(...containers);
         } catch (error) {
-          console.error(`Error fetching containers from host ${hostSummary.id}:`, error);
+          log(`Error fetching containers from host ${hostSummary.id}: ${error}`, "error");
         }
       }
 
@@ -105,7 +105,7 @@ class AlertWorkerService {
               evaluations.push(evaluation);
             }
           } catch (error) {
-            console.error(`Error evaluating rule ${rule.id} for container ${container.id}:`, error);
+            log(`Error evaluating rule ${rule.id} for container ${container.id}: ${error}`, "error");
           }
         }
       }
@@ -114,7 +114,7 @@ class AlertWorkerService {
         await this.handleTriggeredAlert(evaluation);
       }
     } catch (error) {
-      console.error("Error in checkAlerts:", error);
+      log(`Error in checkAlerts: ${error}`, "error");
     }
   }
 
@@ -164,7 +164,7 @@ class AlertWorkerService {
       } else {
         const service = getCadvisorService(host);
         if (!service) {
-          console.warn(`cAdvisor service unavailable for host ${host.id}`);
+          log(`cAdvisor service unavailable for host ${host.id}`, "warn");
           stats = null;
         } else {
           stats = await service.getStats(host, container.id);
@@ -254,7 +254,7 @@ class AlertWorkerService {
 
       return defaultEval;
     } catch (error) {
-      console.error(`Error evaluating rule ${rule.id}:`, error);
+      log(`Error evaluating rule ${rule.id}: ${error}`, "error");
       return defaultEval;
     }
   }
@@ -269,7 +269,7 @@ class AlertWorkerService {
         return 0;
       }
     } catch (error) {
-      console.error(`Error checking log pattern for container ${container.id}:`, error);
+      log(`Error checking log pattern for container ${container.id}: ${error}`, "error");
       return 0;
     }
   }
@@ -360,7 +360,7 @@ class AlertWorkerService {
 
       await this.sendNotification(evaluation);
     } catch (error) {
-      console.error("Error handling triggered alert:", error);
+      log(`Error handling triggered alert: ${error}`, "error");
     }
   }
 
@@ -376,9 +376,9 @@ class AlertWorkerService {
       }
 
       await sendNotification(channel, evaluation.message);
-      console.log(`[ALERT] ${evaluation.message} (Channel: ${channel.name})`);
+      log(`[ALERT] ${evaluation.message} (Channel: ${channel.name})`);
     } catch (error) {
-      console.error("Error sending notification:", error);
+      log(`Error sending notification: ${error}`, "error");
     }
   }
 }

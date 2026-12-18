@@ -28,7 +28,7 @@ const firebaseLoginSchema = z.object({
 
 // A session that only exists to hold a CSRF token (anyone can request one
 // without signing in) lives this long instead of the 7 days of a login.
-export const ANONYMOUS_SESSION_MAX_AGE_MS = 30 * 60 * 1000;
+const ANONYMOUS_SESSION_MAX_AGE_MS = 30 * 60 * 1000;
 
 // Compared against when the e-mail is unknown, so that a login attempt takes
 // the same time whether or not the account exists.

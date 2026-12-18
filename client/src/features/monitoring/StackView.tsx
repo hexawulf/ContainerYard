@@ -21,7 +21,7 @@ import {
   Layers,
   Logs
 } from "lucide-react";
-import type { ContainerSummary, HostSummary } from "@shared/monitoring";
+import type { ContainerSummary, HostSummary, StackSummary } from "@shared/monitoring";
 import {
   Collapsible,
   CollapsibleContent,
@@ -29,17 +29,6 @@ import {
 } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-
-interface StackSummary {
-  name: string;
-  containers: ContainerSummary[];
-  containerCount: number;
-  runningCount: number;
-  stoppedCount: number;
-  restartingCount: number;
-  pausedCount: number;
-  healthStatus: "healthy" | "unhealthy" | "partial" | "unknown";
-}
 
 interface StacksResponse {
   stacks: StackSummary[];

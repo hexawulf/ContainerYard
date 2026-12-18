@@ -89,14 +89,14 @@ export function ContainerTable({
               </TableCell>
             </TableRow>
           ) : null}
-          {!isLoading && Array.isArray(containers) && containers.length === 0 ? (
+          {!isLoading && containers.length === 0 ? (
             <TableRow>
               <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
                 No containers detected.
               </TableCell>
             </TableRow>
           ) : null}
-          {Array.isArray(containers) && containers.map((container) => {
+          {containers.map((container) => {
             const stats = statsByContainer[container.id];
             const isSelected = container.id === selectedId;
             const networks = Array.isArray(container.networks) && container.networks.length

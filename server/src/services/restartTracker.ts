@@ -1,5 +1,6 @@
 import { prisma } from "../db/client";
 import type { ContainerSummary } from "../models/containers";
+import { log } from "../../vite";
 
 interface RestartEvent {
   hostId: string;
@@ -59,7 +60,7 @@ class RestartTrackerService {
         },
       });
     } catch (error) {
-      console.error(`Failed to record restart for ${event.containerName}:`, error);
+      log(`Failed to record restart for ${event.containerName}: ${error}`, "error");
     }
   }
 
@@ -91,7 +92,7 @@ class RestartTrackerService {
         },
       });
     } catch (error) {
-      console.error(`Failed to get restart count for ${containerId}:`, error);
+      log(`Failed to get restart count for ${containerId}: ${error}`, "error");
       return 0;
     }
   }
@@ -106,9 +107,9 @@ class RestartTrackerService {
       await prisma.containerRestart.deleteMany({
         where: { createdAt: { lte: cutoffTime } },
       });
-      console.log("Cleaned up old restart records");
+      log("Cleaned up old restart records");
     } catch (error) {
-      console.error("Failed to cleanup old restart records:", error);
+      log(`Failed to cleanup old restart records: ${error}`, "error");
     }
   }
 
@@ -161,7 +162,7 @@ class RestartTrackerService {
       return Array.from(containerMap.values())
         .sort((a, b) => b.restartCount - a.restartCount);
     } catch (error) {
-      console.error(`Failed to get containers with recent restarts for host ${hostId}:`, error);
+      log(`Failed to get containers with recent restarts for host ${hostId}: ${error}`, "error");
       return [];
     }
   }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cn, ensureArray, formatRelativeTime } from "../../src/lib/utils";
+import { cn, ensureArray, formatRelativeTime, formatBytes } from "../../src/lib/utils";
 import { errorMessage } from "../../src/lib/errors";
 
 const ago = (sec: number) => new Date(Date.now() - sec * 1000);
@@ -45,4 +45,14 @@ test("errorMessage: Error, message-like objects, and undefined otherwise", () =>
   assert.equal(errorMessage({ message: 1 }), undefined);
   assert.equal(errorMessage("text"), undefined);
   assert.equal(errorMessage(null) ?? "fallback", "fallback");
+});
+
+test("formatBytes formats with adaptive precision and TB support", () => {
+  assert.equal(formatBytes(0), "0 B");
+  assert.equal(formatBytes(undefined), "0 B");
+  assert.equal(formatBytes(512), "512 B");
+  assert.equal(formatBytes(1024), "1.0 KB");
+  assert.equal(formatBytes(70 * 1024 * 1024), "70 MB");
+  assert.equal(formatBytes(5 * 1024 * 1024), "5.0 MB");
+  assert.equal(formatBytes(2 * 1024 ** 4), "2.0 TB");
 });

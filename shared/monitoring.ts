@@ -76,16 +76,26 @@ interface BaseStats {
   timestamp: string;
 }
 
-export interface HostStats extends BaseStats {}
 export interface ContainerStats extends BaseStats {}
 
-export type AuthMethod = "password" | "google";
+type AuthMethod = "password" | "google";
 
 export interface SessionUser {
   id: string;
   email: string;
   role: "ADMIN" | "VIEWER";
   authMethod?: AuthMethod;
+}
+
+export interface StackSummary {
+  name: string;
+  containers: ContainerSummary[];
+  containerCount: number;
+  runningCount: number;
+  stoppedCount: number;
+  restartingCount: number;
+  pausedCount: number;
+  healthStatus: "healthy" | "unhealthy" | "partial" | "unknown";
 }
 
 export interface NormalizedStats {

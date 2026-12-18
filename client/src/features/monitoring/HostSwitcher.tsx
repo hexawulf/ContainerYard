@@ -28,9 +28,7 @@ export function HostSwitcher({
   label = "Host",
 }: HostSwitcherProps) {
   const hasValidSelection =
-    Boolean(selectedHostId) &&
-    Array.isArray(hosts) &&
-    hosts.some((host) => host.id === selectedHostId);
+    Boolean(selectedHostId) && hosts.some((host) => host.id === selectedHostId);
 
   return (
     <div className={className}>
@@ -38,13 +36,13 @@ export function HostSwitcher({
       <Select
         value={hasValidSelection ? (selectedHostId as string) : ""}
         onValueChange={onChange}
-        disabled={isLoading || !Array.isArray(hosts) || hosts.length === 0}
+        disabled={isLoading || hosts.length === 0}
       >
         <SelectTrigger id={id} data-testid="host-switcher">
           <SelectValue placeholder={isLoading ? "Loading hosts…" : "Select host"} />
         </SelectTrigger>
         <SelectContent>
-           {Array.isArray(hosts) && hosts.map((host) => (
+           {hosts.map((host) => (
             <SelectItem key={host.id} value={host.id}>
               {host.name} ({host.nodeLabel})
             </SelectItem>

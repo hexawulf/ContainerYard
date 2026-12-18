@@ -437,11 +437,10 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
   const cfgRes = await admin.req("/api/runtime-config");
   assert.equal(cfgRes.status, 200);
   const cfg = (await cfgRes.json()) as {
-    database?: { type: string; isSQLite: boolean; isPostgreSQL: boolean };
+    database?: { type: string; isSQLite: boolean };
     features?: { alerts: boolean; historicalMetrics: boolean; restartTracking: boolean };
   };
   assert.equal(cfg.database?.isSQLite, true);
-  assert.equal(cfg.database?.isPostgreSQL, false);
   assert.equal(cfg.features?.alerts, true);
   assert.equal(cfg.features?.historicalMetrics, true);
   assert.equal(cfg.features?.restartTracking, true);
@@ -496,11 +495,7 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
     assert.equal(histRes.status, 200);
     assert.ok(Array.isArray(await histRes.json()));
 
-    // 3. Historical metrics endpoints answer 200 JSON / CSV without 503
-    const sumRes = await admin.req(`/api/hosts/${HOST}/metrics/summary?days=7`);
-    assert.equal(sumRes.status, 200);
-    assert.ok(Array.isArray(await sumRes.json()));
-
+    // 3. Historical metrics export answers 200 CSV without 503
     const csvRes = await admin.req(`/api/hosts/${HOST}/metrics/export/csv?days=7`);
     assert.equal(csvRes.status, 200);
     assert.match(csvRes.headers.get("content-type") ?? "", /text\/csv/);
