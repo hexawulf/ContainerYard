@@ -11,11 +11,11 @@ import { log } from "../../vite";
 export const redisClient = createClient({ url: env.REDIS_URL });
 
 redisClient.on("error", (error) => {
-  log(`Redis error: ${(error as Error).message}`, "redis");
+  log("Redis error", "error", error);
 });
 
 redisClient.connect().catch((error) => {
-  log(`Redis connect failed: ${(error as Error).message}`, "redis");
+  log("Redis connect failed", "error", error);
 });
 
 const store = new RedisStore({

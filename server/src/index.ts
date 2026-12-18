@@ -144,7 +144,7 @@ export async function createApp() {
     try {
       await prisma.$connect();
     } catch (error) {
-      log(`Failed to connect Prisma client: ${error}`, "error");
+      log("Failed to connect Prisma client", "error", error);
       if (process.env.NODE_ENV === "production") {
         process.exit(1);
       }
@@ -152,7 +152,7 @@ export async function createApp() {
   }
 
   process.on("unhandledRejection", (reason, promise) => {
-    log(`Unhandled Rejection at: ${promise}, reason: ${reason}`, "error");
+    log(`Unhandled Rejection at: ${promise}`, "error", reason);
   });
 
   let restartPruneTimer: ReturnType<typeof setInterval> | null = null;
@@ -173,12 +173,12 @@ export async function createApp() {
       });
       // Start background services after server is ready
       alertWorker.start().catch((error) => {
-        log(`Failed to start alert worker: ${error}`, "error");
+        log("Failed to start alert worker", "error", error);
       });
       // Start restart tracker cleanup (daily)
       restartPruneTimer = setInterval(() => {
         restartTracker.cleanupOldRestarts().catch((error) => {
-          log(`Failed to cleanup old restart records: ${error}`, "error");
+          log("Failed to cleanup old restart records", "error", error);
         });
       }, 24 * 60 * 60 * 1000); // Daily
       restartPruneTimer.unref();
@@ -186,8 +186,8 @@ export async function createApp() {
       // Audit log retention (AUDIT_RETENTION_DAYS, default 180)
       // Also prunes monitoring tables (METRICS_RETENTION_DAYS, ALERT_HISTORY_RETENTION_DAYS).
       const runAuditPrune = () => {
-        pruneAudit().catch((error) => log(`Failed to prune audit log: ${error}`, "error"));
-        pruneMonitoring().catch((error) => log(`Failed to prune monitoring tables: ${error}`, "error"));
+        pruneAudit().catch((error) => log("Failed to prune audit log", "error", error));
+        pruneMonitoring().catch((error) => log("Failed to prune monitoring tables", "error", error));
       };
       auditPruneTimer = setInterval(runAuditPrune, 24 * 60 * 60 * 1000);
       auditPruneTimer.unref();
@@ -195,11 +195,11 @@ export async function createApp() {
 
       // Initial cleanup
       restartTracker.cleanupOldRestarts().catch((error) => {
-        log(`Failed to cleanup old restart records: ${error}`, "error");
+        log("Failed to cleanup old restart records", "error", error);
       });
 
       metricsAggregator.start().catch((error) => {
-        log(`Failed to start metrics aggregator: ${error}`, "error");
+        log("Failed to start metrics aggregator", "error", error);
       });
     },
   );
@@ -224,7 +224,7 @@ export async function createApp() {
       try {
         await metricsAggregator.flush();
       } catch (error) {
-        log(`Failed to flush metrics during shutdown: ${error}`, "error");
+        log("Failed to flush metrics during shutdown", "error", error);
       }
       alertWorker.stop();
       metricsAggregator.stop();

@@ -41,7 +41,7 @@ class AlertWorkerService {
 
     this.interval = setInterval(() => {
       this.checkAlerts().catch((error) => {
-        log(`Error checking alerts: ${error}`, "error");
+        log("Error checking alerts", "error", error);
       });
     }, this.checkIntervalMs);
 
@@ -88,7 +88,7 @@ class AlertWorkerService {
           }
           allContainers.push(...containers);
         } catch (error) {
-          log(`Error fetching containers from host ${hostSummary.id}: ${error}`, "error");
+          log(`Error fetching containers from host ${hostSummary.id}`, "error", error);
         }
       }
 
@@ -105,7 +105,7 @@ class AlertWorkerService {
               evaluations.push(evaluation);
             }
           } catch (error) {
-            log(`Error evaluating rule ${rule.id} for container ${container.id}: ${error}`, "error");
+            log(`Error evaluating rule ${rule.id} for container ${container.id}`, "error", error);
           }
         }
       }
@@ -114,7 +114,7 @@ class AlertWorkerService {
         await this.handleTriggeredAlert(evaluation);
       }
     } catch (error) {
-      log(`Error in checkAlerts: ${error}`, "error");
+      log("Error in checkAlerts", "error", error);
     }
   }
 
@@ -254,7 +254,7 @@ class AlertWorkerService {
 
       return defaultEval;
     } catch (error) {
-      log(`Error evaluating rule ${rule.id}: ${error}`, "error");
+      log(`Error evaluating rule ${rule.id}`, "error", error);
       return defaultEval;
     }
   }
@@ -269,7 +269,7 @@ class AlertWorkerService {
         return 0;
       }
     } catch (error) {
-      log(`Error checking log pattern for container ${container.id}: ${error}`, "error");
+      log(`Error checking log pattern for container ${container.id}`, "error", error);
       return 0;
     }
   }
@@ -360,7 +360,7 @@ class AlertWorkerService {
 
       await this.sendNotification(evaluation);
     } catch (error) {
-      log(`Error handling triggered alert: ${error}`, "error");
+      log("Error handling triggered alert", "error", error);
     }
   }
 
@@ -378,7 +378,7 @@ class AlertWorkerService {
       await sendNotification(channel, evaluation.message);
       log(`[ALERT] ${evaluation.message} (Channel: ${channel.name})`);
     } catch (error) {
-      log(`Error sending notification: ${error}`, "error");
+      log("Error sending notification", "error", error);
     }
   }
 }

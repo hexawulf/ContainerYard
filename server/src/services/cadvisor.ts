@@ -1,6 +1,7 @@
 import { HttpError, errorInfo, errorMessage } from "../lib/httpError";
 import type { HostConfig } from "../config/hosts";
 import { statsCache } from "../lib/ttlCache";
+import { scrubUrlCredentials } from "../lib/scrubUrl";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import { log } from "../../vite";
 import type {
@@ -96,14 +97,7 @@ export function urlForLog(raw: string): string {
   }
 }
 
-/**
- * Removes URL userinfo (scheme://user:pass@) from free text such as error
- * messages: Node's fetch rejects credentialed URLs with a message that repeats
- * the whole URL.
- */
-export function scrubUrlCredentials(text: string): string {
-  return text.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*@/gi, "$1");
-}
+export { scrubUrlCredentials };
 
 export function isDockerContainerPath(name: string): boolean {
   // Anchored at both ends: every parent segment must be a plain cgroup name
@@ -343,7 +337,7 @@ class CadvisorService {
     } catch (error: unknown) {
       const { message, status } = errorInfo(error);
       if (shouldLogError(host.id)) {
-        log(`[cAdvisor] Failed to list containers for host ${host.id}: ${scrubUrlCredentials(message)}`, "error");
+        log(`[cAdvisor] Failed to list containers for host ${host.id}: ${message}`, "error");
       }
       
       // Create appropriate error based on the failure (never echo internal baseUrl to clients)
@@ -390,7 +384,7 @@ class CadvisorService {
       };
     } catch (error: unknown) {
       if (shouldLogError(host.id)) {
-        log(`[cAdvisor] Failed to get container details for host ${host.id}, container ${containerId}: ${scrubUrlCredentials(errorMessage(error))}`, "error");
+        log(`[cAdvisor] Failed to get container details for host ${host.id}, container ${containerId}`, "error", error);
       }
       throw error;
     }
@@ -407,7 +401,7 @@ class CadvisorService {
         return computeStats(host, containerId, container);
       } catch (error: unknown) {
         if (shouldLogError(host.id)) {
-          log(`[cAdvisor] Failed to get container stats for host ${host.id}, container ${containerId}: ${scrubUrlCredentials(errorMessage(error))}`, "error");
+          log(`[cAdvisor] Failed to get container stats for host ${host.id}, container ${containerId}`, "error", error);
         }
         throw error;
       }
