@@ -1,13 +1,25 @@
 import { errorMessage } from "../lib/httpError";
 import { validateWebhookUrl } from "../lib/safeWebhook";
 
+/**
+ * Validates a channel config on save. Webhook and ntfy URLs both go through
+ * validateWebhookUrl (the SSRF guard); ntfy additionally needs a topic.
+ * Returns an error message, or null when the config is acceptable.
+ */
 export function webhookConfigError(type: unknown, config: unknown): string | null {
-  if (type !== "webhook") return null;
+  if (type !== "webhook" && type !== "ntfy") return null;
   try {
     const parsed = typeof config === "string" ? JSON.parse(config) : config;
-    const url =
-      typeof parsed === "object" && parsed !== null ? (parsed as { url?: unknown }).url : undefined;
-    validateWebhookUrl(url);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return "Channel config must be a JSON object";
+    }
+    const obj = parsed as { url?: unknown; topic?: unknown };
+    validateWebhookUrl(obj.url);
+    if (type === "ntfy") {
+      if (typeof obj.topic !== "string" || obj.topic.trim() === "") {
+        return "ntfy channel config needs a topic";
+      }
+    }
     return null;
   } catch (error: unknown) {
     return errorMessage(error) || "Invalid webhook configuration";

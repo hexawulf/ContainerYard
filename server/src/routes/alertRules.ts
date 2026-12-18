@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { prisma } from "../db/client";
-import { insertAlertRuleSchema } from "@shared/schema";
+import { alertConditionTypeSchema, insertAlertRuleSchema } from "@shared/schema";
 import { isNotFoundError, parseIntParam } from "./alertShared";
 
 const router = Router();
@@ -46,6 +46,9 @@ router.post("/rules", async (req, res, next) => {
         details: { name: "ZodError", issues: result.error.issues },
       });
     }
+    if (!alertConditionTypeSchema.safeParse(result.data.conditionType).success) {
+      return res.status(400).json({ error: `Unknown condition type: ${result.data.conditionType}` });
+    }
 
     const rule = await prisma.alertRule.create({
       data: {
@@ -80,6 +83,9 @@ router.patch("/rules/:id", async (req, res, next) => {
         error: "Invalid rule data",
         details: { name: "ZodError", issues: parsed.error.issues },
       });
+    }
+    if (parsed.data.conditionType !== undefined && !alertConditionTypeSchema.safeParse(parsed.data.conditionType).success) {
+      return res.status(400).json({ error: `Unknown condition type: ${parsed.data.conditionType}` });
     }
 
     const {

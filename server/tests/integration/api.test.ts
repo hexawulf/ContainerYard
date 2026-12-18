@@ -17,6 +17,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import dotenv from "dotenv";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 
 if (process.env.CY_USE_ENV_ADMIN === "1") {
   dotenv.config();
@@ -30,6 +32,82 @@ const CONTAINER = process.env.CY_TEST_CONTAINER;
 const ALLOW_ACTIONS = process.env.CY_TEST_ALLOW_ACTIONS === "1" && !!CONTAINER?.startsWith("cy-test");
 
 const skipAll = !EMAIL || !PASSWORD ? "set CY_TEST_EMAIL and CY_TEST_PASSWORD" : false;
+// Notification receivers. When the app runs as a host process the receiver
+// is an in-process http server on 127.0.0.1. When the app runs in a container
+// (this machine and CI both do) its loopback is the container itself and the
+// host firewall drops container-to-host traffic, so the receiver is a
+// throwaway container on the app's own docker network — container-to-container
+// traffic never leaves the machine. The kit and CI pass the network and image
+// via CY_TEST_RECEIVER_NETWORK / CY_TEST_RECEIVER_IMAGE.
+const RECEIVER_NETWORK = process.env.CY_TEST_RECEIVER_NETWORK ?? "";
+const RECEIVER_IMAGE = process.env.CY_TEST_RECEIVER_IMAGE ?? "";
+
+interface ReceiverHit {
+  path: string;
+  body: string;
+}
+
+interface Receiver {
+  /** URL the app should deliver to. */
+  sendUrl: (path: string) => string;
+  readHits: () => Promise<ReceiverHit[]>;
+  stop: () => Promise<void>;
+}
+
+async function startReceiver(): Promise<Receiver> {
+  if (RECEIVER_NETWORK && RECEIVER_IMAGE) {
+    const { execFileSync } = await import("node:child_process");
+    const name = `cy7-receiver-${process.pid}`;
+    const script =
+      "require('http').createServer((req,res)=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>{" +
+      "console.log('HIT '+req.url+' '+JSON.stringify(b));res.writeHead(200).end('ok');});}).listen(8080,'0.0.0.0');";
+    execFileSync("docker", [
+      "run", "-d", "--rm", "--name", name, "--network", RECEIVER_NETWORK,
+      "--entrypoint", "node", RECEIVER_IMAGE, "-e", script,
+    ]);
+    // Give the receiver a moment to bind.
+    await new Promise((r) => setTimeout(r, 1500));
+    return {
+      sendUrl: (path) => `http://${name}:8080${path}`,
+      readHits: async () => {
+        const out = execFileSync("docker", ["logs", name], { encoding: "utf-8" });
+        return out
+          .split("\n")
+          .filter((l) => l.startsWith("HIT "))
+          .map((l) => {
+            const m = /^HIT (\S+) (.*)$/.exec(l)!;
+            return { path: m[1], body: JSON.parse(m[2]) as string };
+          });
+      },
+      stop: async () => {
+        try {
+          execFileSync("docker", ["rm", "-f", name], { stdio: "pipe" });
+        } catch {
+          /* already gone */
+        }
+      },
+    };
+  }
+
+  const hits: ReceiverHit[] = [];
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      hits.push({ path: req.url ?? "", body: raw });
+      res.writeHead(200).end("ok");
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    sendUrl: (path) => `http://127.0.0.1:${port}${path}`,
+    readHits: async () => hits,
+    stop: async () => {
+      await new Promise<void>((r) => server.close(() => r()));
+    },
+  };
+}
 const skipContainer = skipAll || (!CONTAINER ? "set CY_TEST_CONTAINER" : false);
 const skipActions = skipContainer || (!ALLOW_ACTIONS ? "set CY_TEST_ALLOW_ACTIONS=1 and use a cy-test* container" : false);
 
@@ -449,10 +527,15 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
   let channelId = 0;
   let ruleId = 0;
   try {
+    // Changed assertion (was: type "browser" with empty config, expecting 201):
+    // 7.0 no longer accepts the browser type on save (major-version rule), so the
+    // round-trip now uses a webhook channel. The CRUD intent — create, list,
+    // patch, delete — is unchanged and equally strong. Documented in
+    // evidence/b5-assertions.md.
     const chRes = await admin.mutate("/api/alerts/channels", "POST", {
-      name: "ci-browser-channel",
-      type: "browser",
-      config: JSON.stringify({}),
+      name: "ci-webhook-channel",
+      type: "webhook",
+      config: JSON.stringify({ url: "https://hooks.example.invalid/ci" }),
       enabled: "true",
     });
     assert.equal(chRes.status, 201);
@@ -678,6 +761,164 @@ test("B4: start and stop events reach the stream within 3s of the action", { ski
     assert.ok(startTotalMs < 3_000, `start event took ${startTotalMs}ms from the request`);
   } finally {
     await frames.close();
+  }
+});
+
+// ---------- B5: alerts (F1 + rest of D12) ----------
+
+test("B5: email and browser channel types are rejected on save", { skip: skipAll }, async () => {
+  for (const type of ["email", "browser"]) {
+    const res = await admin.mutate("/api/alerts/channels", "POST", {
+      name: `ci-${type}`,
+      type,
+      config: JSON.stringify({}),
+    });
+    assert.equal(res.status, 400, `${type} channel should be rejected, got ${res.status}`);
+  }
+});
+
+test("B5: a bad container filter is rejected on save and a good one is accepted", { skip: skipAll }, async () => {
+  let channelId = 0;
+  let ruleId = 0;
+  try {
+    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+      name: "ci-b5-filter-channel",
+      type: "webhook",
+      config: JSON.stringify({ url: "https://hooks.example.invalid/ci" }),
+    });
+    assert.equal(chRes.status, 201);
+    channelId = ((await chRes.json()) as { id: number }).id;
+
+    const bad = await admin.mutate("/api/alerts/rules", "POST", {
+      name: "ci-bad-filter",
+      conditionType: "container_status",
+      operator: "==",
+      threshold: "exited",
+      containerFilter: "{not json",
+      channelId,
+    });
+    assert.equal(bad.status, 400, `bad filter should be rejected, got ${bad.status}`);
+
+    const good = await admin.mutate("/api/alerts/rules", "POST", {
+      name: "ci-good-filter",
+      conditionType: "container_status",
+      operator: "==",
+      threshold: "exited",
+      containerFilter: JSON.stringify({ names: ["ci-nonexistent"] }),
+      channelId,
+    });
+    assert.equal(good.status, 201);
+    ruleId = ((await good.json()) as { id: number }).id;
+  } finally {
+    if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
+    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+  }
+});
+
+test("B5: an ntfy channel test delivery reaches a local receiver", { skip: skipAll, timeout: 60_000 }, async () => {
+  const receiver = await startReceiver();
+  let channelId = 0;
+  try {
+    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+      name: "ci-ntfy-channel",
+      type: "ntfy",
+      config: JSON.stringify({ url: receiver.sendUrl(""), topic: "ci-alerts" }),
+    });
+    const chBody = (await chRes.json()) as { id?: number; error?: string };
+    assert.equal(chRes.status, 201, `ntfy channel create: ${chRes.status} ${JSON.stringify(chBody)}`);
+    channelId = chBody.id ?? 0;
+
+    const testRes = await admin.mutate(`/api/alerts/channels/${channelId}/test`, "POST", {});
+    const testBody = (await testRes.json().catch(() => ({}))) as { error?: string };
+    assert.equal(testRes.status, 200, `ntfy test send: ${testRes.status} ${JSON.stringify(testBody)}`);
+    const hits = await receiver.readHits();
+    assert.equal(hits.length, 1, "receiver should get exactly one test notification");
+    assert.equal(hits[0].path, "/ci-alerts");
+    assert.match(hits[0].body, /Test notification from ContainerYard/);
+  } finally {
+    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+    await receiver.stop();
+  }
+});
+
+test("B5: a rule fires once and resolves once against a local receiver", { skip: skipAll || skipActions, timeout: 240_000 }, async () => {
+  // The Accept condition: a local receiver gets exactly one "firing" and one
+  // "resolved". The worker checks every 30s, so this waits through up to
+  // three cycles per phase.
+  if (!CONTAINER || !containerId) return;
+  const receiver = await startReceiver();
+
+  const containerName = CONTAINER;
+  let channelId = 0;
+  let ruleId = 0;
+  const act = (action: string) =>
+    admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
+
+  const waitForHits = async (n: number, timeoutMs: number) => {
+    const deadline = Date.now() + timeoutMs;
+    let hits: ReceiverHit[] = [];
+    while (Date.now() < deadline) {
+      hits = await receiver.readHits();
+      if (hits.length >= n) return hits;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return hits;
+  };
+
+  try {
+    // Known running state first (starting a running container emits nothing).
+    await act("start");
+    await new Promise((r) => setTimeout(r, 2_000));
+
+    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+      name: "ci-fire-channel",
+      type: "webhook",
+      config: JSON.stringify({ url: receiver.sendUrl("/hook") }),
+    });
+    assert.equal(chRes.status, 201);
+    channelId = ((await chRes.json()) as { id: number }).id;
+
+    const ruleRes = await admin.mutate("/api/alerts/rules", "POST", {
+      name: "ci-fire-once",
+      conditionType: "container_status",
+      operator: "==",
+      threshold: "exited",
+      containerFilter: JSON.stringify({ names: [containerName] }),
+      channelId,
+    });
+    assert.equal(ruleRes.status, 201);
+    ruleId = ((await ruleRes.json()) as { id: number }).id;
+
+    // Stop the container: within three worker cycles the rule fires once.
+    const stopRes = await act("stop");
+    assert.equal(stopRes.status, 200);
+    const afterStop = await waitForHits(1, 100_000);
+    assert.ok(afterStop.length >= 1, "no firing notification within 100s of the stop");
+    assert.equal(afterStop.length, 1, `expected exactly one firing notification, got ${afterStop.length}`);
+    assert.match(afterStop[0].body, /Alert: ci-fire-once/);
+
+    // Start it again: the rule clears and exactly one resolved notice follows.
+    const startRes = await act("start");
+    assert.equal(startRes.status, 200);
+    const afterStart = await waitForHits(2, 100_000);
+    assert.ok(afterStart.length >= 2, "no resolved notification within 100s of the start");
+    // The tracker makes duplicates impossible; a short settle confirms it.
+    await new Promise((r) => setTimeout(r, 5_000));
+    const finalHits = await receiver.readHits();
+    assert.equal(finalHits.length, 2, `expected exactly one firing + one resolved, got ${finalHits.length}`);
+    assert.match(finalHits[1].body, /Resolved: ci-fire-once/);
+
+    // The history row is marked resolved.
+    const histRes = await admin.req("/api/alerts/history?limit=50");
+    const rows = (await histRes.json()) as Array<{ ruleId: number; resolvedAt: string | null }>;
+    const mine = rows.filter((r) => r.ruleId === ruleId);
+    assert.ok(mine.length >= 1, "history row for the rule");
+    assert.ok(mine.every((r) => r.resolvedAt !== null), "history row marked resolved");
+  } finally {
+    if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
+    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+    await act("start").catch(() => {});
+    await receiver.stop();
   }
 });
 

@@ -1,5 +1,5 @@
 import React from "react";
-import { LayoutDashboard } from "lucide-react";
+import { Bell, LayoutDashboard } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import Logo from "./Logo";
 import { useAuth } from "./AuthGate";
@@ -16,6 +16,7 @@ const Navbar: React.FC = () => {
   const [location] = useLocation();
   const homeHref = user ? "/dashboard" : "/";
   const isDashboard = location === "/dashboard";
+  const isAlerts = location === "/alerts";
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/80 bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
@@ -35,6 +36,30 @@ const Navbar: React.FC = () => {
           data-testid="navbar-actions"
           className="flex items-center gap-1.5 sm:gap-2"
         >
+          {user && !isAlerts && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  size="sm"
+                  variant="ghost"
+                  className="h-9 w-9 shrink-0 px-0 sm:w-auto sm:px-3"
+                >
+                  <Link
+                    href="/alerts"
+                    aria-label="Open Alerts"
+                    data-testid="button-open-alerts"
+                  >
+                    <Bell className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Alerts</span>
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent className="sm:hidden">
+                Alerts
+              </TooltipContent>
+            </Tooltip>
+          )}
           {!isDashboard && (
             <Tooltip>
               <TooltipTrigger asChild>

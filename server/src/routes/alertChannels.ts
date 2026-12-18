@@ -5,7 +5,7 @@ import { errorMessage } from "../lib/httpError";
 import { prisma } from "../db/client";
 import { insertNotificationChannelSchema } from "@shared/schema";
 import { channelConfigForRole } from "../lib/redact";
-import { sendNotification } from "../services/notifications";
+import { sendNotification, UnsupportedChannelTypeError } from "../services/notifications";
 import { WebhookBlockedError } from "../lib/safeWebhook";
 import { rateLimitKey } from "../lib/rateLimitKey";
 import { isNotFoundError, parseIntParam, webhookConfigError } from "./alertShared";
@@ -159,10 +159,19 @@ router.post("/channels/:id/test", channelTestRateLimiter, async (req, res, next)
 
     const testMessage = `🧪 Test notification from ContainerYard\n\nThis is a test message to verify your ${channel.type} notification channel "${channel.name}" is working correctly.\n\nTime: ${new Date().toLocaleString()}`;
 
+    if (channel.type !== "webhook" && channel.type !== "ntfy") {
+      // Old email/browser rows: shown as unsupported in the UI, and a test
+      // send answers 400 instead of pretending to deliver.
+      return res.status(400).json({ error: `Channel type "${channel.type}" is no longer supported` });
+    }
+
     try {
       await sendNotification(channel, testMessage);
       res.json({ success: true, message: "Test notification sent successfully" });
     } catch (error: unknown) {
+      if (error instanceof UnsupportedChannelTypeError) {
+        return res.status(400).json({ error: error.message });
+      }
       log(
         `Alert channel test delivery failed (channelId=${id}, type=${channel.type}): ${errorMessage(error) ?? "unknown error"}`,
         "error",

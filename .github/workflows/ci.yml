@@ -132,6 +132,7 @@ jobs:
           CY_BIND=127.0.0.1
           CY_PORT=5008
           DOCKER_GID=${DOCKER_GID}
+          WEBHOOK_ALLOW_PRIVATE=true
           EOF
 
           docker compose -p cy-ci up -d --no-build
@@ -153,6 +154,17 @@ jobs:
 
           curl -fsS http://127.0.0.1:5008/health | jq .
 
+      - name: Resolve the receiver network for notification tests
+        id: receiver-env
+        run: |
+          # The app runs in a container, so its 127.0.0.1 is the container
+          # itself and the runner firewall drops container-to-host traffic.
+          # Notification receivers therefore run as throwaway containers on
+          # the app's own network (traffic never leaves the runner).
+          NET="$(docker inspect cy-ci-app-1 --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
+          echo "network=${NET}" >> "$GITHUB_OUTPUT"
+          echo "image=$(docker inspect cy-ci-app-1 --format '{{.Config.Image}}')" >> "$GITHUB_OUTPUT"
+
       - name: Start demo workload for the E2E suite
         run: docker compose -p cy-ci-demo -f e2e/demo-compose.yml up -d
 
@@ -160,6 +172,8 @@ jobs:
         env:
           CY_BASE_URL: http://127.0.0.1:5008
           CY_USE_ENV_ADMIN: "1"
+          CY_TEST_RECEIVER_NETWORK: ${{ steps.receiver-env.outputs.network }}
+          CY_TEST_RECEIVER_IMAGE: ${{ steps.receiver-env.outputs.image }}
         run: npm run test:integration
 
       - name: Install Playwright Chromium

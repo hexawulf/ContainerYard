@@ -97,7 +97,7 @@ model AlertRule {
   @@index([createdAt])
 }
 
-/// Triggered alert history with acknowledgement tracking
+/// Triggered alert history with acknowledgement and resolution tracking
 model AlertHistory {
   id             Int       @id @default(autoincrement())
   ruleId         Int
@@ -107,6 +107,7 @@ model AlertHistory {
   severity       String    @default("warning")
   acknowledgedAt DateTime?
   acknowledgedBy String?
+  resolvedAt     DateTime?
   createdAt      DateTime  @default(now())
 
   @@index([ruleId, containerId, createdAt])

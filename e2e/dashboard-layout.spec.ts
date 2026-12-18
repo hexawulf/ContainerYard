@@ -178,6 +178,20 @@ test.describe("dashboard layout contract (7.0)", () => {
     // stability. The stability rule below still compares the settled page
     // over 10s, and the budget applies to the settled (taller) page.
     await expect(page.getByText("Real-time Metrics")).toBeVisible({ timeout: 15_000 });
+    // B5: also wait for the selected container's detail sections (Mem Usage,
+    // Networks, Ports …) and for the stat chips themselves. The chips live in
+    // a lazy chunk (LazyPart): the card title and a 96px skeleton render
+    // first, and the real chips replace the skeleton when the chunk arrives —
+    // exactly the +80px growth seen failing in the full suite as "scrollHeight
+    // changed over 10s: 1781 -> 1861" (evidence/b5-ci-e2e.log,
+    // b5-phonebudget-fix2/3.log). "Disk Write" is the last chip label and
+    // renders only once the chunk has loaded. Measuring before that tests
+    // chunk loading, not layout stability; the stability rule below still
+    // compares the fully settled page over 10s (a DOM probe of the settled
+    // page shows no changes over 12s — evidence/b5-phone-probe.log,
+    // b5-phone-probe9.log).
+    await expect(page.getByText("Mem Usage")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Disk Write")).toBeVisible({ timeout: 15_000 });
 
     const firstRow = page.locator("tbody tr").first();
     await expect(firstRow).toBeVisible();
