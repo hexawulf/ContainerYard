@@ -8,6 +8,7 @@ import { statsCache } from "../lib/ttlCache";
 import type { ContainerAction } from "@shared/schema";
 import {
   parseContainerStatus,
+  parseUpStart,
   type ContainerDetail,
   type ContainerEnvVar,
   type ContainerMount,
@@ -148,6 +149,7 @@ function toContainerSummary(info: Docker.ContainerInfo, host: HostConfig): Conta
     ports: normalizePorts(info.Ports),
     composeProject: labels["com.docker.compose.project"] ?? null,
     health: parseContainerStatus(info.Status).health,
+    startedAt: parseUpStart(info.Status, Date.now()),
   };
 }
 

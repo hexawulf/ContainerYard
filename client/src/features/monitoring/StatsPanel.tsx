@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
-import { formatRelativeTime } from "@/lib/utils";
+import { startedLabel } from "@/lib/utils";
 import type { StatsDataPoint } from "@shared/schema";
 
 const TimelineStrip = lazy(() =>
@@ -73,7 +73,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
                     : (detail.state?.toUpperCase() || "UNKNOWN")}
               </Badge>
               <span className="text-xs text-muted-foreground">
-                Started {detail.createdAt ? formatRelativeTime(detail.createdAt) : "unknown"}
+                Started {startedLabel(detail)}
               </span>
             </div>
 
@@ -126,8 +126,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
                   {Array.isArray(detail?.ports) && detail.ports.map((port, idx) => (
                     <div key={`${port.privatePort}-${idx}`} className="text-sm">
                       <div className="font-medium">
-                        {port.privatePort}
-                        {port.publicPort ? ` → ${port.publicPort}` : ""}
+                        {port.publicPort ? `${port.publicPort} → ${port.privatePort}` : port.privatePort}
                       </div>
                       <div className="text-muted-foreground text-xs">{port.protocol?.toUpperCase() || 'TCP'}</div>
                     </div>

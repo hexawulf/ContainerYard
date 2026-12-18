@@ -292,6 +292,10 @@ export function StackView({
     queryKey: ["/api/hosts", hostId, "stacks"],
     queryFn: getQueryFn<StacksResponse>({ on401: "throw" }),
     enabled: Boolean(hostId),
+    // D1: the stacks view refreshes by itself too (mounted only in stacks
+    // mode); no polling in a hidden tab.
+    refetchInterval: 5000,
+    refetchIntervalInBackground: false,
   });
 
   if (isLoading) {

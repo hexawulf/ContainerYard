@@ -266,6 +266,12 @@ export default function Dashboard() {
     queryKey: containersQueryKey ?? [],
     queryFn: getQueryFn<ContainerSummary[]>({ on401: "throw" }),
     enabled: Boolean(containersQueryKey),
+    // D1: the list refreshes by itself while the containers view is shown
+    // (the stacks view has its own query). No polling in a hidden tab, and
+    // refetching keeps the previous data, so there is no flicker and the
+    // selection, scroll position and open dialogs are untouched.
+    refetchInterval: viewMode === "containers" ? 5000 : false,
+    refetchIntervalInBackground: false,
   });
 
   const containers = useMemo(() => ensureArray<ContainerSummary>(containersData), [containersData]);
@@ -313,7 +319,9 @@ export default function Dashboard() {
     queryKey: statsQueryKey ?? [],
     queryFn: getQueryFn<NormalizedStats>({ on401: "throw" }),
     enabled: Boolean(statsQueryKey),
-    refetchInterval: 2000,
+    // 3s keeps the request budget (<= 50/min together with the 4s summary and
+    // the 5s list refresh) while still feeling live.
+    refetchInterval: 3000,
     refetchIntervalInBackground: false,
   });
 
