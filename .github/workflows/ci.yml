@@ -153,6 +153,9 @@ jobs:
 
           curl -fsS http://127.0.0.1:5008/health | jq .
 
+      - name: Start demo workload for the E2E suite
+        run: docker compose -p cy-ci-demo -f e2e/demo-compose.yml up -d
+
       - name: Run integration test suite
         env:
           CY_BASE_URL: http://127.0.0.1:5008
@@ -183,4 +186,6 @@ jobs:
 
       - name: Tear down Compose stack
         if: always()
-        run: docker compose -p cy-ci down -v
+        run: |
+          docker compose -p cy-ci-demo down -v
+          docker compose -p cy-ci down -v

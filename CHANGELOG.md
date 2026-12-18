@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **End-to-end safety net against a demo workload that lives in the repo.** `e2e/demo-compose.yml` starts six synthetic containers (healthy, unhealthy, crash loop, finished one-shot, busy CPU, mixed logs) marked with the OCI annotation `org.opencontainers.image.title=containeryard-demo`; CI starts it before the Playwright suite. New specs cover the dashboard list, filters, sort, selection and stacks view, the log drawer (snapshot, grep, live tail), log-moment deep links, the read-only VIEWER view and the 390 px phone layout. Sessions are shared per run through a Playwright global setup (the login rate limiter allows 10 logins per 15 minutes), all waits are state-based, and retries are disabled everywhere.
+
 ### Changed
 - **Dependencies updated inside their declared ranges; `npm audit` reports 0 findings.** The `ws`, `@types/ws` and `bufferutil` packages are removed (nothing imported them; `bufferutil` was only `ws`'s optional accelerator), and the `qs` and `websocket-driver` overrides are dropped because the registry versions their dependents resolve to now already satisfy the security floors (`qs@6.17.2`, `websocket-driver@0.8.3`, proven with `npm ls`). The `@prisma/config` `deepmerge-ts`/`effect` override stays: `@prisma/config` pins the exact older versions it exists to replace. CI gains four gate steps inside the two existing jobs (names unchanged): knip, circular imports, dependency audit and a bundle budget checked both on the local build and against the built image.
 
