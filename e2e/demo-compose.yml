@@ -1,0 +1,71 @@
+# Demo workload for the End-to-End tests.
+#
+# Synthetic data only: every container state the dashboard has to show
+# (healthy, unhealthy, crash loop, finished one-shot, busy CPU, mixed logs).
+# CI starts this file before the Playwright suite (see .github/workflows/ci.yml);
+# locally: docker compose -p <project> -f e2e/demo-compose.yml up -d
+#
+# Every service carries the OCI annotation org.opencontainers.image.title=
+# containeryard-demo. The E2E specs find the workload through that label via
+# the app's own API, so the compose project name and the derived container
+# names never matter. The OCI prefix is one of the label families whose VALUES
+# stay visible to the VIEWER role (server/src/lib/redact.ts), so the viewer
+# specs can find the workload too.
+# The image is pinned to a fixed busybox release; nothing here is pulled from
+# a private registry.
+x-base: &base
+  image: busybox:1.37
+  mem_limit: 64m
+  pids_limit: 32
+  cpus: 0.25
+  stop_grace_period: 1s
+  labels:
+    org.opencontainers.image.title: "containeryard-demo"
+
+services:
+  web:
+    <<: *base
+    command: sh -c 'mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www'
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 2s
+      retries: 2
+
+  api:
+    <<: *base
+    command:
+      - sh
+      - -c
+      - |
+        i=0
+        while true; do
+          i=$$((i+1))
+          printf 'level=info msg="request served" path=/api/items/%s status=200 ms=%s\n' $$i $$((i%40))
+          [ $$((i%5)) -eq 0 ] && printf '\033[33mWARN\033[0m cache miss ratio high key=items:%s\n' $$i
+          [ $$((i%9)) -eq 0 ] && printf '\033[31mERROR\033[0m upstream timeout service=billing retry=1/3\n' >&2
+          [ $$((i%7)) -eq 0 ] && printf '{"level":"debug","msg":"json line","seq":%s,"nested":{"ok":true}}\n' $$i
+          sleep 1
+        done
+
+  worker:
+    <<: *base
+    command: sh -c 'while true; do echo "INFO job done"; sleep 5; done'
+    healthcheck:
+      test: ["CMD", "false"]
+      interval: 5s
+      timeout: 2s
+      retries: 2
+
+  flaky:
+    <<: *base
+    command: sh -c 'echo "INFO starting"; sleep 15; echo "FATAL simulated crash" >&2; exit 1'
+    restart: always
+
+  migrate:
+    <<: *base
+    command: sh -c 'echo "INFO migrations applied"; exit 0'
+
+  burner:
+    <<: *base
+    command: sh -c 'while true; do :; done'
