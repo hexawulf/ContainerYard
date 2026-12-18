@@ -163,7 +163,7 @@ router.get("/", requireRole("ADMIN"), async (req, res, next) => {
         });
 
         tail.on("error", (err) => {
-          log(`tail error: ${err}`, "error");
+          log("tail error", "error", err);
           if (!res.headersSent) {
             res.status(500).json({ error: "Failed to read log file" });
           }

@@ -60,7 +60,7 @@ class RestartTrackerService {
         },
       });
     } catch (error) {
-      log(`Failed to record restart for ${event.containerName}: ${error}`, "error");
+      log(`Failed to record restart for ${event.containerName}`, "error", error);
     }
   }
 
@@ -92,7 +92,7 @@ class RestartTrackerService {
         },
       });
     } catch (error) {
-      log(`Failed to get restart count for ${containerId}: ${error}`, "error");
+      log(`Failed to get restart count for ${containerId}`, "error", error);
       return 0;
     }
   }
@@ -109,7 +109,7 @@ class RestartTrackerService {
       });
       log("Cleaned up old restart records");
     } catch (error) {
-      log(`Failed to cleanup old restart records: ${error}`, "error");
+      log("Failed to cleanup old restart records", "error", error);
     }
   }
 
@@ -162,7 +162,7 @@ class RestartTrackerService {
       return Array.from(containerMap.values())
         .sort((a, b) => b.restartCount - a.restartCount);
     } catch (error) {
-      log(`Failed to get containers with recent restarts for host ${hostId}: ${error}`, "error");
+      log(`Failed to get containers with recent restarts for host ${hostId}`, "error", error);
       return [];
     }
   }

@@ -50,6 +50,102 @@ export interface HourlyMetricsRow {
   sampleCount: number;
 }
 
+/** Row shape as read back from the database: the counter totals are nullable. */
+type StoredHourlyRow = Omit<HourlyMetricsRow, "totalNetworkRx" | "totalNetworkTx" | "totalBlockRead" | "totalBlockWrite"> & {
+  totalNetworkRx: string | null;
+  totalNetworkTx: string | null;
+  totalBlockRead: string | null;
+  totalBlockWrite: string | null;
+};
+
+/**
+ * Merge a freshly aggregated row into the row already stored for the same
+ * container and hour (B0: a restart inside an hour must not write a second
+ * row). Averages are weighted by sampleCount, maxima are kept, counter
+ * totals are added, sampleCount is added. No schema change: the merge only
+ * rewrites the existing columns.
+ */
+export function mergeHourlyRows(existing: StoredHourlyRow, incoming: HourlyMetricsRow): HourlyMetricsRow {
+  const oldCount = existing.sampleCount;
+  const newCount = incoming.sampleCount;
+  const total = oldCount + newCount;
+
+  const weighted = (oldValue: string, newValue: string, digits: number): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    if (total <= 0 || !Number.isFinite(oldN) || !Number.isFinite(newN)) return newValue;
+    return ((oldN * oldCount + newN * newCount) / total).toFixed(digits);
+  };
+  const weightedInt = (oldValue: string, newValue: string): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    if (total <= 0 || !Number.isFinite(oldN) || !Number.isFinite(newN)) return newValue;
+    return Math.round((oldN * oldCount + newN * newCount) / total).toString();
+  };
+  const maxOf = (oldValue: string, newValue: string, digits: number): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    const best = Math.max(Number.isFinite(oldN) ? oldN : -Infinity, Number.isFinite(newN) ? newN : -Infinity);
+    return best.toFixed(digits);
+  };
+  const maxOfInt = (oldValue: string, newValue: string): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    const best = Math.max(Number.isFinite(oldN) ? oldN : -Infinity, Number.isFinite(newN) ? newN : -Infinity);
+    return Math.round(best).toString();
+  };
+  const add = (oldValue: string | null, newValue: string | null): string => {
+    const oldN = Number(oldValue ?? 0);
+    const newN = Number(newValue ?? 0);
+    return Math.round((Number.isFinite(oldN) ? oldN : 0) + (Number.isFinite(newN) ? newN : 0)).toString();
+  };
+
+  return {
+    hostId: incoming.hostId,
+    containerId: incoming.containerId,
+    containerName: incoming.containerName,
+    aggregatedAt: incoming.aggregatedAt,
+    avgCpuPercent: weighted(existing.avgCpuPercent, incoming.avgCpuPercent, 2),
+    maxCpuPercent: maxOf(existing.maxCpuPercent, incoming.maxCpuPercent, 2),
+    avgMemoryPercent: weighted(existing.avgMemoryPercent, incoming.avgMemoryPercent, 2),
+    maxMemoryPercent: maxOf(existing.maxMemoryPercent, incoming.maxMemoryPercent, 2),
+    avgMemoryBytes: weightedInt(existing.avgMemoryBytes, incoming.avgMemoryBytes),
+    maxMemoryBytes: maxOfInt(existing.maxMemoryBytes, incoming.maxMemoryBytes),
+    totalNetworkRx: add(existing.totalNetworkRx, incoming.totalNetworkRx),
+    totalNetworkTx: add(existing.totalNetworkTx, incoming.totalNetworkTx),
+    totalBlockRead: add(existing.totalBlockRead, incoming.totalBlockRead),
+    totalBlockWrite: add(existing.totalBlockWrite, incoming.totalBlockWrite),
+    sampleCount: total,
+  };
+}
+
+type MetricsTable = {
+  findFirst: (args: {
+    where: { hostId: string; containerId: string; aggregatedAt: Date };
+  }) => Promise<(StoredHourlyRow & { id: number }) | null>;
+  create: (args: { data: HourlyMetricsRow }) => Promise<unknown>;
+  update: (args: { where: { id: number }; data: HourlyMetricsRow }) => Promise<unknown>;
+};
+
+/**
+ * Save one hourly row, merging into the stored row when one already exists
+ * for the same host, container and hour (the restart-inside-an-hour case).
+ * Exported so tests can drive it against a stubbed table.
+ */
+export async function upsertHourlyRow(client: { containerMetricsHourly: MetricsTable }, row: HourlyMetricsRow): Promise<void> {
+  const existing = await client.containerMetricsHourly.findFirst({
+    where: { hostId: row.hostId, containerId: row.containerId, aggregatedAt: row.aggregatedAt },
+  });
+  if (existing) {
+    await client.containerMetricsHourly.update({
+      where: { id: existing.id },
+      data: mergeHourlyRows(existing, row),
+    });
+  } else {
+    await client.containerMetricsHourly.create({ data: row });
+  }
+}
+
 interface CadvisorMetricsSource {
   listContainers(host: HostConfig): Promise<ContainerSummary[]>;
   getStats(host: HostConfig, containerId: string): Promise<ContainerStats>;
@@ -90,7 +186,7 @@ const defaultDeps: MetricsAggregatorDeps = {
   getCadvisorService,
   saveHourlyRow: async (row) => {
     if (!prisma) return;
-    await prisma.containerMetricsHourly.create({ data: row });
+    await upsertHourlyRow(prisma, row);
   },
 };
 
@@ -138,7 +234,7 @@ export class MetricsAggregatorService {
 
     this.interval = setInterval(() => {
       this.saveCompletedHours().catch((error) => {
-        log(`Error aggregating metrics: ${error}`, "error");
+        log("Error aggregating metrics", "error", error);
       });
     }, this.aggregationIntervalMs);
 
@@ -173,12 +269,12 @@ export class MetricsAggregatorService {
   private startMetricsCollection() {
     this.collectionInterval = setInterval(() => {
       this.collectMetrics().catch((error) => {
-        log(`Error collecting metrics: ${error}`, "error");
+        log("Error collecting metrics", "error", error);
       });
     }, 60 * 1000);
 
     this.collectMetrics().catch((error) => {
-      log(`Error in initial metrics collection: ${error}`, "error");
+      log("Error in initial metrics collection", "error", error);
     });
   }
 
@@ -209,7 +305,7 @@ export class MetricsAggregatorService {
                       this.accumulateMetrics(container, stats);
                     }
                   } catch (error) {
-                    log(`Error collecting stats for container ${container.id}: ${error}`, "error");
+                    log(`Error collecting stats for container ${container.id}`, "error", error);
                   }
                 },
               );
@@ -229,12 +325,12 @@ export class MetricsAggregatorService {
               }
             }
           } catch (error) {
-            log(`Error collecting metrics from host ${hostSummary.id}: ${error}`, "error");
+            log(`Error collecting metrics from host ${hostSummary.id}`, "error", error);
           }
         }),
       );
     } catch (error) {
-      log(`Error in collectMetrics: ${error}`, "error");
+      log("Error in collectMetrics", "error", error);
     } finally {
       this.isCollecting = false;
     }
@@ -353,7 +449,7 @@ export class MetricsAggregatorService {
 
           log(`Saved hourly metrics for ${accumulator.containerName}`);
         } catch (error) {
-          log(`Error saving metrics for container ${key}: ${error}`, "error");
+          log(`Error saving metrics for container ${key}`, "error", error);
         }
       }
 
@@ -366,7 +462,7 @@ export class MetricsAggregatorService {
 
       log("Metrics aggregation completed");
     } catch (error) {
-      log(`Error in aggregateAndSave: ${error}`, "error");
+      log("Error in aggregateAndSave", "error", error);
     }
   }
 

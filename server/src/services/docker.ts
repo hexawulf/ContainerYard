@@ -432,7 +432,7 @@ export async function performBulkAction(host: HostConfig, containerIds: string[]
       try {
         await performAction(host, containerId, action);
       } catch (error) {
-        log(`Failed to ${action} container ${containerId}: ${error}`, "error");
+        log(`Failed to ${action} container ${containerId}`, "error", error);
         throw error;
       }
     })
