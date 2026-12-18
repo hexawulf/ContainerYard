@@ -1,87 +1,16 @@
-import type { LucideIcon } from 'lucide-react';
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { getQueryFn } from "@/lib/queryClient";
-import { Activity, MemoryStick, Cpu } from "lucide-react";
+import { Activity, Boxes, HardDrive, type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatBytes } from "@/lib/utils";
+import type { ContainerSummary } from "@shared/monitoring";
 
 interface MetricsWidgetsProps {
   hostId: string;
-}
-
-interface TopConsumer {
-  containerId: string;
-  containerName: string;
-  displayValue: string;
-}
-
-function WidgetCard({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
-  return (
-    <Card className="min-w-0 overflow-hidden">
-      <CardHeader className="pb-2.5 pt-4 px-4">
-        <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
-          <CardTitle className="text-sm font-semibold">{title}</CardTitle>
-        </div>
-      </CardHeader>
-      <CardContent className="px-4 pb-4 pt-0">{children}</CardContent>
-    </Card>
-  );
-}
-
-function TopConsumersList({ data, type }: { data: TopConsumer[]; type: "cpu" | "memory" }) {
-  if (!Array.isArray(data) || !data.length) {
-    return (
-      <div className="text-sm text-muted-foreground text-center py-4">
-        No data available
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-1">
-      {data.map((item, index) => (
-        <div key={item.containerId} className="flex items-center justify-between gap-2 py-1.5 border-b last:border-0 min-w-0">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
-            <Badge variant="outline" className="text-[11px] px-1.5 py-0 font-mono shrink-0">
-              #{index + 1}
-            </Badge>
-            <span className="text-sm font-medium truncate" title={item.containerName}>{item.containerName}</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {type === "cpu" ? (
-              <Cpu className="h-3.5 w-3.5 text-[hsl(var(--chart-3))]" />
-            ) : (
-              <MemoryStick className="h-3.5 w-3.5 text-[hsl(var(--chart-1))]" />
-            )}
-            <span className="text-sm font-semibold font-mono tabular-nums">
-              {item.displayValue}
-            </span>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function StatKpi({
-  title,
-  value,
-  valueClassName = "text-foreground",
-}: {
-  title: string;
-  value: string;
-  valueClassName?: string;
-}) {
-  return (
-    <div className="p-2.5 bg-muted/50 border border-border/60 rounded-lg">
-      <p className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
-      <p className={`text-xl font-bold font-mono tabular-nums mt-0.5 ${valueClassName}`}>{value}</p>
-    </div>
-  );
+  /** All containers on the selected host, for the running/total and health sublines. */
+  containers: ContainerSummary[];
+  hostName?: string;
 }
 
 interface HostSummaryData {
@@ -92,7 +21,47 @@ interface HostSummaryData {
   containers: number;
 }
 
-export function MetricsWidgets({ hostId }: MetricsWidgetsProps) {
+function SummaryCard({
+  icon: Icon,
+  label,
+  value,
+  sub,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: string;
+  sub: string;
+}) {
+  return (
+    <Card className="min-w-0 px-4 py-3">
+      <div className="flex items-center gap-1.5 text-muted-foreground">
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span className="text-xs font-medium truncate">{label}</span>
+      </div>
+      <div className="mt-1 text-2xl font-semibold tabular-nums truncate" title={value}>{value}</div>
+      <div className="mt-0.5 text-xs text-muted-foreground truncate" title={sub}>{sub}</div>
+    </Card>
+  );
+}
+
+/** Compact phone tile: label over one clear number (direction B phone). */
+function SummaryTile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-card-border bg-card p-2 text-center min-w-0">
+      <div className="text-[11px] text-muted-foreground truncate">{label}</div>
+      <div className="text-sm font-semibold tabular-nums truncate" title={value}>{value}</div>
+    </div>
+  );
+}
+
+/**
+ * The three summary cards (direction B, 7.0): icon + sentence-case label +
+ * one clear number + one subline each. The old mixed card types (two ranked
+ * lists + a stats panel repeating the same top values) are gone. On phone
+ * the same three numbers render as one row of compact tiles so the list
+ * stays near the top (B2 phone budget).
+ */
+export function MetricsWidgets({ hostId, containers, hostName }: MetricsWidgetsProps) {
   const { data: summaryData, isLoading: summaryLoading } = useQuery<HostSummaryData>({
     queryKey: ["/api/hosts", hostId, "summary"],
     queryFn: getQueryFn<HostSummaryData>({ on401: "throw" }),
@@ -101,95 +70,51 @@ export function MetricsWidgets({ hostId }: MetricsWidgetsProps) {
     refetchIntervalInBackground: false,
   });
 
-  const topCpuData = useMemo(() => {
-    if (!summaryData?.topCpu) return [];
-    return summaryData.topCpu.map((item, index) => ({
-      containerId: `cpu-${index}`,
-      containerName: item.name,
-      displayValue: `${item.cpuPct.toFixed(1)}%`,
-    }));
-  }, [summaryData]);
-
-  const topMemoryData = useMemo(() => {
-    if (!summaryData?.topMem) return [];
-    return summaryData.topMem.map((item, index) => ({
-      containerId: `mem-${index}`,
-      containerName: item.name,
-      displayValue: formatBytes(item.memBytes),
-    }));
-  }, [summaryData]);
-
   if (summaryLoading) {
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {[...Array(3)].map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="pb-2.5 pt-4 px-4">
-              <Skeleton className="h-4 w-32" />
-            </CardHeader>
-            <CardContent className="px-4 pb-4 pt-0">
-              <Skeleton className="h-[120px] w-full" />
-            </CardContent>
+      <div className="grid grid-cols-3 gap-2 sm:gap-4" data-testid="summary-cards">
+        {[0, 1, 2].map((i) => (
+          <Card key={i} className="px-4 py-3">
+            <Skeleton className="h-3 w-20" />
+            <Skeleton className="mt-2 h-7 w-24" />
+            <Skeleton className="mt-1 h-3 w-32" />
           </Card>
         ))}
       </div>
     );
   }
 
-  const cpuValueClass =
-    summaryData && summaryData.totalCpu >= 80
-      ? "text-status-danger"
-      : summaryData && summaryData.totalCpu >= 60
-        ? "text-status-warning"
-        : "text-foreground";
+  const running = containers.filter((c) => c.state === "running").length;
+  const total = containers.length;
+  const unhealthy = containers.filter((c) => c.health === "unhealthy").length;
+  const restarting = containers.filter((c) => c.state === "restarting").length;
+
+  const cpuValue = summaryData ? `${summaryData.totalCpu.toFixed(1)}%` : "—";
+  const memValue = summaryData ? formatBytes(summaryData.memUsed) : "—";
+  const topCpu = summaryData?.topCpu?.[0];
+  const topMem = summaryData?.topMem?.[0];
+  const cpuSub = topCpu ? `Highest: ${topCpu.name} at ${topCpu.cpuPct.toFixed(1)}%` : "No samples yet";
+  const memSub = topMem ? `Highest: ${topMem.name} at ${formatBytes(topMem.memBytes)}` : "No samples yet";
+  const runningValue = `${running} of ${total}`;
+  const healthParts: string[] = [];
+  if (unhealthy > 0) healthParts.push(`${unhealthy} unhealthy`);
+  if (restarting > 0) healthParts.push(`${restarting} restarting`);
+  const runningSub = `${hostName ?? "host"}${healthParts.length ? ` · ${healthParts.join(", ")}` : ""}`;
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-      <WidgetCard title="Top CPU Consumers" icon={Cpu}>
-        <TopConsumersList data={topCpuData} type="cpu" />
-      </WidgetCard>
-
-      <WidgetCard title="Top Memory Consumers" icon={MemoryStick}>
-        <TopConsumersList data={topMemoryData} type="memory" />
-      </WidgetCard>
-
-      <WidgetCard title="Overall Statistics" icon={Activity}>
-        <div className="space-y-2.5">
-          {summaryData ? (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                <StatKpi
-                  title="Avg CPU"
-                  value={`${summaryData.totalCpu.toFixed(1)}%`}
-                  valueClassName={cpuValueClass}
-                />
-                <StatKpi
-                  title="Memory Used"
-                  value={formatBytes(summaryData.memUsed)}
-                />
-              </div>
-              <div className="pt-2 border-t space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Running containers</span>
-                  <span className="font-semibold font-mono tabular-nums">{summaryData.containers}</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Top CPU</span>
-                  <span className="font-semibold font-mono tabular-nums">{summaryData.topCpu?.[0]?.cpuPct.toFixed(1) ?? 0}%</span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted-foreground">Top Memory</span>
-                  <span className="font-semibold font-mono tabular-nums">{formatBytes(summaryData.topMem?.[0]?.memBytes ?? 0)}</span>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="text-sm text-muted-foreground text-center py-4">
-              No data available
-            </div>
-          )}
-        </div>
-      </WidgetCard>
-    </div>
+    <>
+      {/* Phone: one row of compact tiles (list stays near the top). */}
+      <div className="grid grid-cols-3 gap-2 sm:hidden" data-testid="summary-tiles">
+        <SummaryTile label="CPU" value={cpuValue} />
+        <SummaryTile label="Memory" value={memValue} />
+        <SummaryTile label="Running" value={runningValue} />
+      </div>
+      {/* sm+: the three direction-B summary cards. */}
+      <div className="hidden sm:grid sm:grid-cols-3 gap-4" data-testid="summary-cards">
+        <SummaryCard icon={Activity} label="Average CPU" value={cpuValue} sub={cpuSub} />
+        <SummaryCard icon={HardDrive} label="Memory used" value={memValue} sub={memSub} />
+        <SummaryCard icon={Boxes} label="Containers running" value={runningValue} sub={runningSub} />
+      </div>
+    </>
   );
 }

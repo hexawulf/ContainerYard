@@ -47,7 +47,7 @@ function Sparkline({ data, color }: { data: number[]; color: string }) {
       width={64}
       height={32}
       viewBox="0 0 64 32"
-      className="w-16 h-8 shrink-0"
+      className="hidden w-16 h-8 shrink-0 sm:block"
       aria-hidden="true"
     >
       {points && (
@@ -69,7 +69,7 @@ function StatChip({ label, value, data, color, tooltip }: ChipProps) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="flex items-center gap-2 px-3 py-2 rounded-md border bg-card hover:bg-accent/50 transition-colors cursor-help">
+        <div className="flex items-center gap-2 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border bg-card hover:bg-accent/50 transition-colors cursor-help">
           <div className="flex-1 min-w-0 space-y-0.5">
             <div className="text-xs text-muted-foreground">{label}</div>
             <div className="text-sm font-semibold font-mono tabular-nums">{value}</div>
@@ -156,7 +156,7 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
   }
 
   return (
-    <div className={`grid grid-cols-2 md:grid-cols-3 gap-2 ${className || ""}`}>
+    <div className={`grid grid-cols-3 gap-2 ${className || ""}`}>
       <StatChip
         label="CPU"
         value={`${latestStats.cpuPct.toFixed(1)}%`}
