@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -9,6 +9,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Search, SlidersHorizontal, X } from "lucide-react";
+import { useIsPhone } from "@/hooks/useIsPhone";
 import type {
   ContainerFilterState,
   ContainerSortState,
@@ -20,20 +21,6 @@ interface FilterSortToolbarProps {
   sort: ContainerSortState;
   setSort: Dispatch<SetStateAction<ContainerSortState>>;
   nameSearchInputRef: RefObject<HTMLInputElement | null>;
-}
-
-/** True below the sm breakpoint (639px), live-updating. SPA only, no SSR. */
-function useIsPhone(): boolean {
-  const [isPhone, setIsPhone] = useState(
-    () => typeof window !== "undefined" && window.matchMedia("(max-width: 639px)").matches,
-  );
-  useEffect(() => {
-    const mq = window.matchMedia("(max-width: 639px)");
-    const onChange = () => setIsPhone(mq.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return isPhone;
 }
 
 function activeFilterCount(filters: ContainerFilterState, sort: ContainerSortState): number {
