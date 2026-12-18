@@ -104,6 +104,8 @@ export class MetricsAggregatorService {
   private collectionInterval: NodeJS.Timeout | null = null;
   private aggregationIntervalMs = 60 * 60 * 1000; // 1 hour
   private metricsAccumulators = new Map<string, MetricsAccumulator>();
+  /** Windows whose hour ended while their container kept running; saved by the next aggregation. */
+  private closedAccumulators: MetricsAccumulator[] = [];
   private lastCounters = new Map<string, CounterSnapshot>();
   private isCollecting = false;
   private readonly deps: MetricsAggregatorDeps;
@@ -135,7 +137,7 @@ export class MetricsAggregatorService {
     this.startMetricsCollection();
 
     this.interval = setInterval(() => {
-      this.aggregateAndSave().catch((error) => {
+      this.saveCompletedHours().catch((error) => {
         log(`Error aggregating metrics: ${error}`, "error");
       });
     }, this.aggregationIntervalMs);
@@ -161,7 +163,9 @@ export class MetricsAggregatorService {
    * collected since the last aggregation.
    */
   async flush(): Promise<void> {
-    const hasSamples = Array.from(this.metricsAccumulators.values()).some((a) => a.sampleCount > 0);
+    const hasSamples = [...this.closedAccumulators, ...Array.from(this.metricsAccumulators.values())].some(
+      (a) => a.sampleCount > 0,
+    );
     if (!hasSamples) return;
     await this.aggregateAndSave();
   }
@@ -238,13 +242,20 @@ export class MetricsAggregatorService {
 
   private accumulateMetrics(container: ContainerSummary, stats: ContainerStats) {
     const key = `${container.hostId}:${container.id}`;
+    const windowStart = startOfUtcHour(this.now());
+
+    const open = this.metricsAccumulators.get(key);
+    if (open && open.windowStart.getTime() !== windowStart.getTime()) {
+      this.closedAccumulators.push(open);
+      this.metricsAccumulators.delete(key);
+    }
 
     if (!this.metricsAccumulators.has(key)) {
       this.metricsAccumulators.set(key, {
         hostId: container.hostId,
         containerId: container.id,
         containerName: container.name,
-        windowStart: startOfUtcHour(this.now()),
+        windowStart,
         cpuSamples: [],
         memorySamples: [],
         memoryBytesSamples: [],
@@ -281,18 +292,35 @@ export class MetricsAggregatorService {
     });
   }
 
-  async aggregateAndSave() {
+  /**
+   * The hourly timer: saves every hour that has ended and leaves the running
+   * one open, so an app started at 10:40 does not write two rows per hour.
+   */
+  async saveCompletedHours(): Promise<void> {
+    await this.aggregateAndSave(startOfUtcHour(this.now()));
+  }
+
+  /** Saves the collected windows; with `before`, only those that started earlier. */
+  async aggregateAndSave(before?: Date) {
     if (this.deps === defaultDeps && !prisma) return;
     try {
-      log(`Aggregating metrics for ${this.metricsAccumulators.size} containers...`);
+      // Taken out before the first await, so samples collected meanwhile are kept.
+      const due = this.closedAccumulators;
+      this.closedAccumulators = [];
+      for (const [key, accumulator] of Array.from(this.metricsAccumulators)) {
+        if (before && accumulator.windowStart.getTime() >= before.getTime()) continue;
+        due.push(accumulator);
+        this.metricsAccumulators.delete(key);
+      }
+      log(`Aggregating ${due.length} hourly metric windows...`);
 
-      const entries = Array.from(this.metricsAccumulators.entries());
-      const activeKeys = new Set<string>();
+      const activeKeys = new Set<string>(this.metricsAccumulators.keys());
 
-      for (const [key, accumulator] of entries) {
+      for (const accumulator of due) {
         if (accumulator.sampleCount === 0) {
           continue;
         }
+        const key = `${accumulator.hostId}:${accumulator.containerId}`;
         activeKeys.add(key);
 
         try {
@@ -329,14 +357,13 @@ export class MetricsAggregatorService {
         }
       }
 
-      // Drop baselines for containers that produced no samples in this hour.
+      // Drop baselines for containers that produced no samples since the last run.
       for (const key of Array.from(this.lastCounters.keys())) {
         if (!activeKeys.has(key)) {
           this.lastCounters.delete(key);
         }
       }
 
-      this.metricsAccumulators.clear();
       log("Metrics aggregation completed");
     } catch (error) {
       log(`Error in aggregateAndSave: ${error}`, "error");

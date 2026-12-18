@@ -28,11 +28,13 @@ export function parseUpStart(status: string | null | undefined, now: number): st
   if (!status) return null;
   const s = status.replace(/\s*\([^)]*\)\s*$/, "").trim();
   if (/^Up Less than a second/i.test(s)) return new Date(now).toISOString();
-  const m = /^Up (\d+) ([a-z]+)/i.exec(s);
+  // Docker rounds 60-119 s to "About a minute" and roughly one hour to "About an hour".
+  const m = /^Up (\d+|About an?) ([a-z]+)/i.exec(s);
   if (!m) return null;
   const unit = UP_UNITS[m[2].toLowerCase()];
   if (!unit) return null;
-  return new Date(now - Number(m[1]) * unit).toISOString();
+  const count = /^\d/.test(m[1]) ? Number(m[1]) : 1;
+  return new Date(now - count * unit).toISOString();
 }
 
 /**
