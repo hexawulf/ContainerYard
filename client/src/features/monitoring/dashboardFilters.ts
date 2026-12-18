@@ -128,9 +128,16 @@ export function filterAndSortContainers(
         return sort.direction === "desc" ? bMem - aMem : aMem - bMem;
       }
       case "uptime": {
-        const aUptime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const bUptime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return sort.direction === "desc" ? bUptime - aUptime : aUptime - bUptime;
+        // D5: real uptime comes from startedAt (a restarted container is young
+        // even when it was created long ago); createdAt is only the fallback.
+        // desc puts the longest-running container first.
+        const uptimeOf = (c: ContainerSummary) => {
+          const start = c.startedAt ?? c.createdAt;
+          return start ? Date.now() - new Date(start).getTime() : 0;
+        };
+        const aUp = uptimeOf(a);
+        const bUp = uptimeOf(b);
+        return sort.direction === "desc" ? bUp - aUp : aUp - bUp;
       }
       default:
         return 0;

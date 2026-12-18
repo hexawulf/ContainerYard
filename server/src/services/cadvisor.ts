@@ -241,8 +241,9 @@ function toSummary(host: HostConfig, container: CadvisorContainer): ContainerSum
     networks: [],
     ports: [],
     composeProject: labels["com.docker.compose.project"] ?? null,
-    // cAdvisor has no Docker healthchecks: same result shape, null health.
+    // cAdvisor has no Docker healthchecks or start times: same shape, nulls.
     health: null,
+    startedAt: null,
   };
 }
 

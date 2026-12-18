@@ -119,7 +119,7 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Stream container and host logs in real time with virtualized scrolling, regex filtering, and severity highlighting.
+                Stream container and host logs in real time with virtualized scrolling and instant text filtering.
               </CardContent>
             </Card>
 
@@ -161,7 +161,7 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Session authentication, CSRF protection on all mutations, role-based access control, and read-only UNIX socket defaults.
+                Session authentication, CSRF protection on all mutations, role-based access control, and a hardened container: read-only root filesystem, dropped capabilities, no new privileges.
               </CardContent>
             </Card>
 

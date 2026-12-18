@@ -50,6 +50,41 @@ export interface ContainerSummary {
   composeProject?: string | null;
   /** Docker healthcheck state ("healthy" | "unhealthy" | "starting"), null when the container has no healthcheck or the provider cannot see one (cAdvisor). */
   health?: string | null;
+  /** When the container actually started (exact from inspect in the detail path, approximate from the Status string in the list path), null when not running. */
+  startedAt?: string | null;
+}
+
+const UP_UNITS: Record<string, number> = {
+  second: 1e3,
+  seconds: 1e3,
+  minute: 60e3,
+  minutes: 60e3,
+  hour: 3600e3,
+  hours: 3600e3,
+  day: 86400e3,
+  days: 86400e3,
+  week: 7 * 86400e3,
+  weeks: 7 * 86400e3,
+  month: 30 * 86400e3,
+  months: 30 * 86400e3,
+  year: 365 * 86400e3,
+  years: 365 * 86400e3,
+};
+
+/**
+ * Approximate start time from the list Status string ("Up 2 hours"), which is
+ * all the list API offers — the detail path uses the exact inspect value.
+ * Returns null when the container is not running.
+ */
+export function parseUpStart(status: string | null | undefined, now: number): string | null {
+  if (!status) return null;
+  const s = status.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  if (/^Up Less than a second/i.test(s)) return new Date(now).toISOString();
+  const m = /^Up (\d+) ([a-z]+)/i.exec(s);
+  if (!m) return null;
+  const unit = UP_UNITS[m[2].toLowerCase()];
+  if (!unit) return null;
+  return new Date(now - Number(m[1]) * unit).toISOString();
 }
 
 /**

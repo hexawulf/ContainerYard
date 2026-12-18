@@ -38,6 +38,8 @@ export interface ContainerSummary {
   composeProject?: string | null;
   /** Docker healthcheck state ("healthy" | "unhealthy" | "starting"), null when there is no healthcheck or the provider cannot see one. */
   health?: string | null;
+  /** When the container actually started (approximate in the list path, exact in the detail path), null when not running. */
+  startedAt?: string | null;
 }
 
 export interface ContainerEnvVar {

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FileText, Info } from "lucide-react";
 import type { ContainerSummary, ContainerStats, HostSummary } from "@shared/monitoring";
+import { formatPorts } from "@/lib/utils";
 import { ContainerActions } from "./ContainerActions";
 
 interface ContainerTableProps {
@@ -101,15 +102,7 @@ export function ContainerTable({
             const networks = Array.isArray(container.networks) && container.networks.length
               ? container.networks.map((net) => net.name).join(", ")
               : "—";
-            const ports = Array.isArray(container.ports) && container.ports.length
-              ? container.ports
-                  .map((port) =>
-                    port.publicPort
-                      ? `${port.privatePort} → ${port.publicPort}/${port.protocol}`
-                      : `${port.privatePort}/${port.protocol}`,
-                  )
-                  .join(", ")
-              : "—";
+            const ports = formatPorts(container.ports);
 
             return (
               <TableRow
