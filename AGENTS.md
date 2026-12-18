@@ -1,7 +1,7 @@
 # ContainerYard - Agent Guidelines
 
 ## Project Snapshot
-Simple full-stack TypeScript project (not a monorepo). React 18 + Express.js + Prisma (SQLite by default, optional PostgreSQL). Docker container observability dashboard with real-time SSE log streaming, compose stack actions, and metrics.
+Simple full-stack TypeScript project (not a monorepo). React 19 + Express 5 + Prisma 6 (SQLite). Docker container observability dashboard with real-time SSE log streaming, compose stack actions, and metrics.
 
 ## Root Setup Commands
 ```bash
@@ -23,10 +23,17 @@ npm run lint                   # ESLint
 
 # Unit & integration tests
 npm test                       # Unit tests (node:test)
+npm run test:coverage          # Unit tests with coverage thresholds
 npm run test:integration       # Live integration tests against CY_BASE_URL
 
 # E2E tests
 npm run e2e                    # Playwright tests
+
+# Extra gates (CI runs all of these)
+npm run check:knip             # Unused exports/files (knip)
+npm run check:circular         # Circular imports (madge)
+npm run check:audit            # Dependency audit (npm audit, 0 allowed)
+npm run check:budget           # Client bundle budget
 
 # Docker Compose (production)
 docker compose up -d           # Pull/run 0xwulf/containeryard + redis on 127.0.0.1:5008
@@ -71,7 +78,7 @@ scripts/docker-deploy.sh 5.5.0 # Pull tagged release, backup cy-data DB, recreat
 - Client-side vars: None currently (no VITE_* vars in production)
 
 **PII Handling**
-- User data stored in Prisma (SQLite by default; PostgreSQL optional): email, hashed passwords, `sessionVersion`, audit logs, bookmarks, saved searches
+- User data stored in Prisma (SQLite): email, hashed passwords, `sessionVersion`, audit logs, bookmarks, saved searches
 - Session data in `express-session` backed by Redis (`connect-redis`)
 
 ## JIT Index (What to Open, Not What to Paste)
@@ -79,14 +86,14 @@ scripts/docker-deploy.sh 5.5.0 # Pull tagged release, backup cy-data DB, recreat
 ### Directory Structure
 ```
 ContainerYard/
-├── client/          → Frontend (React 18 + Vite)
+├── client/          → Frontend (React 19 + Vite 8)
 │   └── src/
 │       ├── components/   UI components (shadcn/ui + custom)
 │       ├── pages/        Page-level components
 │       ├── features/     Feature modules
 │       ├── hooks/        Custom React hooks
 │       └── lib/          Client utilities (API, query client)
-├── server/          → Backend (Express + Prisma)
+├── server/          → Backend (Express 5 + Prisma)
 │   ├── prisma/           Database schema, migrations & seed
 │   └── src/
 │       ├── config/       Validated env, hosts, Redis session config
@@ -94,7 +101,7 @@ ContainerYard/
 │       ├── services/     Business logic (Docker, cAdvisor, host logs)
 │       └── middleware/   Auth, rate limiting, CSRF
 ├── shared/          → Shared types & schemas
-│   ├── schema.ts         Drizzle/Zod schemas
+│   ├── schema.ts         Zod schemas
 │   └── monitoring.ts     Monitoring types
 └── e2e/             → Playwright E2E tests
 ```
@@ -189,8 +196,8 @@ npx madge client/src --extensions ts,tsx --ts-config tsconfig.json --circular
 - Config: `vite.config.ts`, `tsconfig.json`, `eslint.config.js`
 
 **Tech Stack at a Glance**
-- UI: React 18, shadcn/ui (Radix), Tailwind CSS v3, Wouter (routing)
+- UI: React 19, shadcn/ui (Radix), Tailwind CSS v3, Wouter (routing)
 - State: TanStack Query (server state), React Context (auth, theme)
-- Backend: Express, Prisma, Redis (`connect-redis`), Dockerode
-- Build: Vite (client), esbuild (server)
+- Backend: Express 5, Prisma 6, Redis (`connect-redis`), Dockerode
+- Build: Vite 8 (client), esbuild (server)
 - Testing: `node:test` unit tests (`server/tests/unit`, `client/tests/unit`; Docker and cAdvisor are exercised against fake engines on a Unix socket / local HTTP port), live integration suite, Playwright E2E

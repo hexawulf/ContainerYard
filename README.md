@@ -12,7 +12,7 @@
 
 </div>
 
-![ContainerYard Dashboard — v6.2.0](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/dashboard-light.png)
+![ContainerYard Dashboard — v6.2.5](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/dashboard-light.png)
 
 ---
 
@@ -20,7 +20,7 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v6.2.0)
+## ✨ Highlights (v6.2.5)
 
 | Area | Capabilities |
 |---|---|
@@ -103,7 +103,7 @@ npm run dev
 npm run check            # TypeScript (app)
 npm run check:tests      # TypeScript (tests)
 npm run lint             # ESLint
-npm test                 # Unit tests (276 tests; no Docker or DB required)
+npm test                 # Unit tests (332 tests; no Docker or DB required)
 npm run test:e2e:ci      # Playwright E2E suite (against live Compose stack)
 npm run build            # Production build (Vite 8 + esbuild) + dist verification
 ```
