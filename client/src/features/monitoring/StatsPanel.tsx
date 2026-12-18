@@ -1,15 +1,16 @@
-import { lazy, Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { StatusPill, containerStatus } from "@/components/StatusPill";
+import { LazyPart } from "@/components/LazyPart";
 import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
 import { formatBytes, startedLabel } from "@/lib/utils";
 import type { StatsDataPoint } from "@shared/schema";
 
-const TimelineStrip = lazy(() =>
-  import("@/components/TimelineStrip").then((m) => ({ default: m.TimelineStrip })),
-);
+/** Stable loader for LazyPart (C5): a fresh lazy component per retry attempt. */
+const loadTimelineStrip = () =>
+  import("@/components/TimelineStrip").then((m) => ({ default: m.TimelineStrip }));
 
 interface StatsPanelProps {
   host: HostSummary | null;
@@ -35,15 +36,15 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
 
   return (
     <Card className="flex-1">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg">Container overview</CardTitle>
+      <CardHeader className="pb-2 sm:pb-3">
+        <CardTitle className="text-base sm:text-lg">Container overview</CardTitle>
         <CardDescription>
           {detail
             ? `${detail.name} • ${host?.nodeLabel ?? ""}`
             : "Select a container to view details"}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3 sm:space-y-4">
         {!detail ? (
           <p className="text-muted-foreground text-sm">Choose a container from the list.</p>
         ) : (
@@ -58,20 +59,20 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
 
             {/* Metric Timeline - New Integration */}
              {timelineData.length > 0 && (
-              <div className="border rounded-lg overflow-hidden my-4">
+              <div className="border rounded-lg overflow-hidden my-2 sm:my-4">
                 <div className="bg-muted/50 px-3 py-1 text-[10px] uppercase font-bold text-muted-foreground border-b">
                   Performance Timeline (Click to jump logs)
                 </div>
-                <Suspense fallback={<div className="h-16 bg-muted/20 animate-pulse" />}>
-                  <TimelineStrip 
-                    stats={timelineData} 
-                    onTimestampClick={onTimelineClick}
-                  />
-                </Suspense>
+                <LazyPart
+                  load={loadTimelineStrip}
+                  label="The performance timeline"
+                  fallback={<div className="h-16 bg-muted/20 animate-pulse" />}
+                  props={{ stats: timelineData, onTimestampClick: onTimelineClick }}
+                />
               </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <p className="text-xs uppercase text-muted-foreground">Image</p>
                 <p className="text-sm font-medium break-all">{detail.image}</p>
@@ -84,7 +85,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
 
             <Separator />
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <h3 className="text-sm font-semibold">Networks</h3>
                 <div className="space-y-2 mt-2">

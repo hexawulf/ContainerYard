@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -30,7 +30,8 @@ import {
 import type { LogMomentParams } from "@/lib/logMomentLink";
 import { useLogMomentDeepLink } from "@/features/monitoring/useLogMomentDeepLink";
 import { DashboardErrorBoundary } from "@/components/DashboardErrorBoundary";
-import { ContainerTable, StackView } from "@/features/monitoring/dashboardLazy";
+import { LazyPart } from "@/components/LazyPart";
+import { loadContainerTable, loadStackView } from "@/features/monitoring/dashboardLazy";
 import { FilterSortToolbar } from "@/features/monitoring/FilterSortToolbar";
 import { DashboardOverlays } from "@/features/monitoring/DashboardOverlays";
 import { DashboardSideColumn } from "@/features/monitoring/DashboardSideColumn";
@@ -261,10 +262,16 @@ export default function Dashboard() {
   return (
     <DashboardErrorBoundary>
     <title>Dashboard - ContainerYard</title>
-    <div className="mx-auto max-w-container px-4 sm:px-6 py-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Dashboard</h1>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+    <div className="mx-auto max-w-container px-4 sm:px-6 py-4 sm:py-6">
+      <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-end sm:justify-between mb-4 sm:mb-6">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Dashboard</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground truncate">
+            {containers.filter((c) => c.state === "running").length} of {containers.length} containers running
+            {host ? ` · host ${host.name}` : ""}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
           {/* Historical metrics need the database; the server reports them as unavailable without it. */}
           {window.__CY_FEATURES__?.historicalMetrics !== false && (
             <Button
@@ -285,16 +292,16 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Metrics Widgets */}
+      {/* Summary cards: compact tiles on phone, direction-B cards from sm up. */}
       {selectedHostId && (
-        <div className="mb-6">
-          <MetricsWidgets hostId={selectedHostId} />
+        <div className="mb-4 sm:mb-6">
+          <MetricsWidgets hostId={selectedHostId} containers={containers} hostName={host?.name} />
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden min-w-0">
-          <CardHeader className="space-y-2.5 pb-3 pt-4">
+          <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-lg">Hosts</CardTitle>
               <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "containers" | "stacks")}>
@@ -319,7 +326,6 @@ export default function Dashboard() {
           </CardHeader>
           <Separator />
           <CardContent className="p-0">
-            <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading view...</div>}>
               {viewMode === "containers" && (
               <>
               <FilterSortToolbar
@@ -330,42 +336,53 @@ export default function Dashboard() {
                 nameSearchInputRef={nameSearchInputRef}
               />
 
-              <ContainerTable
-                containers={filteredAndSortedContainers}
-                host={host}
-                selectedId={selectedContainerId}
-                onSelect={setSelectedContainerId}
-                statsByContainer={latestStatsByContainer}
-                isLoading={containersLoading}
-                onLogsClick={setLogsContainerId}
-                onInspectClick={handleInspectClick}
+              <LazyPart
+                load={loadContainerTable}
+                label="The container list"
+                fallback={<div className="p-4 text-sm text-muted-foreground">Loading list…</div>}
+                props={{
+                  containers: filteredAndSortedContainers,
+                  host,
+                  selectedId: selectedContainerId,
+                  onSelect: setSelectedContainerId,
+                  statsByContainer: latestStatsByContainer,
+                  isLoading: containersLoading,
+                  onLogsClick: setLogsContainerId,
+                  onInspectClick: handleInspectClick,
+                }}
               />
               </>
               )}
               {viewMode === "stacks" && selectedHostId && (
                 <div className="p-4">
-                  <StackView
-                    hostId={selectedHostId}
-                    host={hosts.find(h => h.id === selectedHostId) || null}
-                    onContainerSelect={setSelectedContainerId}
-                    onLogsClick={setLogsContainerId}
-                    onInspectClick={handleInspectClick}
-                    selectedContainerId={selectedContainerId}
+                  <LazyPart
+                    load={loadStackView}
+                    label="The stacks view"
+                    fallback={<div className="p-4 text-sm text-muted-foreground">Loading stacks…</div>}
+                    props={{
+                      hostId: selectedHostId,
+                      host: hosts.find((h) => h.id === selectedHostId) || null,
+                      onContainerSelect: setSelectedContainerId,
+                      onLogsClick: setLogsContainerId,
+                      onInspectClick: handleInspectClick,
+                      selectedContainerId,
+                    }}
                   />
                 </div>
               )}
-            </Suspense>
           </CardContent>
         </Card>
 
-        <DashboardSideColumn
-          normalizedHistory={normalizedHistory}
-          detailLoading={detailLoading}
-          host={host}
-          containerDetail={containerDetail}
-          history={history}
-          onTimelineClick={handleTimelineClick}
-        />
+        <div className="lg:sticky lg:top-20 min-w-0">
+          <DashboardSideColumn
+            normalizedHistory={normalizedHistory}
+            detailLoading={detailLoading}
+            host={host}
+            containerDetail={containerDetail}
+            history={history}
+            onTimelineClick={handleTimelineClick}
+          />
+        </div>
       </div>
 
       <DashboardOverlays

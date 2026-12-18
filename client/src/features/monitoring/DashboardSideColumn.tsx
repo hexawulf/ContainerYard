@@ -1,9 +1,9 @@
-import { Suspense } from "react";
 import type { ContainerDetail, ContainerStats, HostSummary, NormalizedStats } from "@shared/monitoring";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LazyPart } from "@/components/LazyPart";
+import { loadStatsChips } from "@/features/monitoring/dashboardLazy";
 import { StatsPanel } from "@/features/monitoring/StatsPanel";
-import { StatsChips } from "@/features/monitoring/dashboardLazy";
 
 interface DashboardSideColumnProps {
   normalizedHistory: NormalizedStats[];
@@ -24,24 +24,27 @@ export function DashboardSideColumn({
   onTimelineClick,
 }: DashboardSideColumnProps) {
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
       {normalizedHistory.length > 0 && (
         <Card>
-          <CardHeader className="pb-3 pt-4">
-            <CardTitle className="text-lg">Real-time Metrics</CardTitle>
+          <CardHeader className="pb-2 pt-3 sm:pb-3 sm:pt-4">
+            <CardTitle className="text-base sm:text-lg">Real-time Metrics</CardTitle>
           </CardHeader>
           <CardContent>
-            <Suspense fallback={<div className="h-24 bg-muted/20 animate-pulse rounded" />}>
-              <StatsChips statsHistory={normalizedHistory} />
-            </Suspense>
+            <LazyPart
+              load={loadStatsChips}
+              label="The real-time metrics"
+              fallback={<div className="h-24 bg-muted/20 animate-pulse rounded" />}
+              props={{ statsHistory: normalizedHistory }}
+            />
           </CardContent>
         </Card>
       )}
 
       {detailLoading ? (
         <Card className="flex-1">
-          <CardHeader className="pb-3 pt-4">
-            <CardTitle className="text-lg">Container overview</CardTitle>
+          <CardHeader className="pb-2 pt-3 sm:pb-3 sm:pt-4">
+            <CardTitle className="text-base sm:text-lg">Container overview</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">Loading container details…</p>

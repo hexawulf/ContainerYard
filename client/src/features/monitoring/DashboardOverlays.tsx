@@ -1,6 +1,10 @@
-import { Suspense } from "react";
 import type { ContainerDetail, ContainerSummary } from "@shared/monitoring";
-import { HistoricalMetricsChart, InspectModal, LogsDrawer } from "@/features/monitoring/dashboardLazy";
+import { LazyPart } from "@/components/LazyPart";
+import {
+  loadHistoricalMetricsChart,
+  loadInspectModal,
+  loadLogsDrawer,
+} from "@/features/monitoring/dashboardLazy";
 
 interface DashboardOverlaysProps {
   showHistoricalMetrics: boolean;
@@ -21,7 +25,9 @@ interface DashboardOverlaysProps {
 
 /**
  * The dashboard's overlays: the historical metrics chart, the logs drawer
- * (with Log Moment jump state) and the inspect modal.
+ * (with Log Moment jump state) and the inspect modal. Each lazy part has its
+ * own error boundary with "Try again" (C5): a failed chunk never blanks the
+ * page or the other overlays.
  */
 export function DashboardOverlays({
   showHistoricalMetrics,
@@ -44,41 +50,48 @@ export function DashboardOverlays({
       {/* Historical Metrics Section */}
       {showHistoricalMetrics && selectedHostId && selectedContainerId && containerDetail && (
         <div className="mt-6">
-          <Suspense fallback={<div className="text-sm text-muted-foreground">Loading chart...</div>}>
-            <HistoricalMetricsChart
-              hostId={selectedHostId}
-              containerId={selectedContainerId}
-              containerName={containerDetail.name}
-            />
-          </Suspense>
+          <LazyPart
+            load={loadHistoricalMetricsChart}
+            label="The history chart"
+            fallback={<div className="text-sm text-muted-foreground">Loading chart…</div>}
+            props={{
+              hostId: selectedHostId,
+              containerId: selectedContainerId,
+              containerName: containerDetail.name,
+            }}
+          />
         </div>
       )}
 
       {logsContainerId && logsContainer && selectedHostId && (
-        <Suspense>
-          <LogsDrawer
-            open={Boolean(logsContainerId)}
-            onOpenChange={onLogsOpenChange}
-            hostId={selectedHostId}
-            containerId={logsContainerId}
-            containerName={logsContainer.name}
-            initialJumpTimestamp={jumpTimestamp}
-            initialJumpMetric={jumpMetric}
-            initialGrep={jumpGrep}
-          />
-        </Suspense>
+        <LazyPart
+          load={loadLogsDrawer}
+          label="The log viewer"
+          props={{
+            open: Boolean(logsContainerId),
+            onOpenChange: onLogsOpenChange,
+            hostId: selectedHostId,
+            containerId: logsContainerId,
+            containerName: logsContainer.name,
+            initialJumpTimestamp: jumpTimestamp,
+            initialJumpMetric: jumpMetric,
+            initialGrep: jumpGrep,
+          }}
+        />
       )}
 
       {inspectContainerId && (
-        <Suspense>
-          <InspectModal
-            open={Boolean(inspectContainerId)}
-            onOpenChange={onInspectOpenChange}
-            container={containerDetail?.id === inspectContainerId ? containerDetail : null}
-            containerName={inspectContainer?.name}
-            isLoading={detailLoading || containerDetail?.id !== inspectContainerId}
-          />
-        </Suspense>
+        <LazyPart
+          load={loadInspectModal}
+          label="The inspect dialog"
+          props={{
+            open: Boolean(inspectContainerId),
+            onOpenChange: onInspectOpenChange,
+            container: containerDetail?.id === inspectContainerId ? containerDetail : null,
+            containerName: inspectContainer?.name,
+            isLoading: detailLoading || containerDetail?.id !== inspectContainerId,
+          }}
+        />
       )}
     </>
   );
