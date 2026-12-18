@@ -33,7 +33,7 @@ const KB = 1000;
 // ceilings (A6 lowers dashboardOpenRaw to 600 kB), never raise them.
 const BUDGETS = {
   initialRaw: 508 * KB, // baseline entry chunk raw: 507,507 B
-  dashboardOpenRaw: 600 * KB, // 7.0 target: 958 kB baseline -> <= 600 kB; measured 517.3 kB after A6
+  dashboardOpenRaw: 600 * KB, // 7.0 target: 958 kB baseline -> <= 600 kB; measured 545.8 kB
   indexGzip: 153.4 * KB, // §1 baseline; measured 151,720 B (gzip level 9)
   // History-chart feature gzip: the download cost of the chart feature — every
   // emitted file that carries recharts content markers plus the
