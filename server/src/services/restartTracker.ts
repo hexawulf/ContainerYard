@@ -48,6 +48,23 @@ class RestartTrackerService {
     return restartEvents;
   }
 
+  /**
+   * B4: record a restart detected from the Docker events stream (start and
+   * restart actions). Keeps the ContainerRestart readers (alert rules,
+   * restart counts) working now that polling-based detection only covers
+   * hosts without a Docker socket.
+   */
+  async recordRestart(row: { hostId: string; containerId: string; containerName: string }): Promise<void> {
+    await this.saveRestartEvent({
+      hostId: row.hostId,
+      containerId: row.containerId,
+      containerName: row.containerName,
+      timestamp: new Date(),
+      previousState: "exited",
+      currentState: "running",
+    });
+  }
+
   private async saveRestartEvent(event: RestartEvent): Promise<void> {
     if (!prisma) return;
     try {

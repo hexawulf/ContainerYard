@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Activity, HardDrive, Network, PlayCircle, StopCircle, AlertCircle } from 'lucide-react';
+import { Activity, HardDrive, Network, PlayCircle, StopCircle, AlertCircle, CheckCircle } from 'lucide-react';
+import type { EventTone } from '@/lib/eventKind';
 import type { StatsDataPoint } from '@shared/schema';
 
 interface TimelineStripProps {
   stats: StatsDataPoint[];
-  events?: Array<{ ts: string; type: 'start' | 'stop' | 'health' | 'restart'; label: string }>;
+  events?: Array<{ ts: string; type: 'start' | 'stop' | 'health' | 'restart'; label: string; tone?: EventTone }>;
   onSpikeClick?: (timestamp: string, metric: 'cpu' | 'mem' | 'net') => void;
   onTimestampClick?: (timestamp: string, metric?: 'cpu' | 'mem' | 'net') => void;
 }
@@ -149,16 +150,30 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
     }));
   }, [events]);
 
-  const getEventIcon = (type: string) => {
+  const getEventIcon = (type: string, tone?: EventTone) => {
+    const color =
+      tone === 'running'
+        ? 'text-status-running'
+        : tone === 'danger'
+          ? 'text-status-danger'
+          : tone === 'warning'
+            ? 'text-status-warning'
+            : 'text-muted-foreground';
     switch (type) {
       case 'start':
-        return <PlayCircle className="h-3 w-3 text-status-running" />;
+        return <PlayCircle className={`h-3 w-3 ${color}`} />;
       case 'stop':
-        return <StopCircle className="h-3 w-3 text-muted-foreground" />;
+        return <StopCircle className={`h-3 w-3 ${color}`} />;
       case 'health':
-        return <AlertCircle className="h-3 w-3 text-status-danger" />;
+        // A healthy transition is good news: check icon in the running
+        // colour; only an unhealthy transition gets the alert icon.
+        return tone === 'running' ? (
+          <CheckCircle className={`h-3 w-3 ${color}`} />
+        ) : (
+          <AlertCircle className={`h-3 w-3 ${color}`} />
+        );
       case 'restart':
-        return <Activity className="h-3 w-3 text-status-warning" />;
+        return <Activity className={`h-3 w-3 ${color}`} />;
       default:
         return null;
     }
@@ -228,9 +243,12 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
        {Array.isArray(eventMarkers) && eventMarkers.length > 0 && (
         <div className="absolute top-0 left-0 right-0 h-full pointer-events-none">
           {eventMarkers.map((event, idx) => {
-             const percentage = Array.isArray(chartData) && chartData.length > 0 
+             const rawPercentage = Array.isArray(chartData) && chartData.length > 0 
                ? ((event.ts - chartData[0].ts) / (chartData[chartData.length - 1].ts - chartData[0].ts)) * 100
                : 0;
+            // B4: clamp into the chart range — an event outside the stats
+            // window must not stick out and overflow the page horizontally.
+            const percentage = Math.max(0, Math.min(100, rawPercentage));
             
             return (
               <div
@@ -240,7 +258,7 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
                 title={event.label}
               >
                 <div className="absolute top-1 left-1/2 -translate-x-1/2">
-                  {getEventIcon(event.type)}
+                  {getEventIcon(event.type, event.tone)}
                 </div>
               </div>
             );

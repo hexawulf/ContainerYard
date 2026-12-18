@@ -36,6 +36,8 @@ import { FilterSortToolbar } from "@/features/monitoring/FilterSortToolbar";
 import { DashboardOverlays } from "@/features/monitoring/DashboardOverlays";
 import { DashboardSideColumn } from "@/features/monitoring/DashboardSideColumn";
 import { usePersistentFilters } from "@/features/monitoring/usePersistentFilters";
+import { useHostEvents } from "@/hooks/useHostEvents";
+import type { HostEventItem } from "@/hooks/useHostEvents";
 import { useStatsHistory } from "@/features/monitoring/useStatsHistory";
 
 export default function Dashboard() {
@@ -97,6 +99,57 @@ export default function Dashboard() {
   }, [selectedHostId]);
 
 
+  // B4/F2: container events arrive over the server's shared per-host Docker
+  // events stream (one connection per host, shared by all clients). While the
+  // stream is live the list refetches on each event plus a 60s safety net;
+  // when it is not live (cAdvisor host, lost stream, ended session) the 5s
+  // polling fallback applies, so a paused container still shows within seconds.
+  const selectedHostSummary = hosts.find((h) => h.id === selectedHostId) ?? null;
+  // Events arrive in bursts (a restart is die+start ~200ms apart; a
+  // crash-looping container repeats that every few seconds). A short trailing
+  // debounce coalesces a burst into one refetch, so the request budget stays
+  // flat no matter how noisy the host is, while an event still reaches the
+  // list well inside the 3s budget. Only exact keys are invalidated: the
+  // stats query keeps its own interval (a prefix invalidation would refetch
+  // it on every event too), and the detail panel refetches only when the
+  // event is about the selected container.
+  const eventRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (eventRefetchTimer.current) clearTimeout(eventRefetchTimer.current);
+  }, []);
+  const refreshOnEvents = useCallback(
+    (event: HostEventItem) => {
+      if (!selectedHostId) return;
+      if (eventRefetchTimer.current) clearTimeout(eventRefetchTimer.current);
+      eventRefetchTimer.current = setTimeout(() => {
+        eventRefetchTimer.current = null;
+        void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"], exact: true });
+        void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"], exact: true });
+        if (selectedContainerId && event.containerId === selectedContainerId) {
+          void queryClient.invalidateQueries({
+            queryKey: ["/api/hosts", selectedHostId, "containers", selectedContainerId],
+            exact: true,
+          });
+        }
+      }, 750);
+    },
+    [selectedHostId, selectedContainerId],
+  );
+  // A resync frame means the stream had a gap: refetch immediately and
+  // broadly (prefix) once, because anything may have been missed.
+  const refreshOnResync = useCallback(() => {
+    if (!selectedHostId) return;
+    void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"] });
+    void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"] });
+  }, [selectedHostId]);
+  const { state: eventsState, recent: recentEvents } = useHostEvents({
+    hostId: selectedHostId,
+    dockerCapable: selectedHostSummary?.provider === "DOCKER",
+    active: viewMode === "containers",
+    onEvent: refreshOnEvents,
+    onResync: refreshOnResync,
+  });
+
   const { data: containersData, isLoading: containersLoading } = useQuery<ContainerSummary[]>({
     queryKey: containersQueryKey ?? [],
     queryFn: getQueryFn<ContainerSummary[]>({ on401: "throw" }),
@@ -104,8 +157,10 @@ export default function Dashboard() {
     // D1: the list refreshes by itself while the containers view is shown
     // (the stacks view has its own query). No polling in a hidden tab, and
     // refetching keeps the previous data, so there is no flicker and the
-    // selection, scroll position and open dialogs are untouched.
-    refetchInterval: viewMode === "containers" ? 5000 : false,
+    // selection, scroll position and open dialogs are untouched. B4: with a
+    // live events stream the interval is only a safety net; without one it is
+    // the primary refresh (polling fallback).
+    refetchInterval: viewMode === "containers" ? (eventsState === "live" ? 60000 : 5000) : false,
     refetchIntervalInBackground: false,
   });
 
@@ -184,9 +239,10 @@ export default function Dashboard() {
     queryKey: statsQueryKey ?? [],
     queryFn: getQueryFn<NormalizedStats>({ on401: "throw" }),
     enabled: Boolean(statsQueryKey),
-    // 3s keeps the request budget (<= 50/min together with the 4s summary and
-    // the 5s list refresh) while still feeling live.
-    refetchInterval: 3000,
+    // 5s keeps the request budget (<= 35/min together with the 5s summary,
+    // the event-driven list refetch and the 60s safety net) while still
+    // feeling live; state changes arrive instantly over the events stream.
+    refetchInterval: 5000,
     refetchIntervalInBackground: false,
   });
 
@@ -203,14 +259,14 @@ export default function Dashboard() {
     host?.provider || "DOCKER",
   );
 
-  // Reuse the same 4s host summary query as MetricsWidgets (shared cache, zero extra requests).
+  // Reuse the same 5s host summary query as MetricsWidgets (shared cache, zero extra requests).
   const { data: hostSummary } = useQuery<{
     byContainer?: Record<string, SummaryContainerStat>;
   }>({
     queryKey: ["/api/hosts", selectedHostId, "summary"],
     queryFn: getQueryFn<{ byContainer?: Record<string, SummaryContainerStat> }>({ on401: "throw" }),
     enabled: Boolean(selectedHostId),
-    refetchInterval: 4000,
+    refetchInterval: 5000,
     refetchIntervalInBackground: false,
   });
 
@@ -381,6 +437,8 @@ export default function Dashboard() {
             containerDetail={containerDetail}
             history={history}
             onTimelineClick={handleTimelineClick}
+            events={recentEvents}
+            eventsState={eventsState}
           />
         </div>
       </div>

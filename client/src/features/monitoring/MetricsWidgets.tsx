@@ -66,7 +66,9 @@ export function MetricsWidgets({ hostId, containers, hostName }: MetricsWidgetsP
     queryKey: ["/api/hosts", hostId, "summary"],
     queryFn: getQueryFn<HostSummaryData>({ on401: "throw" }),
     enabled: Boolean(hostId),
-    refetchInterval: 4000,
+    // Same 5s interval as the dashboard's summary query: both observe the
+    // same key, so the intervals must agree or the faster one wins.
+    refetchInterval: 5000,
     refetchIntervalInBackground: false,
   });
 

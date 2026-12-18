@@ -171,6 +171,13 @@ test.describe("dashboard layout contract (7.0)", () => {
     await waitForDemo(page, SERVICES);
     // Wait for the summary cards to leave the skeleton state.
     await expect(page.getByTestId("summary-tiles")).toBeVisible();
+    // B4: wait for the page to finish loading before measuring. The dashboard
+    // auto-selects the first container, and the Real-time Metrics card appears
+    // when the first stats sample arrives (a second or two after the list);
+    // measuring before that would test initial data loading, not layout
+    // stability. The stability rule below still compares the settled page
+    // over 10s, and the budget applies to the settled (taller) page.
+    await expect(page.getByText("Real-time Metrics")).toBeVisible({ timeout: 15_000 });
 
     const firstRow = page.locator("tbody tr").first();
     await expect(firstRow).toBeVisible();

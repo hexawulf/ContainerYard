@@ -7,6 +7,8 @@ import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
 import { formatBytes, startedLabel } from "@/lib/utils";
 import type { StatsDataPoint } from "@shared/schema";
+import type { HostEventItem } from "@/hooks/useHostEvents";
+import { eventLabel, eventTone, timelineMarkType, type EventTone } from "@/lib/eventKind";
 
 /** Stable loader for LazyPart (C5): a fresh lazy component per retry attempt. */
 const loadTimelineStrip = () =>
@@ -17,10 +19,27 @@ interface StatsPanelProps {
   detail: ContainerDetail | null | undefined;
   statsHistory: ContainerStats[];
   onTimelineClick?: (timestamp: string, metric?: "cpu" | "mem" | "net") => void;
+  /** B4: recent host events; the ones for the shown container become timeline marks. */
+  events?: HostEventItem[];
 }
 
-export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: StatsPanelProps) {
+export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events }: StatsPanelProps) {
   const latestStats = statsHistory.at(-1);
+
+  // B4: event marks on the performance timeline, for the shown container only.
+  const timelineEvents = useMemo(() => {
+    if (!detail || !events) return [];
+    return events
+      .filter((e) => e.containerId === detail.id)
+      .map((e) => {
+        const type = timelineMarkType(e.action);
+        return type ? { ts: e.createdAt, type, label: eventLabel(e), tone: eventTone(e.action) } : null;
+      })
+      .filter(
+        (m): m is { ts: string; type: "start" | "stop" | "health" | "restart"; label: string; tone: EventTone } =>
+          m !== null,
+      );
+  }, [events, detail]);
 
   const timelineData: StatsDataPoint[] = useMemo(
     () =>
@@ -67,7 +86,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
                   load={loadTimelineStrip}
                   label="The performance timeline"
                   fallback={<div className="h-16 bg-muted/20 animate-pulse" />}
-                  props={{ stats: timelineData, onTimestampClick: onTimelineClick }}
+                  props={{ stats: timelineData, events: timelineEvents, onTimestampClick: onTimelineClick }}
                 />
               </div>
             )}

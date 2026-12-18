@@ -70,6 +70,11 @@ class AlertWorkerService {
 
       const hostSummaries = listHosts();
       const allContainers: ContainerSummary[] = [];
+      // B4: restart detection for Docker hosts comes from the shared Docker
+      // events stream (dockerEventsHub mirrors start/restart into
+      // ContainerRestart). The polling tracker below is the fallback for hosts
+      // WITHOUT a Docker socket (cAdvisor-only), which have no events stream.
+      const pollingFallbackContainers: ContainerSummary[] = [];
 
       for (const hostSummary of hostSummaries) {
         try {
@@ -87,12 +92,15 @@ class AlertWorkerService {
             }
           }
           allContainers.push(...containers);
+          if (!host.docker?.socketPath) {
+            pollingFallbackContainers.push(...containers);
+          }
         } catch (error) {
           log(`Error fetching containers from host ${hostSummary.id}`, "error", error);
         }
       }
 
-      await restartTracker.trackContainers(allContainers);
+      await restartTracker.trackContainers(pollingFallbackContainers);
 
       const evaluations: AlertEvaluation[] = [];
       for (const rule of rules) {
