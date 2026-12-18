@@ -6,7 +6,7 @@ import { registerMetrics } from "../../src/metrics";
 import { env } from "../../src/config/env";
 
 /**
- * Runbook §5.2: /metrics without METRICS_TOKEN answers 404 instead of being
+ * /metrics without METRICS_TOKEN answers 404 instead of being
  * public. With the token set, the x-metrics-token header is still required.
  */
 
