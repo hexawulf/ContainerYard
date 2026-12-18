@@ -1,5 +1,5 @@
 /**
- * Per-user saved log searches, stored with Prisma (SQLite or PostgreSQL).
+ * Per-user saved log searches, stored with Prisma (SQLite).
  * Like /api/bookmarks, the client (components/SavedSearches.tsx) called these
  * routes long before the server implemented them.
  *

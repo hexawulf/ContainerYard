@@ -3,18 +3,11 @@ import { LineChart, Line, ResponsiveContainer, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NormalizedStats } from "@shared/monitoring";
+import { formatBytes } from "@/lib/utils";
 
 interface StatsChipsProps {
   statsHistory: NormalizedStats[];
   className?: string;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
 }
 
 function formatRate(bytesPerSec: number): string {

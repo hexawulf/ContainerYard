@@ -9,7 +9,7 @@
 import { z } from "zod";
 
 export const HOST_ID_REGEX = /^[a-z0-9-]{1,32}$/;
-export const HOSTLOG_TOKEN_ENV_REGEX = /^CY_HOSTLOG_TOKEN_[A-Z0-9_]{1,32}$/;
+const HOSTLOG_TOKEN_ENV_REGEX = /^CY_HOSTLOG_TOKEN_[A-Z0-9_]{1,32}$/;
 
 function isOriginOnlyHttpUrl(raw: string): boolean {
   try {
@@ -24,7 +24,7 @@ function isOriginOnlyHttpUrl(raw: string): boolean {
   }
 }
 
-export const pideckAgentLogsSchema = z.object({
+const pideckAgentLogsSchema = z.object({
   type: z.literal("pideck-agent"),
   url: z.string().refine(isOriginOnlyHttpUrl, "url must be http(s)://<host>:<port> with no path"),
   tokenEnv: z

@@ -1,15 +1,7 @@
-import { parseContainerStatus, type ContainerSummary } from "./containers";
+import { parseContainerStatus } from "./containers";
+import type { ContainerSummary, StackSummary } from "@shared/monitoring";
 
-export interface StackSummary {
-  name: string;
-  containers: ContainerSummary[];
-  containerCount: number;
-  runningCount: number;
-  stoppedCount: number;
-  restartingCount: number;
-  pausedCount: number;
-  healthStatus: "healthy" | "unhealthy" | "partial" | "unknown";
-}
+export type { StackSummary } from "@shared/monitoring";
 
 export function groupContainersByStack(containers: ContainerSummary[]): {
   stacks: StackSummary[];

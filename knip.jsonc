@@ -17,36 +17,10 @@
   "ignoreIssues": {
     // shadcn/ui kit files are copied in whole from the generator; their
     // unused re-exports are intentional kit surface, not dead code.
-    "client/src/components/ui/**": ["exports", "types"],
-    // Accepted at the 6.2.5 baseline (main 4fd1a13). Each entry is a proven
-    // unused export/type; the slop-refactor package deletes the code and
-    // removes the entry, which makes this gate stricter over time.
-    "client/src/components/header/AboutModal.tsx": ["exports"],
-    "client/src/hooks/use-toast.ts": ["exports"],
-    "client/src/lib/theme.ts": ["exports"],
-    "server/src/config/env.ts": ["exports"],
-    "server/src/config/hostlogs.ts": ["exports"],
-    "server/src/config/remoteHosts.ts": ["exports"],
-    "server/src/lib/csp.ts": ["types"],
-    "server/src/lib/placeholderSecrets.ts": ["exports"],
-    "server/src/lib/redact.ts": ["exports"],
-    "server/src/lib/safeWebhook.ts": ["exports"],
-    "server/src/lib/userPolicy.ts": ["types"],
-    "server/src/middleware/auth.ts": ["exports"],
-    "server/src/models/containers.ts": ["types"],
-    "server/src/routes/alerts.ts": ["exports"],
-    "server/src/routes/auth.ts": ["exports"],
-    "server/src/services/cadvisor.ts": ["exports"],
-    "server/src/services/docker.ts": ["exports"],
-    "server/src/services/firebaseAuth.ts": ["exports"],
-    "server/src/services/hostLogs/index.ts": ["exports"],
-    "server/src/services/hostLogs/localProvider.ts": ["exports"],
-    "server/src/services/metricsAggregator.ts": ["types"],
-    "server/src/types/zod.ts": ["exports", "types"],
-    "server/tests/unit/_fakeDockerEngine.ts": ["types"],
-    "server/tests/unit/_fakePideckAgent.ts": ["types"],
-    "shared/monitoring.ts": ["types"],
-    "shared/schema.ts": ["exports"],
-    "shared/seo.ts": ["exports"]
+    // Everything else was cleaned up in the slop-refactor package: the raw
+    // knip list went from 69 unused exports and 36 unused types at the 6.2.5
+    // baseline to only the kit files below, so any NEW unused export fails
+    // this gate.
+    "client/src/components/ui/**": ["exports", "types"]
   }
 }

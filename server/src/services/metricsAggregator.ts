@@ -5,6 +5,7 @@ import { getHost, listHosts, type HostConfig } from "../config/hosts";
 import { mapWithConcurrency } from "../lib/concurrency";
 import type { ContainerSummary, ContainerStats } from "../models/containers";
 import type { HostSummary } from "@shared/monitoring";
+import { log } from "../../vite";
 
 const DEFAULT_DOCKER_CONCURRENCY = 5;
 
@@ -49,7 +50,7 @@ export interface HourlyMetricsRow {
   sampleCount: number;
 }
 
-export interface CadvisorMetricsSource {
+interface CadvisorMetricsSource {
   listContainers(host: HostConfig): Promise<ContainerSummary[]>;
   getStats(host: HostConfig, containerId: string): Promise<ContainerStats>;
   listContainerStats(host: HostConfig): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>>;
@@ -120,26 +121,26 @@ export class MetricsAggregatorService {
 
   async start() {
     if (this.interval) {
-      console.log("Metrics aggregator already running");
+      log("Metrics aggregator already running");
       return;
     }
 
     if (this.deps === defaultDeps && !prisma) {
-      console.log("Metrics aggregator not started - DATABASE_URL not configured");
+      log("Metrics aggregator not started - DATABASE_URL not configured");
       return;
     }
 
-    console.log("Starting metrics aggregator service...");
+    log("Starting metrics aggregator service...");
 
     this.startMetricsCollection();
 
     this.interval = setInterval(() => {
       this.aggregateAndSave().catch((error) => {
-        console.error("Error aggregating metrics:", error);
+        log(`Error aggregating metrics: ${error}`, "error");
       });
     }, this.aggregationIntervalMs);
 
-    console.log("Metrics aggregator started");
+    log("Metrics aggregator started");
   }
 
   stop() {
@@ -151,7 +152,7 @@ export class MetricsAggregatorService {
       clearInterval(this.interval);
       this.interval = null;
     }
-    console.log("Metrics aggregator stopped");
+    log("Metrics aggregator stopped");
   }
 
   /**
@@ -168,12 +169,12 @@ export class MetricsAggregatorService {
   private startMetricsCollection() {
     this.collectionInterval = setInterval(() => {
       this.collectMetrics().catch((error) => {
-        console.error("Error collecting metrics:", error);
+        log(`Error collecting metrics: ${error}`, "error");
       });
     }, 60 * 1000);
 
     this.collectMetrics().catch((error) => {
-      console.error("Error in initial metrics collection:", error);
+      log(`Error in initial metrics collection: ${error}`, "error");
     });
   }
 
@@ -204,7 +205,7 @@ export class MetricsAggregatorService {
                       this.accumulateMetrics(container, stats);
                     }
                   } catch (error) {
-                    console.error(`Error collecting stats for container ${container.id}:`, error);
+                    log(`Error collecting stats for container ${container.id}: ${error}`, "error");
                   }
                 },
               );
@@ -214,7 +215,7 @@ export class MetricsAggregatorService {
             // CADVISOR_ONLY: single /subcontainers fetch returns every container + stats.
             const service = this.deps.getCadvisorService(host);
             if (!service) {
-              console.warn(`cAdvisor service unavailable for host ${host.id}`);
+              log(`cAdvisor service unavailable for host ${host.id}`, "warn");
               return;
             }
             const entries = await service.listContainerStats(host);
@@ -224,12 +225,12 @@ export class MetricsAggregatorService {
               }
             }
           } catch (error) {
-            console.error(`Error collecting metrics from host ${hostSummary.id}:`, error);
+            log(`Error collecting metrics from host ${hostSummary.id}: ${error}`, "error");
           }
         }),
       );
     } catch (error) {
-      console.error("Error in collectMetrics:", error);
+      log(`Error in collectMetrics: ${error}`, "error");
     } finally {
       this.isCollecting = false;
     }
@@ -283,7 +284,7 @@ export class MetricsAggregatorService {
   async aggregateAndSave() {
     if (this.deps === defaultDeps && !prisma) return;
     try {
-      console.log(`Aggregating metrics for ${this.metricsAccumulators.size} containers...`);
+      log(`Aggregating metrics for ${this.metricsAccumulators.size} containers...`);
 
       const entries = Array.from(this.metricsAccumulators.entries());
       const activeKeys = new Set<string>();
@@ -322,9 +323,9 @@ export class MetricsAggregatorService {
             sampleCount: accumulator.sampleCount,
           });
 
-          console.log(`Saved hourly metrics for ${accumulator.containerName}`);
+          log(`Saved hourly metrics for ${accumulator.containerName}`);
         } catch (error) {
-          console.error(`Error saving metrics for container ${key}:`, error);
+          log(`Error saving metrics for container ${key}: ${error}`, "error");
         }
       }
 
@@ -336,9 +337,9 @@ export class MetricsAggregatorService {
       }
 
       this.metricsAccumulators.clear();
-      console.log("Metrics aggregation completed");
+      log("Metrics aggregation completed");
     } catch (error) {
-      console.error("Error in aggregateAndSave:", error);
+      log(`Error in aggregateAndSave: ${error}`, "error");
     }
   }
 

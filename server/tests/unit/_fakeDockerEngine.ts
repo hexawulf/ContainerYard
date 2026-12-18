@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-export type FakeState = "running" | "exited" | "paused";
+type FakeState = "running" | "exited" | "paused";
 
 export interface FakeContainer {
   id: string;
@@ -33,7 +33,7 @@ export interface FakeContainer {
   logs?: Array<[1 | 2, string]>;
 }
 
-export interface RecordedRequest {
+interface RecordedRequest {
   method: string;
   path: string;
   query: URLSearchParams;

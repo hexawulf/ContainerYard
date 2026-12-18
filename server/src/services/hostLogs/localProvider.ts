@@ -22,30 +22,30 @@ import {
 export const LOCAL_HOST_ID =
   process.env.HOSTLOGS_LOCAL_HOST || process.env.CY_LOCAL_HOST_ID || "local";
 
-export function getNginxLogDir(env: NodeJS.ProcessEnv = process.env): string {
+function getNginxLogDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOSTLOG_NGINX_DIR ?? "/var/log/nginx";
 }
 
-export function getNginxAccessFile(env: NodeJS.ProcessEnv = process.env): string {
+function getNginxAccessFile(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOSTLOG_NGINX_ACCESS_FILE ?? "access.log";
 }
 
-export function getNginxErrorFile(env: NodeJS.ProcessEnv = process.env): string {
+function getNginxErrorFile(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOSTLOG_NGINX_ERROR_FILE ?? "error.log";
 }
 
-export function getPm2LogDir(env: NodeJS.ProcessEnv = process.env): string {
+function getPm2LogDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.PM2_LOG_DIR ?? path.join(os.homedir(), ".pm2", "logs");
 }
 
 /** Explicit legacy PM2_APP_NAME only (empty by default so stale sources disappear). */
-export function getPm2AppName(env: NodeJS.ProcessEnv = process.env): string | null {
+function getPm2AppName(env: NodeJS.ProcessEnv = process.env): string | null {
   const name = env.PM2_APP_NAME?.trim();
   return name ? name : null;
 }
 
 /** Comma-separated PM2 app names from HOSTLOG_PM2_APPS. */
-export function parsePm2Apps(env: NodeJS.ProcessEnv = process.env): string[] {
+function parsePm2Apps(env: NodeJS.ProcessEnv = process.env): string[] {
   const raw = env.HOSTLOG_PM2_APPS ?? "";
   const seen = new Set<string>();
   const apps: string[] = [];
@@ -58,7 +58,7 @@ export function parsePm2Apps(env: NodeJS.ProcessEnv = process.env): string[] {
   return apps;
 }
 
-export function pm2AppSourceSlug(app: string): string {
+function pm2AppSourceSlug(app: string): string {
   return app
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, "_")
@@ -66,7 +66,7 @@ export function pm2AppSourceSlug(app: string): string {
     .slice(0, 48);
 }
 
-export function isSelfContainerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+function isSelfContainerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   const val = (env.HOSTLOG_SELF_CONTAINER ?? "on").trim().toLowerCase();
   return val !== "off" && val !== "0" && val !== "false";
 }
@@ -219,15 +219,6 @@ export async function resolveHostLogsAsync(
   }
 
   return out;
-}
-
-export function isReadable(file: string): boolean {
-  try {
-    fs.accessSync(file, fs.constants.R_OK);
-    return fs.statSync(file).isFile();
-  } catch {
-    return false;
-  }
 }
 
 export async function isReadableAsync(file: string): Promise<boolean> {

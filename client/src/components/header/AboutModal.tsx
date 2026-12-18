@@ -21,7 +21,7 @@ declare const __BUILD_DATE__: string;
 
 export const APP_VERSION =
   typeof __APP_VERSION__ === "undefined" ? "dev" : __APP_VERSION__;
-export const BUILD_DATE =
+const BUILD_DATE =
   typeof __BUILD_DATE__ === "undefined" ? "dev" : __BUILD_DATE__;
 
 const TAGLINE =

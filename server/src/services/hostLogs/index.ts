@@ -26,5 +26,3 @@ export function getProvider(hostId: string): HostLogProvider | null {
 }
 
 export * from "./types";
-export { createLocalHostLogProvider } from "./localProvider";
-export { createPideckAgentProvider } from "./pideckAgentProvider";

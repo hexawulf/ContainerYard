@@ -44,7 +44,7 @@ export function validateNewPassword(
   return { valid: true };
 }
 
-export type UserRole = "ADMIN" | "VIEWER";
+type UserRole = "ADMIN" | "VIEWER";
 
 export interface UserMutationGuardInput {
   actorId: string;

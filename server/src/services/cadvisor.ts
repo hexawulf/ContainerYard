@@ -1,6 +1,8 @@
 import { HttpError, errorInfo, errorMessage } from "../lib/httpError";
 import type { HostConfig } from "../config/hosts";
 import { statsCache } from "../lib/ttlCache";
+import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
+import { log } from "../../vite";
 import type {
   ContainerDetail,
   ContainerStats,
@@ -303,7 +305,7 @@ class CadvisorService {
           
           if (response.ok) {
             this.workingEndpoint = endpoint;
-            console.log(`[cAdvisor] Found working endpoint: ${endpoint} for ${urlForLog(this.baseUrl)}`);
+            log(`[cAdvisor] Found working endpoint: ${endpoint} for ${urlForLog(this.baseUrl)}`);
             return endpoint;
           }
         } catch (err: unknown) {
@@ -312,7 +314,7 @@ class CadvisorService {
       }
 
       // If none worked, default to the first one and let it fail with proper error
-      console.warn(`[cAdvisor] No working endpoint found for ${urlForLog(this.baseUrl)}. Tried: ${errors.join(', ')}`);
+      log(`[cAdvisor] No working endpoint found for ${urlForLog(this.baseUrl)}. Tried: ${errors.join(', ')}`, "warn");
       this.workingEndpoint = CADVISOR_ENDPOINTS[0];
       return this.workingEndpoint;
     })();
@@ -341,7 +343,7 @@ class CadvisorService {
     } catch (error: unknown) {
       const { message, status } = errorInfo(error);
       if (shouldLogError(host.id)) {
-        console.error(`[cAdvisor] Failed to list containers for host ${host.id}:`, scrubUrlCredentials(message));
+        log(`[cAdvisor] Failed to list containers for host ${host.id}: ${scrubUrlCredentials(message)}`, "error");
       }
       
       // Create appropriate error based on the failure (never echo internal baseUrl to clients)
@@ -388,7 +390,7 @@ class CadvisorService {
       };
     } catch (error: unknown) {
       if (shouldLogError(host.id)) {
-        console.error(`[cAdvisor] Failed to get container details for host ${host.id}, container ${containerId}:`, scrubUrlCredentials(errorMessage(error)));
+        log(`[cAdvisor] Failed to get container details for host ${host.id}, container ${containerId}: ${scrubUrlCredentials(errorMessage(error))}`, "error");
       }
       throw error;
     }
@@ -405,7 +407,7 @@ class CadvisorService {
         return computeStats(host, containerId, container);
       } catch (error: unknown) {
         if (shouldLogError(host.id)) {
-          console.error(`[cAdvisor] Failed to get container stats for host ${host.id}, container ${containerId}:`, scrubUrlCredentials(errorMessage(error)));
+          log(`[cAdvisor] Failed to get container stats for host ${host.id}, container ${containerId}: ${scrubUrlCredentials(errorMessage(error))}`, "error");
         }
         throw error;
       }
@@ -418,14 +420,14 @@ const cadvisorServiceCache = new Map<string, CadvisorService>();
 export function getCadvisorService(host: HostConfig): CadvisorService | null {
   const cadvisorBase = host.cadvisorUrl?.trim();
   if (!cadvisorBase) {
-    console.warn(`Host ${host.id} does not have a configured cAdvisor URL`);
+    log(`Host ${host.id} does not have a configured cAdvisor URL`, "warn");
     return null;
   }
 
   try {
     new URL(cadvisorBase);
   } catch {
-    console.warn(`Host ${host.id} has invalid cAdvisor URL: ${urlForLog(cadvisorBase)}`);
+    log(`Host ${host.id} has invalid cAdvisor URL: ${urlForLog(cadvisorBase)}`, "warn");
     return null;
   }
 
@@ -436,7 +438,7 @@ export function getCadvisorService(host: HostConfig): CadvisorService | null {
   return cadvisorServiceCache.get(cadvisorBase)!;
 }
 
-export type CadStat = {
+type CadStat = {
   name: string;
   id: string;
   cgroupPath?: string;
@@ -447,7 +449,7 @@ export type CadStat = {
   memLimitBytes?: number;
 };
 
-export async function listContainersOld(baseUrl: string): Promise<CadStat[]> {
+async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
   const response = await fetch(`${normalizedBase}/api/v1.3/subcontainers`, {
     signal: AbortSignal.timeout(10000),
@@ -481,27 +483,14 @@ export async function listContainersOld(baseUrl: string): Promise<CadStat[]> {
 
 export async function hostSummary(baseUrl: string) {
   return statsCache.get(`cadvisor:summary:${baseUrl}`, async () => {
-    const arr = await listContainersOld(baseUrl);
-    const memUsed = arr.reduce((a,b)=>a+(b.memBytes||0),0);
-    const avgCpu = arr.length ? arr.reduce((a,b)=>a+(b.cpuPct||0),0)/arr.length : 0;
-    const topCpu = arr.slice().sort((a,b)=>(b.cpuPct||0)-(a.cpuPct||0)).slice(0,5);
-    const topMem = arr.slice().sort((a,b)=>(b.memBytes||0)-(a.memBytes||0)).slice(0,5);
-    const byContainer: Record<
-      string,
-      { cpuPct: number; memPct: number; memBytes: number; memLimitBytes: number }
-    > = {};
-    for (const c of arr) {
-      const memBytes = c.memBytes ?? 0;
-      const memLimitBytes = c.memLimitBytes ?? 0;
-      const entry = {
-        cpuPct: c.cpuPct ?? 0,
-        memPct: memLimitBytes > 0 ? (memBytes / memLimitBytes) * 100 : 0,
-        memBytes,
-        memLimitBytes,
-      };
-      if (c.cgroupPath) byContainer[c.cgroupPath] = entry;
-      byContainer[c.id] = entry;
-    }
-    return { totalCpu: avgCpu, memUsed, topCpu, topMem, byContainer, containers: arr.length };
+    const arr = await listCadvisorContainers(baseUrl);
+    const entries: Array<HostSummaryEntry<CadStat>> = arr.map((c) => ({
+      sample: c,
+      keys: c.cgroupPath ? [c.cgroupPath, c.id] : [c.id],
+      cpuPct: c.cpuPct ?? 0,
+      memBytes: c.memBytes ?? 0,
+      memLimitBytes: c.memLimitBytes ?? 0,
+    }));
+    return aggregateHostSummary(entries);
   });
 }

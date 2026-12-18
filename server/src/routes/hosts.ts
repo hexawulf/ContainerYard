@@ -13,46 +13,17 @@ import {
   streamContainerLogs,
   type LogOptions 
 } from "../services/docker";
-import { getDockerHostStats } from "../services/dockerHostStats";
 import { getCadvisorService } from "../services/cadvisor";
 import { requireAuth } from "../middleware/auth";
 import { containerDetailForRole, summaryForRole } from "../lib/redact";
 import { acquireSseStreamSlot, isSseSessionValid } from "../lib/sseGuard";
-import type { NormalizedStats, HostStats } from "@shared/monitoring";
+import type { NormalizedStats } from "@shared/monitoring";
 
 const router = Router();
 
 router.get("/", requireAuth, (_req, res) => {
   // Return configured hosts only to authenticated sessions
   res.json(listHosts());
-});
-
-router.get("/:hostId/stats", requireAuth, async (req, res, next) => {
-  try {
-    const host = getHost(String(req.params.hostId));
-
-    if (host.provider !== "DOCKER") {
-      return res.json({
-        id: host.id,
-        hostId: host.id,
-        provider: host.provider,
-        cpuPercent: 0,
-        memoryUsage: 0,
-        memoryLimit: 0,
-        memoryPercent: 0,
-        networkRx: 0,
-        networkTx: 0,
-        blockRead: 0,
-        blockWrite: 0,
-        timestamp: new Date().toISOString(),
-      } satisfies HostStats);
-    }
-
-    const stats = await getDockerHostStats(host);
-    return res.json(stats);
-  } catch (error) {
-    next(error);
-  }
 });
 
 router.get("/:hostId/containers", requireAuth, async (req, res, next) => {

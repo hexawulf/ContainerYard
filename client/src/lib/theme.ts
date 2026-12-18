@@ -10,8 +10,8 @@ export type Theme = "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
 export const THEME_STORAGE_KEY = "containeryard-theme";
-export const THEME_COLOR_LIGHT = "#f8fafc";
-export const THEME_COLOR_DARK = "#0b0f17";
+const THEME_COLOR_LIGHT = "#f8fafc";
+const THEME_COLOR_DARK = "#0b0f17";
 
 function getStorage(
   explicit?: Pick<Storage, "getItem" | "setItem"> | null,

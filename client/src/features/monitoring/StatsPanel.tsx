@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
-import { startedLabel } from "@/lib/utils";
+import { formatBytes, startedLabel } from "@/lib/utils";
 import type { StatsDataPoint } from "@shared/schema";
 
 const TimelineStrip = lazy(() =>
@@ -17,26 +17,18 @@ interface StatsPanelProps {
   onTimelineClick?: (timestamp: string, metric?: "cpu" | "mem" | "net") => void;
 }
 
-function formatBytes(bytes?: number) {
-  if (!bytes || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / Math.pow(1024, exponent);
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[exponent]}`;
-}
-
 export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: StatsPanelProps) {
   const latestStats = statsHistory.at(-1);
 
   const timelineData: StatsDataPoint[] = useMemo(
     () =>
-      Array.isArray(statsHistory) ? statsHistory.map((item) => ({
+      statsHistory.map((item) => ({
         ts: item.timestamp,
         cpuPct: item.cpuPercent,
         memPct: item.memoryPercent,
         netRx: item.networkRx,
         netTx: item.networkTx,
-      })) : [],
+      })),
     [statsHistory],
   );
 

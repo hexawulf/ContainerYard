@@ -10,7 +10,7 @@
 import type { HelmetOptions } from "helmet";
 import { validateFirebaseConfig } from "../services/firebaseAuth";
 
-export type CspDirectives = Record<string, string[]>;
+type CspDirectives = Record<string, string[]>;
 
 export interface CspConfig {
   useDefaults: false;

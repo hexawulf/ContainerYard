@@ -15,7 +15,6 @@ export function registerRuntimeConfigRoute(app: import("express").Express) {
       database: {
         type: dbConfigured ? "sqlite" : "none",
         isSQLite: dbConfigured,
-        isPostgreSQL: false,
       },
       features: {
         logs: true,

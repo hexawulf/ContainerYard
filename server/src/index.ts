@@ -1,4 +1,4 @@
-import { createExpressErrorHandler, errorInfo } from "./lib/httpError";
+import { createExpressErrorHandler } from "./lib/httpError";
 import { buildHelmetOptions, permissionsPolicyMiddleware } from "./lib/csp";
 import { initFirebaseAtStartup } from "./services/firebaseAuth";
 import express from "express";
@@ -34,10 +34,6 @@ import { registerMetrics } from "./metrics";
 import { alertWorker } from "./services/alertWorker";
 import { metricsAggregator } from "./services/metricsAggregator";
 import { restartTracker } from "./services/restartTracker";
-import { getHost, listHosts } from "./config/hosts";
-import { listContainers as listDockerContainers } from "./services/docker";
-import { summaryForRole } from "./lib/redact";
-import { getCadvisorService } from "./services/cadvisor";
 import { createSpaFallback } from "./spaFallback";
 
 export async function createApp() {
@@ -120,64 +116,6 @@ export async function createApp() {
 
   // Runtime config endpoint (public)
   registerRuntimeConfigRoute(app);
-
-  // Backwards-compatible route: GET /api/containers?host=<hostId>
-  // Supports both DOCKER and CADVISOR_ONLY providers
-  app.get("/api/containers", requireAuth, async (req, res) => {
-    try {
-      const hostId = req.query.host as string | undefined;
-
-      // If host query parameter is provided, return containers for that specific host
-      if (hostId) {
-        const host = getHost(hostId);
-
-        if (host.provider === "DOCKER") {
-          const containers = await listDockerContainers(host);
-          return res.json(containers.map((c) => summaryForRole(c, req.session.user?.role)));
-        }
-
-        // CADVISOR_ONLY provider
-        const service = getCadvisorService(host);
-        if (!service) {
-          return res.status(503).json({ error: "cAdvisor service unavailable for this host" });
-        }
-        const containers = await service.listContainers(host);
-        return res.json(containers.map((c) => summaryForRole(c, req.session.user?.role)));
-      }
-
-      // No host parameter - return containers from all hosts in parallel (legacy behavior)
-      const hosts = listHosts();
-      const results = await Promise.allSettled(
-        hosts.map(async (hostSummary) => {
-          const host = getHost(hostSummary.id);
-          if (host.provider === "DOCKER") {
-            return await listDockerContainers(host);
-          }
-          const service = getCadvisorService(host);
-          return service ? await service.listContainers(host) : [];
-        }),
-      );
-      const allContainers = [];
-      for (let i = 0; i < results.length; i++) {
-        const r = results[i];
-        if (r.status === "fulfilled") {
-          allContainers.push(...r.value);
-        } else {
-          console.warn(`Failed to fetch containers from host ${hosts[i].id}:`, r.reason);
-        }
-      }
-
-      res.json(allContainers.map((c) => summaryForRole(c, req.session.user?.role)));
-    } catch (error: unknown) {
-      const { message, status } = errorInfo(error);
-      if (status === 404) {
-        return res.status(400).json({ error: `Unknown host: ${req.query.host}` });
-      }
-      const clientMessage =
-        process.env.NODE_ENV === "production" ? "Internal Server Error" : message;
-      res.status(500).json({ error: clientMessage });
-    }
-  });
 
   // Hard 404 for any unmatched /api/* routes
   app.all("/api/{*splat}", (req, res) => {
