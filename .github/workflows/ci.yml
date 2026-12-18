@@ -52,11 +52,23 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Knip (unused files, dependencies, exports)
+        run: npm run check:knip
+
+      - name: Circular imports
+        run: npm run check:circular
+
+      - name: Dependency audit
+        run: npm run check:audit
+
       - name: Unit tests
         run: npm test
 
       - name: Build
         run: npm run build
+
+      - name: Bundle budget
+        run: npm run check:budget
 
   docker:
     name: Docker Build & Integration Suite
@@ -94,6 +106,13 @@ jobs:
             REVISION=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Bundle budget against the built image
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/scripts/check-bundle-budget.mjs:/check-bundle-budget.mjs:ro" \
+            --entrypoint node \
+            0xwulf/containeryard:ci-test /check-bundle-budget.mjs /app/dist/public
 
       - name: Start Compose stack with throwaway .env and wait for healthy
         run: |
