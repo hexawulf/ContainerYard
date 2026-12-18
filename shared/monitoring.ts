@@ -36,6 +36,8 @@ export interface ContainerSummary {
   networks: NormalizedNetwork[];
   ports: NormalizedPort[];
   composeProject?: string | null;
+  /** Docker healthcheck state ("healthy" | "unhealthy" | "starting"), null when there is no healthcheck or the provider cannot see one. */
+  health?: string | null;
 }
 
 export interface ContainerEnvVar {

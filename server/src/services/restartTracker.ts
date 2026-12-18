@@ -64,9 +64,10 @@ class RestartTrackerService {
   }
 
   private isRestartEvent(previousState: string, currentState: string): boolean {
+    // Unpause (paused -> running) is deliberately NOT a restart: the container
+    // never stopped. Only real stop/start cycles count.
     const restartPatterns = [
       { from: "exited", to: "running" },
-      { from: "paused", to: "running" },
       { from: "restarting", to: "running" },
     ];
 

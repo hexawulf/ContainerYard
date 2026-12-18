@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Server numbers agree and shutdown is clean.** The host summary (table and cards) now uses the same working-set memory formula as the container detail path (page cache excluded), all Docker stats collectors share one parsing path, and stats calls run at most 5 in parallel instead of unbounded. Docker healthchecks are visible: an unhealthy container shows `unhealthy` in the table and detail panel instead of plain green `running`, and stack health comes from Docker (a finished one-shot with exit 0 no longer marks a stack partial; a failed one or a failing healthcheck makes it unhealthy). Hourly metric rows are stamped with the UTC hour they measured, not the hour they were saved. SIGTERM/SIGINT now flush the partial metrics hour and exit 0, so `docker stop` reports exit code 0 instead of 143 and no collected metrics are lost. Unpausing a container no longer counts as a restart.
+
 ### Added
 - **End-to-end safety net against a demo workload that lives in the repo.** `e2e/demo-compose.yml` starts six synthetic containers (healthy, unhealthy, crash loop, finished one-shot, busy CPU, mixed logs) marked with the OCI annotation `org.opencontainers.image.title=containeryard-demo`; CI starts it before the Playwright suite. New specs cover the dashboard list, filters, sort, selection and stacks view, the log drawer (snapshot, grep, live tail), log-moment deep links, the read-only VIEWER view and the 390 px phone layout. Sessions are shared per run through a Playwright global setup (the login rate limiter allows 10 logins per 15 minutes), all waits are state-based, and retries are disabled everywhere.
 

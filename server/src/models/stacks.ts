@@ -1,4 +1,4 @@
-import type { ContainerSummary } from "./containers";
+import { parseContainerStatus, type ContainerSummary } from "./containers";
 
 export interface StackSummary {
   name: string;
@@ -36,9 +36,41 @@ export function groupContainersByStack(containers: ContainerSummary[]): {
     const stoppedCount = stackContainers.filter((c: ContainerSummary) => c.state === "exited").length;
     const restartingCount = stackContainers.filter((c: ContainerSummary) => c.state === "restarting").length;
     const pausedCount = stackContainers.filter((c: ContainerSummary) => c.state === "paused").length;
-    
+
+    // Health comes from Docker, not just from running counts:
+    // - a member whose healthcheck fails (or that exited non-zero, or is
+    //   dead) makes the stack unhealthy;
+    // - a crash-looping, paused or health-starting member makes it partial;
+    // - a finished one-shot (exited 0) is a completed job, not a degradation;
+    // - all-exited stacks whose exit codes cannot be parsed keep the legacy
+    //   fallback (nothing running -> unhealthy).
+    const parsed = stackContainers.map((c) => ({
+      state: c.state,
+      health: c.health ?? parseContainerStatus(c.status).health,
+      exitCode: parseContainerStatus(c.status).exitCode,
+    }));
+    const anyUnhealthy = parsed.some(
+      (p) =>
+        p.health === "unhealthy" ||
+        p.state === "dead" ||
+        (p.state === "exited" && p.exitCode !== null && p.exitCode !== 0),
+    );
+    const anyDegraded = parsed.some(
+      (p) =>
+        p.state === "restarting" ||
+        p.state === "paused" ||
+        (p.state === "running" && p.health === "starting"),
+    );
+    const allRunningOrFinished = parsed.every(
+      (p) => p.state === "running" || (p.state === "exited" && p.exitCode === 0),
+    );
+
     let healthStatus: "healthy" | "unhealthy" | "partial" | "unknown";
-    if (runningCount === stackContainers.length) {
+    if (anyUnhealthy) {
+      healthStatus = "unhealthy";
+    } else if (anyDegraded) {
+      healthStatus = "partial";
+    } else if (allRunningOrFinished) {
       healthStatus = "healthy";
     } else if (runningCount === 0) {
       healthStatus = "unhealthy";

@@ -1,5 +1,6 @@
 import { parseContainerInstant } from "../lib/parseDockerStats";
-import { getDockerClientForHost } from "./docker";
+import { mapWithConcurrency } from "../lib/concurrency";
+import { getDockerClientForHost, STATS_CONCURRENCY } from "./docker";
 import { statsCache } from "../lib/ttlCache";
 import type { HostConfig } from "../config/hosts";
 
@@ -33,7 +34,8 @@ async function loadDockerHostStats(host: HostConfig): Promise<HostStats> {
   let blockRead = 0;
   let blockWrite = 0;
 
-  await Promise.all(list.map(async (c: { Id: string }) => {
+  // Bounded concurrency: at most STATS_CONCURRENCY stats calls in flight.
+  await mapWithConcurrency(list, STATS_CONCURRENCY, async (c: { Id: string }) => {
     try {
       const container = client.getContainer(c.Id);
       const raw = await container.stats({ stream: false });
@@ -50,7 +52,7 @@ async function loadDockerHostStats(host: HostConfig): Promise<HostStats> {
       // Skip containers that error during stats collection
       console.warn(`Failed to collect stats for container ${c.Id}:`, err);
     }
-  }));
+  });
 
   // Return normalized numeric stats (never null/undefined)
   return {

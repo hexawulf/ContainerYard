@@ -2,6 +2,7 @@ import { prisma } from "../db/client";
 import { listContainers as listDockerContainers, getContainerStats as getDockerContainerStats } from "./docker";
 import { getCadvisorService } from "./cadvisor";
 import { getHost, listHosts, type HostConfig } from "../config/hosts";
+import { mapWithConcurrency } from "../lib/concurrency";
 import type { ContainerSummary, ContainerStats } from "../models/containers";
 import type { HostSummary } from "@shared/monitoring";
 
@@ -11,6 +12,8 @@ interface MetricsAccumulator {
   hostId: string;
   containerId: string;
   containerName: string;
+  /** UTC hour start of the window these samples belong to (D11: rows carry the hour they measured). */
+  windowStart: Date;
   cpuSamples: number[];
   memorySamples: number[];
   memoryBytesSamples: number[];
@@ -78,24 +81,6 @@ export function computeCounterDelta(previous: number | undefined, current: numbe
   return current;
 }
 
-async function mapWithConcurrency<T>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) return;
-  const maxWorkers = Math.max(1, Math.min(limit, items.length));
-  let cursor = 0;
-
-  const runners = Array.from({ length: maxWorkers }, async () => {
-    while (cursor < items.length) {
-      const idx = cursor++;
-      await worker(items[idx]);
-    }
-  });
-  await Promise.all(runners);
-}
-
 const defaultDeps: MetricsAggregatorDeps = {
   listHosts,
   getHost,
@@ -108,6 +93,11 @@ const defaultDeps: MetricsAggregatorDeps = {
   },
 };
 
+/** UTC hour start of the instant `d` — hour buckets are stored timezone-independent. */
+function startOfUtcHour(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours()));
+}
+
 export class MetricsAggregatorService {
   private interval: NodeJS.Timeout | null = null;
   private collectionInterval: NodeJS.Timeout | null = null;
@@ -117,13 +107,15 @@ export class MetricsAggregatorService {
   private isCollecting = false;
   private readonly deps: MetricsAggregatorDeps;
   private readonly dockerConcurrency: number;
+  private readonly now: () => Date;
 
   constructor(
     deps: MetricsAggregatorDeps = defaultDeps,
-    options: { dockerConcurrency?: number } = {},
+    options: { dockerConcurrency?: number; now?: () => Date } = {},
   ) {
     this.deps = deps;
     this.dockerConcurrency = options.dockerConcurrency ?? DEFAULT_DOCKER_CONCURRENCY;
+    this.now = options.now ?? (() => new Date());
   }
 
   async start() {
@@ -160,6 +152,17 @@ export class MetricsAggregatorService {
       this.interval = null;
     }
     console.log("Metrics aggregator stopped");
+  }
+
+  /**
+   * Saves the accumulated partial hour before a shutdown, so a restart does
+   * not lose the metrics collected so far (D10). No-op when nothing was
+   * collected since the last aggregation.
+   */
+  async flush(): Promise<void> {
+    const hasSamples = Array.from(this.metricsAccumulators.values()).some((a) => a.sampleCount > 0);
+    if (!hasSamples) return;
+    await this.aggregateAndSave();
   }
 
   private startMetricsCollection() {
@@ -240,6 +243,7 @@ export class MetricsAggregatorService {
         hostId: container.hostId,
         containerId: container.id,
         containerName: container.name,
+        windowStart: startOfUtcHour(this.now()),
         cpuSamples: [],
         memorySamples: [],
         memoryBytesSamples: [],
@@ -279,9 +283,6 @@ export class MetricsAggregatorService {
   async aggregateAndSave() {
     if (this.deps === defaultDeps && !prisma) return;
     try {
-      const now = new Date();
-      const aggregatedAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
-
       console.log(`Aggregating metrics for ${this.metricsAccumulators.size} containers...`);
 
       const entries = Array.from(this.metricsAccumulators.entries());
@@ -305,7 +306,9 @@ export class MetricsAggregatorService {
             hostId: accumulator.hostId,
             containerId: accumulator.containerId,
             containerName: accumulator.containerName,
-            aggregatedAt,
+            // D11: the row carries the hour the samples were measured in,
+            // not the hour this aggregation happened to run in.
+            aggregatedAt: accumulator.windowStart,
             avgCpuPercent: avgCpu.toFixed(2),
             maxCpuPercent: maxCpu.toFixed(2),
             avgMemoryPercent: avgMemory.toFixed(2),

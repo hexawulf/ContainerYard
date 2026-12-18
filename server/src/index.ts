@@ -274,5 +274,31 @@ export async function createApp() {
     redisClient.destroy();
   });
 
+  // Graceful shutdown (D10): on SIGTERM/SIGINT flush the partial metrics hour
+  // so a restart loses nothing, stop the background workers, drain the HTTP
+  // server and exit 0 (docker stop then reports exit code 0, not 143).
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log(`Received ${signal}; flushing metrics and shutting down`, "info");
+    void (async () => {
+      try {
+        await metricsAggregator.flush();
+      } catch (error) {
+        log(`Failed to flush metrics during shutdown: ${error}`, "error");
+      }
+      alertWorker.stop();
+      metricsAggregator.stop();
+      if (restartPruneTimer) clearInterval(restartPruneTimer);
+      if (auditPruneTimer) clearInterval(auditPruneTimer);
+      httpServer.close(() => process.exit(0));
+      // Open SSE streams can keep connections alive; never hang past the grace period.
+      setTimeout(() => process.exit(0), 5000).unref();
+    })();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
+
   return { app, httpServer };
 }
