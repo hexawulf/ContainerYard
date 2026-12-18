@@ -86,9 +86,9 @@ Combined logs of every container in a stack. Query: `tail` (default `500`, max `
 
 ## Alerts
 
-- **Notification channels:** `GET /api/alerts/channels` · `POST /api/alerts/channels` · `GET /api/alerts/channels/:id` · `PATCH /api/alerts/channels/:id` · `DELETE /api/alerts/channels/:id` · `POST /api/alerts/channels/:id/test` (rate-limited 10/min). Channel configs are redacted for non-admins; webhook URLs are validated against internal/metadata addresses.
-- **Alert rules:** `GET /api/alerts/rules` · `POST /api/alerts/rules` · `GET /api/alerts/rules/:id` · `PATCH /api/alerts/rules/:id` · `DELETE /api/alerts/rules/:id`.
-- **Alert history:** `GET /api/alerts/history?limit=100` · `POST /api/alerts/history/:id/acknowledge` · `DELETE /api/alerts/history?days=30` (prune old rows).
+- **Notification channels:** `GET /api/alerts/channels` · `POST /api/alerts/channels` · `GET /api/alerts/channels/:id` · `PATCH /api/alerts/channels/:id` · `DELETE /api/alerts/channels/:id` · `POST /api/alerts/channels/:id/test` (rate-limited 10/min). Types are `webhook` and `ntfy` only (the old `email`/`browser` types are rejected with 400; rows that still hold them answer 400 on test). Channel configs are redacted for non-admins; webhook and ntfy URLs are validated against internal/metadata addresses, and ntfy configs need a `topic`.
+- **Alert rules:** `GET /api/alerts/rules` · `POST /api/alerts/rules` · `GET /api/alerts/rules/:id` · `PATCH /api/alerts/rules/:id` · `DELETE /api/alerts/rules/:id`. Condition types: `container_status`, `unhealthy`, `restart_count`, `cpu_percent`, `memory_percent`, `log_pattern`. `containerFilter` must be a JSON object with optional `names`, `images` and `labels` keys — anything else is rejected with 400 and matches nothing in the worker.
+- **Alert history:** `GET /api/alerts/history?limit=100` · `POST /api/alerts/history/:id/acknowledge` · `DELETE /api/alerts/history?days=30` (prune old rows). Rows carry `acknowledgedAt`/`acknowledgedBy` and `resolvedAt` (set when the rule stops triggering; the worker sends one resolved notification).
 
 Reading alerts is open to any signed-in user; changing them requires `ADMIN`. Every change (and every refused attempt, rate-limited per user) is written to the audit log.
 

@@ -77,9 +77,53 @@ test("webhook: a missing url is rejected", async () => {
   await assert.rejects(sendNotification(channel("webhook", {}), "m"));
 });
 
-test("email and browser channels only log (delivery not implemented)", async () => {
-  await sendNotification(channel("email", { to: "ops@example.invalid" }), "m");
-  await sendNotification(channel("browser", {}), "m");
+test("email and browser channels are rejected (7.0: no longer accepted)", async () => {
+  // Changed assertion (was: "only log, delivery not implemented"): 7.0
+  // rejects these types outright instead of pretending to deliver. The old
+  // test proved they did not throw; the new one proves they fail loudly so
+  // the worker can skip old rows without crashing. Documented in
+  // evidence/b5-assertions.md.
+  await assert.rejects(sendNotification(channel("email", { to: "ops@example.invalid" }), "m"), /Unsupported notification type: email/);
+  await assert.rejects(sendNotification(channel("browser", {}), "m"), /Unsupported notification type: browser/);
+});
+
+test("ntfy: posts to {url}/{topic} with title, priority, tags and custom headers", async () => {
+  const before = hits.length;
+  await sendNotification(
+    channel("ntfy", {
+      url: `${base}/`,
+      topic: "ops alerts",
+      title: "ContainerYard",
+      priority: "high",
+      tags: "warning,container",
+      headers: { Authorization: "Bearer tk" },
+    }),
+    "CPU high on web",
+  );
+  assert.equal(hits.length, before + 1);
+  const hit = hits.at(-1)!;
+  assert.equal(hit.path, "/ops%20alerts");
+  assert.equal(hit.body.text, "CPU high on web");
+  assert.equal(hit.headers["title"], "ContainerYard");
+  assert.equal(hit.headers["priority"], "high");
+  assert.equal(hit.headers["tags"], "warning,container");
+  assert.equal(hit.headers["authorization"], "Bearer tk");
+});
+
+test("ntfy: a missing topic or url is a clear error", async () => {
+  await assert.rejects(sendNotification(channel("ntfy", { url: base }), "m"), /needs a url and a topic/);
+  await assert.rejects(sendNotification(channel("ntfy", { topic: "ops" }), "m"), /needs a url and a topic/);
+});
+
+test("ntfy: goes through the SSRF guard like a webhook", async () => {
+  await assert.rejects(
+    sendNotification(channel("ntfy", { url: "http://169.254.169.254/latest", topic: "ops" }), "m"),
+    (e: unknown) => e instanceof Error && e.name === "WebhookBlockedError",
+  );
+});
+
+test("ntfy: a non-2xx answer is an error", async () => {
+  await assert.rejects(sendNotification(channel("ntfy", { url: base, topic: "fail" }), "m"), /status 500/);
 });
 
 test("broken JSON config and unknown types are clear errors", async () => {

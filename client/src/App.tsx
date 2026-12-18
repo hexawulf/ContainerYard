@@ -18,12 +18,23 @@ const NotFound = lazy(() => import("@/pages/not-found"));
 const HostLogs = lazy(() => import("@/pages/HostLogs"));
 const LandingPage = lazy(() => import("@/pages/Landing"));
 const StyleGuidePage = lazy(() => import("@/pages/StyleGuide"));
+const AlertsPage = lazy(() => import("@/pages/Alerts"));
 
 function ProtectedDashboard() {
   return (
     <AuthGate>
       <Layout>
         <Dashboard />
+      </Layout>
+    </AuthGate>
+  );
+}
+
+function ProtectedAlerts() {
+  return (
+    <AuthGate>
+      <Layout>
+        <AlertsPage />
       </Layout>
     </AuthGate>
   );
@@ -73,6 +84,7 @@ function Router() {
           </Layout>
         </Route>
         <Route path="/dashboard" component={ProtectedDashboard} />
+        <Route path="/alerts" component={ProtectedAlerts} />
         <Route path="/hosts/:hostId/logs" component={ProtectedHostLogs} />
         <Route path="/styleguide" component={StyleGuidePage} />
         <Route>
