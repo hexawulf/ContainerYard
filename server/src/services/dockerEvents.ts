@@ -8,13 +8,14 @@ import { log } from "../../vite";
 /**
  * B4/F2: one Docker events connection per host on the server, shared by all
  * browser clients. dockerode's getEvents() resolves with the raw NDJSON
- * response stream, so lines are parsed here. The hub keeps the connection
- * open once started, reconnects with growing backoff when the stream ends
- * (Docker restart, daemon upgrade), and tells subscribers when a gap
- * happened so they can resync. Events are written to the ContainerEvent
- * table (additive, nullable) and start/restart actions are mirrored into
- * ContainerRestart so the existing restart readers keep working; the old
- * polling tracker now only covers hosts without a Docker socket.
+ * response stream, so lines are parsed here. The server starts the hub for
+ * every Docker host at boot: events and restarts are recorded whether or not a
+ * browser is open. The hub reconnects with growing backoff when the stream ends
+ * (Docker restart, daemon upgrade) and tells subscribers when the connection is
+ * lost and when it is back, so they poll in between and then refetch. Events
+ * are written to the ContainerEvent table (additive, nullable) and restarts are
+ * mirrored into ContainerRestart so the existing restart readers keep working;
+ * the old polling tracker now only covers hosts without a Docker socket.
  */
 
 /** One parsed Docker events line (docker sends one JSON object per line). */
@@ -37,10 +38,10 @@ export interface ContainerEventRow {
   createdAt: Date;
 }
 
-/** What subscribers receive: a real event, or a notice that the stream gapped. */
+/** What subscribers receive: an event, or a change of the Docker connection. */
 export type HubNotice =
-  | { type: "event"; event: ContainerEventRow }
-  | { type: "resync" };
+  | { type: "event"; event: ContainerEventRow & { id?: number } }
+  | { type: "connection"; connected: boolean };
 
 /** Minimal stream shape so tests can pass a fake (EventEmitter works). */
 export interface EventStreamLike {
@@ -52,7 +53,8 @@ export interface EventStreamLike {
 export interface DockerEventsHubDeps {
   getHost(hostId: string): HostConfig | undefined;
   openStream(socketPath: string): Promise<EventStreamLike>;
-  saveEvent(row: ContainerEventRow): Promise<void>;
+  /** Returns the id of the stored row, when there is one. */
+  saveEvent(row: ContainerEventRow): Promise<number | undefined>;
   recordRestart(row: { hostId: string; containerId: string; containerName: string }): Promise<void>;
   now?: () => Date;
   /** Injectable timers so tests can prove the backoff took effect. */
@@ -63,8 +65,8 @@ export interface DockerEventsHubDeps {
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 
-/** Actions that mean "this container came up": mirrored into ContainerRestart. */
-const RESTART_ACTIONS = new Set(["start", "restart"]);
+/** Ids of created, never started containers to remember per host. */
+const MAX_FRESH_CONTAINERS = 1000;
 
 /**
  * Lifecycle actions worth storing and broadcasting. Docker also emits
@@ -116,9 +118,9 @@ async function openDockerEventsStream(socketPath: string): Promise<EventStreamLi
   return stream;
 }
 
-async function saveEventRow(row: ContainerEventRow): Promise<void> {
-  if (!prisma) return;
-  await prisma.containerEvent.create({
+async function saveEventRow(row: ContainerEventRow): Promise<number | undefined> {
+  if (!prisma) return undefined;
+  const saved = await prisma.containerEvent.create({
     data: {
       hostId: row.hostId,
       containerId: row.containerId,
@@ -128,6 +130,7 @@ async function saveEventRow(row: ContainerEventRow): Promise<void> {
       createdAt: row.createdAt,
     },
   });
+  return saved.id;
 }
 
 const defaultDeps: DockerEventsHubDeps = {
@@ -152,11 +155,14 @@ interface HostStream {
   reconnectTimer: unknown;
   starting: boolean;
   buffer: string;
+  /** Containers seen as "create" and not started yet: their first start is not a restart. */
+  fresh: Set<string>;
 }
 
 export class DockerEventsHub {
   private readonly deps: DockerEventsHubDeps;
   private readonly hosts = new Map<string, HostStream>();
+  private stopped = false;
 
   constructor(deps: DockerEventsHubDeps = defaultDeps) {
     this.deps = {
@@ -173,8 +179,21 @@ export class DockerEventsHub {
    * no Docker socket (cAdvisor-only hosts have no events).
    */
   subscribe(hostId: string, listener: (notice: HubNotice) => void): (() => void) | null {
+    const entry = this.start(hostId);
+    if (!entry) return null;
+    entry.listeners.add(listener);
+    return () => {
+      entry.listeners.delete(listener);
+    };
+  }
+
+  /**
+   * Open a host's Docker connection without a subscriber. The server calls this
+   * at boot, so the history has no holes while nobody looks at the dashboard.
+   */
+  start(hostId: string): HostStream | null {
     const host = this.deps.getHost(hostId);
-    if (!host?.docker?.socketPath) return null;
+    if (!host?.docker?.socketPath || this.stopped) return null;
     let entry = this.hosts.get(hostId);
     if (!entry) {
       entry = {
@@ -184,19 +203,29 @@ export class DockerEventsHub {
         reconnectTimer: null,
         starting: false,
         buffer: "",
+        fresh: new Set(),
       };
       this.hosts.set(hostId, entry);
     }
-    entry.listeners.add(listener);
     void this.ensureStream(hostId, host.docker.socketPath, entry);
-    return () => {
-      entry.listeners.delete(listener);
-    };
+    return entry;
+  }
+
+  /** Close every Docker connection and stay closed (server shutdown). */
+  stop(): void {
+    this.stopped = true;
+    for (const entry of Array.from(this.hosts.values())) {
+      if (entry.reconnectTimer) this.deps.cancelSchedule!(entry.reconnectTimer);
+      entry.reconnectTimer = null;
+      const stream = entry.stream;
+      entry.stream = null;
+      stream?.destroy?.();
+    }
   }
 
   /** True while the host's Docker events connection is established. */
   isConnected(hostId: string): boolean {
-    return this.hosts.get(hostId)?.stream !== null;
+    return Boolean(this.hosts.get(hostId)?.stream);
   }
 
   private broadcast(entry: HostStream, notice: HubNotice): void {
@@ -214,6 +243,10 @@ export class DockerEventsHub {
     entry.starting = true;
     try {
       const stream = await this.deps.openStream(socketPath);
+      if (this.stopped) {
+        stream.destroy?.();
+        return;
+      }
       entry.stream = stream;
       entry.backoffMs = INITIAL_BACKOFF_MS;
       entry.buffer = "";
@@ -222,6 +255,7 @@ export class DockerEventsHub {
       stream.on("end", onGone);
       stream.on("close", onGone);
       stream.on("error", onGone);
+      this.broadcast(entry, { type: "connection", connected: true });
     } catch (error) {
       log(`Docker events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`, "warn");
       this.scheduleReconnect(hostId, socketPath, entry);
@@ -257,12 +291,14 @@ export class DockerEventsHub {
       attributes: Object.keys(attributes).length > 0 ? JSON.stringify(attributes) : null,
       createdAt: this.deps.now!(),
     };
+    const isRestart = this.countsAsRestart(entry, action, containerId);
+    let id: number | undefined;
     try {
-      await this.deps.saveEvent(row);
+      id = await this.deps.saveEvent(row);
     } catch (error) {
       log(`Failed to save Docker event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
     }
-    if (RESTART_ACTIONS.has(action)) {
+    if (isRestart) {
       try {
         await this.deps.recordRestart({
           hostId,
@@ -273,20 +309,36 @@ export class DockerEventsHub {
         log(`Failed to mirror restart for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
       }
     }
-    this.broadcast(entry, { type: "event", event: row });
+    this.broadcast(entry, { type: "event", event: { ...row, id } });
+  }
+
+  /**
+   * A restart is a start of a container that ran before. `docker restart` sends
+   * both "start" and "restart", so only "start" counts; the first start after
+   * "create" is a new container, not a restart.
+   */
+  private countsAsRestart(entry: HostStream, action: string, containerId: string): boolean {
+    if (action === "create") {
+      if (entry.fresh.size >= MAX_FRESH_CONTAINERS) entry.fresh.clear();
+      entry.fresh.add(containerId);
+    } else if (action === "destroy") {
+      entry.fresh.delete(containerId);
+    }
+    return action === "start" && !entry.fresh.delete(containerId);
   }
 
   private onStreamGone(hostId: string, socketPath: string, entry: HostStream, stream: EventStreamLike): void {
     if (entry.stream !== stream) return; // stale stream, already replaced
     entry.stream = null;
     stream.destroy?.();
-    // Subscribers must resync: events during the gap were lost.
-    this.broadcast(entry, { type: "resync" });
+    // Subscribers poll until the connection is back, then refetch once: events
+    // during the gap are lost.
+    this.broadcast(entry, { type: "connection", connected: false });
     this.scheduleReconnect(hostId, socketPath, entry);
   }
 
   private scheduleReconnect(hostId: string, socketPath: string, entry: HostStream): void {
-    if (entry.reconnectTimer) return;
+    if (entry.reconnectTimer || this.stopped) return;
     const delay = entry.backoffMs;
     entry.backoffMs = Math.min(entry.backoffMs * 2, MAX_BACKOFF_MS);
     entry.reconnectTimer = this.deps.schedule!(() => {

@@ -16,8 +16,10 @@ import { dockerEventsHub, type ContainerEventRow } from "../services/dockerEvent
  *   GET /api/hosts/:hostId/events/stream                SSE. One server-side
  *     Docker connection per host is shared by every subscriber; the stream
  *     ends when the session ends (heartbeat session check, same as the log
- *     follow streams) and sends a "resync" notice when the Docker connection
- *     gapped so the client can refetch.
+ *     follow streams). The first frame, and every later change, is
+ *     `event: connection` with {"connected": boolean} for the server's own
+ *     Docker connection: the client polls while it is false and refetches when
+ *     it is true again.
  *
  * Hosts without a Docker socket (cAdvisor-only) answer 400; the client falls
  * back to polling for them.
@@ -133,13 +135,17 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
   }, DEFAULT_HEARTBEAT_MS);
   req.on("close", closeStream);
 
+  const writeConnection = (connected: boolean) => {
+    res.write(`event: connection\ndata: ${JSON.stringify({ connected })}\n\n`);
+  };
+
   unsubscribe = dockerEventsHub.subscribe(host.id, (notice) => {
     if (closed || res.writableEnded) return;
-    if (notice.type === "resync") {
-      res.write("event: resync\ndata: {}\n\n");
+    if (notice.type === "connection") {
+      writeConnection(notice.connected);
       return;
     }
-    const row = notice.event as ContainerEventRow & { id?: number };
+    const row = notice.event;
     const json: EventJson = {
       id: row.id ?? 0,
       hostId: row.hostId,
@@ -157,7 +163,12 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
     closeStream();
     return;
   }
-  if (closed) unsubscribe();
+  if (closed) {
+    unsubscribe();
+    return;
+  }
+  // Sent at once: without a first write the browser waits for the response headers.
+  writeConnection(dockerEventsHub.isConnected(host.id));
 });
 
 export default r;

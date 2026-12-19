@@ -13,8 +13,10 @@ import { API_BASE } from "@/lib/api";
  * - Before each reconnect the session is probed: 401/403 means the session
  *   ended, so the hook enters "ended" and stops; a 400 from the events
  *   endpoint means the host cannot do events ("unsupported").
- * - A "resync" notice (the server-side Docker connection gapped) refetches
- *   the recent list and calls onResync so the consumer refetches its data.
+ * - The server reports the state of its own Docker connection. While that is
+ *   down the stream is not "live", even though the browser is connected.
+ * - When the stream is live again after any gap, the hook refetches the recent
+ *   list and calls onResync so the consumer refetches its data.
  */
 
 export interface HostEventItem {
@@ -50,6 +52,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
   const eventSourceRef = useRef<EventSource | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef(0);
+  const gapRef = useRef(false);
   const disposedRef = useRef(false);
   const activeRef = useRef(active);
   const hostIdRef = useRef(hostId);
@@ -114,7 +117,20 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
 
     es.addEventListener("open", () => {
       attemptRef.current = 0;
+    });
+
+    es.addEventListener("connection", (event) => {
+      const { connected } = JSON.parse((event as MessageEvent<string>).data) as { connected: boolean };
+      if (!connected) {
+        gapRef.current = true;
+        setState("reconnecting");
+        return;
+      }
       setState("live");
+      if (!gapRef.current) return;
+      gapRef.current = false;
+      void fetchRecent(id);
+      onResyncRef.current?.();
     });
 
     es.addEventListener("event", (event) => {
@@ -127,13 +143,8 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
       }
     });
 
-    es.addEventListener("resync", () => {
-      const current = hostIdRef.current;
-      if (current) void fetchRecent(current);
-      onResyncRef.current?.();
-    });
-
     es.addEventListener("error", () => {
+      gapRef.current = true;
       closeSource();
       if (!activeRef.current || disposedRef.current) return;
       const id2 = hostIdRef.current;
@@ -176,6 +187,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
       return;
     }
     attemptRef.current = 0;
+    gapRef.current = false;
     setRecent([]);
     void fetchRecent(hostId);
     connect();
