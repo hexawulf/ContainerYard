@@ -6,8 +6,17 @@
 // action says so.
 
 import { statsFor } from "./derive";
-import { lineCount, logLine } from "./logs";
+import { firstLineSince, lineCount, logLine } from "./logs";
 import type { DemoAlert, DemoContainer, DemoRule, DemoSeverity, DemoWorld } from "./types";
+
+/**
+ * The worker checks every 30 s. CPU, memory and log rules are sampled at that
+ * pace here too: checked on every read they would fire and resolve all the
+ * time. The other rules only depend on the state and react at once.
+ */
+const CHECK_INTERVAL_MS = 30_000;
+const SAMPLED = new Set(["cpu_percent", "memory_percent", "log_pattern"]);
+const ALERTS_MAX = 500;
 
 const LOG_PATTERN_MAX_LINES = 200;
 const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
@@ -99,6 +108,16 @@ function restartCount(world: DemoWorld, now: number, containerId: string, durati
   return world.restarts.filter((r) => r.containerId === containerId && now - Date.parse(r.at) <= windowMs).length;
 }
 
+/** Close the open alert of one rule and container without a message. */
+export function closeAlert(world: DemoWorld, now: number, key: string): void {
+  const st = world.ruleState[key];
+  if (!st || st.firedAlertId === null) return;
+  const alert = world.alerts.find((a) => a.id === st.firedAlertId);
+  if (alert && !alert.resolvedAt) alert.resolvedAt = new Date(now).toISOString();
+  st.firedAlertId = null;
+  st.holdingSinceMs = null;
+}
+
 /**
  * One evaluation pass over all rules. Pure with respect to time: the same
  * (world, now) gives the same alerts. Fires once and resolves once per
@@ -106,20 +125,19 @@ function restartCount(world: DemoWorld, now: number, containerId: string, durati
  */
 export function tickAlerts(world: DemoWorld, now: number): void {
   for (const rule of world.rules) {
-    if (rule.enabled !== "true") {
-      // A switched-off rule closes its open alert without a new message.
-      for (const [key, st] of Object.entries(world.ruleState)) {
-        if (!key.startsWith(`${rule.id}:`) || st.firedAlertId === null) continue;
-        const alert = world.alerts.find((a) => a.id === st.firedAlertId);
-        if (alert && !alert.resolvedAt) alert.resolvedAt = new Date(now).toISOString();
-        st.firedAlertId = null;
-        st.holdingSinceMs = null;
-      }
-      continue;
+    const covered = rule.enabled === "true" ? ruleContainers(world, rule) : [];
+    // Switched off, filter changed or container gone: the open alert closes.
+    const keys = new Set(covered.map((c) => `${rule.id}:${c.id}`));
+    for (const key of Object.keys(world.ruleState)) {
+      if (key.startsWith(`${rule.id}:`) && !keys.has(key)) closeAlert(world, now, key);
     }
-    for (const container of ruleContainers(world, rule)) {
+    for (const container of covered) {
       const key = `${rule.id}:${container.id}`;
-      const st = (world.ruleState[key] ??= { firedAlertId: null, holdingSinceMs: null, logCursor: 0 });
+      const st = (world.ruleState[key] ??= { firedAlertId: null, holdingSinceMs: null, checkedAtMs: null, logCursor: 0, logRun: null });
+      if (SAMPLED.has(rule.conditionType)) {
+        if (st.checkedAtMs !== null && now - st.checkedAtMs < CHECK_INTERVAL_MS) continue;
+        st.checkedAtMs = now;
+      }
       const threshold = parseFloat(rule.threshold);
       let value: string | number;
       let holds: boolean;
@@ -152,19 +170,20 @@ export function tickAlerts(world: DemoWorld, now: number): void {
           holds = compareValues(value, rule.operator, threshold);
           break;
         case "log_pattern": {
-          const count = lineCount(world, now, container);
-          // Like the worker's LogReadCursor: the first read covers the last
-          // LOG_PATTERN_MAX_AGE_MS of lines (at most LOG_PATTERN_MAX_LINES),
-          // later reads only the lines newer than the cursor.
-          const ageFloor = lineCount(world, Math.max(0, now - LOG_PATTERN_MAX_AGE_MS), container);
-          const from = st.logCursor === 0
-            ? Math.max(Math.max(0, count - LOG_PATTERN_MAX_LINES), Math.min(ageFloor, count))
-            : Math.max(st.logCursor, Math.max(0, count - LOG_PATTERN_MAX_LINES));
+          const count = lineCount(container, now);
+          // Like the worker's LogReadCursor: only lines that are new since the
+          // last check, at most 10 minutes and 200 lines back.
+          const from = Math.max(
+            count - LOG_PATTERN_MAX_LINES,
+            firstLineSince(container, now, now - LOG_PATTERN_MAX_AGE_MS),
+            st.logRun === container.runStartedAt ? st.logCursor : 0,
+          );
           let matches = 0;
           for (let i = from; i < count; i++) {
             if (logLine(world, container, i).includes(rule.threshold)) matches++;
           }
           st.logCursor = count;
+          st.logRun = container.runStartedAt;
           value = matches;
           holds = matches > 0;
           break;
@@ -190,12 +209,10 @@ export function tickAlerts(world: DemoWorld, now: number): void {
           createdAt: new Date(now).toISOString(),
         };
         world.alerts.unshift(alert);
+        if (world.alerts.length > ALERTS_MAX) world.alerts.length = ALERTS_MAX;
         st.firedAlertId = alert.id;
-      } else if (!holds && st.firedAlertId !== null) {
-        const alert = world.alerts.find((a) => a.id === st.firedAlertId);
-        if (alert && !alert.resolvedAt) alert.resolvedAt = new Date(now).toISOString();
-        st.firedAlertId = null;
-        st.holdingSinceMs = null;
+      } else if (!holds) {
+        closeAlert(world, now, key);
       }
     }
   }

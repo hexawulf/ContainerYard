@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page } from "@playwright/test";
@@ -433,6 +434,35 @@ test.describe("B7 list hint and history empty state", () => {
     failHistory = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(errorState).toHaveCount(0);
+  });
+
+  test("the history exports download as CSV and as JSON", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Rows for the chart, so the export buttons are there on a fresh stack; the
+    // exports themselves are answered by the server.
+    const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+    await page.route(
+      (url) => /\/metrics\/history$/.test(url.pathname),
+      (route) =>
+        route.fulfill({
+          json: Array.from({ length: 12 }, (_, i) => ({
+            aggregatedAt: new Date(hour - (11 - i) * 3_600_000).toISOString(),
+            avgCpuPercent: "5", maxCpuPercent: "9", avgMemoryPercent: "20", maxMemoryPercent: "22",
+            avgMemoryBytes: "1000", maxMemoryBytes: "2000",
+            totalNetworkRx: "1", totalNetworkTx: "1", totalBlockRead: "1", totalBlockWrite: "1",
+          })),
+        }),
+    );
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    await page.getByRole("button", { name: /Historical Metrics/i }).click();
+    for (const [format, start] of [["CSV", /^Timestamp,Avg CPU %/], ["JSON", /^\[/]] as const) {
+      const download = page.waitForEvent("download");
+      await page.getByRole("button", { name: format, exact: true }).click();
+      const file = await download;
+      expect(file.suggestedFilename()).toMatch(new RegExp(`^metrics-.*\\.${format.toLowerCase()}$`));
+      expect(fs.readFileSync(await file.path(), "utf8")).toMatch(start);
+    }
   });
 
   test("the time range selector stays usable when the history chart is empty", async ({ page }) => {

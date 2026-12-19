@@ -18,7 +18,7 @@ import {
   statsForAny,
   summaryFor,
 } from "./derive";
-import { hostLogLines, lineCount, logLine, logSnapshot, type LogSnapshotOptions } from "./logs";
+import { hostLog, hostLogTail, logSnapshot, type LogSnapshotOptions } from "./logs";
 import { tickAlerts } from "./alerts";
 import {
   applyAcknowledge,
@@ -47,6 +47,10 @@ function json(status: number, body: unknown): DemoResponse {
 function notFound(path: string): DemoResponse {
   console.error(`[demo] no demo answer for ${path} — answered 404, no request was made`);
   return json(404, { error: "API route not found", path });
+}
+
+function noDocker(hostId: string): DemoResponse {
+  return json(501, { error: `Host ${hostId} has no Docker socket (provider CADVISOR_ONLY)` });
 }
 
 /** The demo answer for one API request. `now` is the injected clock. */
@@ -105,15 +109,15 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     for (const s of stack.containers) {
       const c = findContainer(world, seg[1], s.id);
       if (!c) continue;
-      const count = lineCount(world, now, c);
-      for (let i = Math.max(0, count - Math.ceil(tail / stack.containers.length)); i < count; i++) lines.push(logLine(world, c, i));
+      lines.push(...logSnapshot(world, now, c, { tail: Math.ceil(tail / stack.containers.length), stdout: true, stderr: true }));
     }
     return { status: 200, text: lines.slice(-tail).join("\n") + "\n", contentType: "text/plain; charset=utf-8" };
   }
   if (m === "POST" && seg[0] === "hosts" && seg.length === 5 && seg[2] === "stacks" && seg[4] === "action") {
     const action = (body as { action?: string } | undefined)?.action;
     if (!action || !["start", "stop", "restart", "remove"].includes(action)) return json(400, { error: "Invalid action" });
-    return json(200, applyStackAction(world, now, seg[1], decodeURIComponent(seg[3]), action as "start" | "stop" | "restart" | "remove").json);
+    const r = applyStackAction(world, now, seg[1], decodeURIComponent(seg[3]), action as "start" | "stop" | "restart" | "remove");
+    return json(r.status, r.json);
   }
   if (m === "GET" && seg[0] === "hosts" && seg.length === 3 && seg[2] === "logs") {
     return json(200, hostLogsList(world, now, seg[1]));
@@ -125,22 +129,24 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     }
     const tail = Math.min(5000, Number(q.get("tail")) || 500);
     const grep = q.get("grep") ?? undefined;
-    let lines = hostLogLines(world, now, seg[3]).slice(-tail);
-    if (grep) {
-      let pattern: RegExp | null = null;
-      try { pattern = new RegExp(grep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } catch { pattern = null; }
-      if (pattern) lines = lines.filter((l) => pattern!.test(l));
+    const log = hostLog(world, seg[3]);
+    if (!log) {
+      return json(200, { available: false, reason: "container_missing", message: "The container was removed", details: { containerName: "shop-api-1" } });
     }
+    const lines = hostLogTail(log, now, tail, grep);
     return { status: 200, text: lines.join("\n") + (lines.length ? "\n" : ""), contentType: "text/plain; charset=utf-8", headers: { "x-cy-log-truncated": "false", "x-cy-log-redacted": "0" } };
   }
   if (m === "GET" && seg[0] === "hosts" && seg.length === 3 && seg[2] === "disk") {
-    return json(200, diskFor(world));
+    return seg[1] === DEMO_HOST_LOCAL ? json(200, diskFor(world)) : noDocker(seg[1]);
   }
   if (m === "GET" && seg[0] === "hosts" && seg.length === 4 && seg[2] === "images" && seg[3] === "dangling") {
-    return json(200, danglingFor(world));
+    return seg[1] === DEMO_HOST_LOCAL ? json(200, danglingFor(world)) : noDocker(seg[1]);
   }
   if (m === "POST" && seg[0] === "hosts" && seg.length === 4 && seg[2] === "images" && seg[3] === "cleanup") {
-    return json(200, applyImageCleanup(world, now, seg[1]).json);
+    const ids = (body as { ids?: unknown } | undefined)?.ids;
+    if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === "string")) return json(400, { error: "Invalid image list" });
+    const r = applyImageCleanup(world, now, seg[1], ids);
+    return json(r.status, r.json);
   }
 
   // --- containers of a host ---

@@ -28,8 +28,12 @@ export interface DemoContainer {
   createdAt: string;
   startedAt: string | null;
   exitedAt: string | null;
-  /** Uptime in seconds at the last stop, so the counters freeze instead of resetting. */
-  uptimeAtStopSec: number;
+  /** Start of the current or last run. Stays set after a stop, so the log and the counters keep their place. */
+  runStartedAt: string;
+  /** Pauses of this run; the open one has no end yet. Nothing is logged or counted during a pause. */
+  pauses: { from: number; to: number | null }[];
+  /** Whether the image defines a healthcheck; without one the container never has a health. */
+  healthcheck: boolean;
   exitCode: number | null;
   restartCount: number;
   cpuBase: number;
@@ -149,8 +153,11 @@ interface DemoRuleState {
   firedAlertId: number | null;
   /** When the condition started to hold (ms), for durationMinutes. */
   holdingSinceMs: number | null;
-  /** Log lines already seen by log_pattern rules. */
+  /** Last check (ms) of a sampled rule (CPU, memory, log text). */
+  checkedAtMs: number | null;
+  /** Log lines of this run already seen by log_pattern rules. */
   logCursor: number;
+  logRun: string | null;
 }
 
 export interface DemoWorld {
@@ -178,8 +185,6 @@ export interface DemoWorld {
   users: DemoUser[];
   restarts: { containerId: string; at: string }[];
   removedImageIds: string[];
-  /** Log lines emitted per container id, for the streams. */
-  logCursor: Record<string, number>;
 }
 
 /** One answer of the demo API: JSON body, or plain text with a content type. */

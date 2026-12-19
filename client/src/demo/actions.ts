@@ -5,10 +5,10 @@
 // stream and refetching, never through a special path in a component.
 
 import type { ContainerAction } from "@shared/schema";
-import { tickAlerts } from "./alerts";
+import { closeAlert, tickAlerts } from "./alerts";
 import { DEMO_HOST_LOCAL, DEMO_USER_EMAIL } from "./fleet";
 import { danglingFor, findContainer } from "./derive";
-import type { DemoEvent, DemoWorld } from "./types";
+import type { DemoContainer, DemoEvent, DemoWorld } from "./types";
 
 export interface ActionResult {
   status: number;
@@ -56,6 +56,30 @@ const ACTION_EVENT: Record<string, string> = {
   remove: "destroy",
 };
 
+/** A new run: own log, counters at zero. A start of a container that ran before is a restart (restartTracker). */
+function startRun(world: DemoWorld, iso: string, c: DemoContainer): void {
+  c.restartCount += 1;
+  world.restarts.push({ containerId: c.id, at: iso });
+  c.state = "running";
+  c.startedAt = iso;
+  c.runStartedAt = iso;
+  c.pauses = [];
+  c.exitedAt = null;
+  c.exitCode = null;
+  // Healthy at once instead of after a "starting" phase; a restart by hand keeps what it had.
+  if (c.health === null && c.healthcheck) c.health = "healthy";
+}
+
+function stopRun(iso: string, c: DemoContainer): void {
+  const open = c.pauses.at(-1);
+  if (open && open.to === null) open.to = Date.parse(iso);
+  c.state = "exited";
+  c.exitedAt = iso;
+  c.exitCode = 0;
+  c.startedAt = null;
+  c.health = null;
+}
+
 interface ContainerActionResult {
   success: true;
   action: ContainerAction;
@@ -80,38 +104,14 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
   switch (action) {
     case "start":
       if (c.state === "running") noop = true;
-      else {
-        // A start of a container that ran before is a restart (restartTracker).
-        if (c.exitedAt !== null) {
-          c.restartCount += 1;
-          world.restarts.push({ containerId: c.id, at: iso });
-        }
-        c.state = "running";
-        c.startedAt = iso;
-        c.exitedAt = null;
-        c.exitCode = null;
-        if (c.health === null) c.health = "starting";
-        if (c.kind !== "migrate") setTimeoutSafeHealth(world, now, c);
-      }
+      else startRun(world, iso, c);
       break;
     case "stop":
       if (c.state !== "running" && c.state !== "paused") noop = true;
-      else {
-        c.state = "exited";
-        c.exitedAt = iso;
-        c.exitCode = 0;
-        c.uptimeAtStopSec = c.startedAt ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000) : c.uptimeAtStopSec;
-        c.startedAt = null;
-        c.health = null;
-      }
+      else stopRun(iso, c);
       break;
     case "restart":
-      c.state = "running";
-      c.startedAt = iso;
-      c.exitedAt = null;
-      c.exitCode = null;
-      c.restartCount += 1;
-      world.restarts.push({ containerId: c.id, at: iso });
+      startRun(world, iso, c);
       break;
     case "pause":
       // Docker answers 409 when the container is not running; the route turns
@@ -121,6 +121,7 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
         return { status: 409, json: { error: `Cannot pause ${c.name}: container is not running` } };
       }
       c.state = "paused";
+      c.pauses.push({ from: now, to: null });
       break;
     case "unpause":
       if (c.state !== "paused") {
@@ -128,10 +129,10 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
         return { status: 409, json: { error: `Cannot unpause ${c.name}: container is not paused` } };
       }
       c.state = "running";
+      c.pauses[c.pauses.length - 1].to = now;
       break;
     case "remove":
       // The server removes with force: true, running containers included.
-      resolveAlertsOf(world, now, c.id);
       world.containers = world.containers.filter((x) => x.id !== c.id);
       pushEvent(world, now, c, "destroy");
       pushAudit(world, now, "container.remove", "success", c.name, hostId, "state: removed");
@@ -146,25 +147,6 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
   const result: ContainerActionResult = { success: true, action, name: c.name, state: c.state };
   if (noop) result.noop = true;
   return { status: 200, json: result };
-}
-
-/** Resolve every open alert of a container that no longer exists (worker closeUnchecked). */
-function resolveAlertsOf(world: DemoWorld, now: number, containerId: string): void {
-  for (const [key, st] of Object.entries(world.ruleState)) {
-    if (!key.endsWith(`:${containerId}`) || st.firedAlertId === null) continue;
-    const alert = world.alerts.find((a) => a.id === st.firedAlertId);
-    if (alert && !alert.resolvedAt) alert.resolvedAt = new Date(now).toISOString();
-    st.firedAlertId = null;
-    st.holdingSinceMs = null;
-  }
-}
-
-/** Health recovers shortly after a start, like a real healthcheck. Timers are not used: the state is derived on read. */
-function setTimeoutSafeHealth(world: DemoWorld, now: number, c: { id: string; health: string | null }): void {
-  // Derived, not timed: a started container is "healthy" from the next read on.
-  void world;
-  void now;
-  c.health = "healthy";
 }
 
 /** One stack action: the same action on every container of the project. */
@@ -194,28 +176,17 @@ function applyContainerActionSilently(world: DemoWorld, now: number, hostId: str
   const iso = new Date(now).toISOString();
   switch (action) {
     case "start":
-      if (c.state === "running") break;
-      if (c.exitedAt !== null) {
-        c.restartCount += 1;
-        world.restarts.push({ containerId: c.id, at: iso });
-      }
-      c.state = "running"; c.startedAt = iso; c.exitedAt = null; c.exitCode = null;
-      if (c.health === null) c.health = "starting";
-      if (c.kind !== "migrate") setTimeoutSafeHealth(world, now, c);
+      if (c.state === "running") return;
+      startRun(world, iso, c);
       break;
     case "stop":
-      if (c.state !== "running" && c.state !== "paused") break;
-      c.state = "exited"; c.exitedAt = iso; c.exitCode = 0;
-      c.uptimeAtStopSec = c.startedAt ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000) : c.uptimeAtStopSec;
-      c.startedAt = null; c.health = null;
+      if (c.state !== "running" && c.state !== "paused") return;
+      stopRun(iso, c);
       break;
     case "restart":
-      c.state = "running"; c.startedAt = iso; c.exitedAt = null; c.exitCode = null;
-      c.restartCount += 1;
-      world.restarts.push({ containerId: c.id, at: iso });
+      startRun(world, iso, c);
       break;
     case "remove":
-      resolveAlertsOf(world, now, c.id);
       world.containers = world.containers.filter((x) => x.id !== c.id);
       break;
   }
@@ -254,7 +225,7 @@ export function applyRulePatch(world: DemoWorld, now: number, id: number, body: 
   Object.assign(rule, body, { updatedAt: new Date(now).toISOString() });
   // An edited rule starts its window again, like the worker's holds key.
   for (const key of Object.keys(world.ruleState)) {
-    if (key.startsWith(`${id}:`)) world.ruleState[key] = { ...world.ruleState[key], holdingSinceMs: null };
+    if (key.startsWith(`${id}:`)) world.ruleState[key] = { ...world.ruleState[key], holdingSinceMs: null, checkedAtMs: null };
   }
   pushAudit(world, now, "alert.rule.update", "success", rule.name);
   tickAlerts(world, now);
@@ -266,11 +237,10 @@ export function applyRuleDelete(world: DemoWorld, now: number, id: number): Acti
   // The server uses deleteMany and always answers 200 { success: true }.
   if (!rule) return { status: 200, json: { success: true } };
   world.rules = world.rules.filter((r) => r.id !== id);
-  for (const [key, st] of Object.entries(world.ruleState)) {
-    if (key.startsWith(`${id}:`) && st.firedAlertId !== null) {
-      const alert = world.alerts.find((a) => a.id === st.firedAlertId);
-      if (alert && !alert.resolvedAt) alert.resolvedAt = new Date(now).toISOString();
-    }
+  for (const key of Object.keys(world.ruleState)) {
+    if (!key.startsWith(`${id}:`)) continue;
+    closeAlert(world, now, key);
+    delete world.ruleState[key];
   }
   pushAudit(world, now, "alert.rule.delete", "success", rule.name);
   return { status: 200, json: { success: true } };
@@ -344,14 +314,15 @@ export function applySavedSearchDelete(world: DemoWorld, id: number): ActionResu
   return { status: 200, json: { success: true } };
 }
 
-/** Removal of dangling images: the demo removes them from its list. */
-export function applyImageCleanup(world: DemoWorld, now: number, hostId: string): ActionResult {
-  if (hostId !== DEMO_HOST_LOCAL) return { status: 501, json: { error: `Host ${hostId} is read-only` } };
-  const dangling = danglingFor(world);
-  const results = dangling.images.map((img) => {
-    world.removedImageIds.push(img.id);
-    return { id: img.id, outcome: "removed" as const };
+/** Removal of the dangling images with these ids; one audit row per image, like routes/disk.ts. */
+export function applyImageCleanup(world: DemoWorld, now: number, hostId: string, ids: string[]): ActionResult {
+  if (hostId !== DEMO_HOST_LOCAL) return { status: 501, json: { error: `Host ${hostId} has no Docker socket (provider CADVISOR_ONLY)` } };
+  const dangling = new Set(danglingFor(world).images.map((img) => img.id));
+  const results = ids.map((id) => {
+    const removed = dangling.delete(id);
+    if (removed) world.removedImageIds.push(id);
+    pushAudit(world, now, "image.remove", removed ? "success" : "failure", id, hostId, removed ? "dangling image" : "skipped: not a dangling image");
+    return removed ? { id, outcome: "removed" as const } : { id, outcome: "skipped" as const, reason: "not a dangling image" };
   });
-  pushAudit(world, now, "images.cleanup", "success", `${results.length} dangling images`, hostId, null);
   return { status: 200, json: { results } };
 }

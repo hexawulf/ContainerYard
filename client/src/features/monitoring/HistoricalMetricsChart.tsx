@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchRaw } from "@/lib/api";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, AreaChart, Area } from "recharts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -65,7 +65,8 @@ export function HistoricalMetricsChart({
 
   const exportMutation = useMutation({
     mutationFn: async (format: "csv" | "json") => {
-      const response = await apiFetch(
+      // Raw: apiFetch rejects everything that is not JSON, and this can be CSV.
+      const response = await apiFetchRaw(
         buildMetricsExportPath(hostId, containerId, timeRange, format),
         { credentials: "include" },
       );
