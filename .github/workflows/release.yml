@@ -346,14 +346,17 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+      # The page text comes from the released tag. The weekly refresh and a
+      # republish of an older version would put back an outdated text.
       - name: Sync Docker Hub description
+        if: github.event_name != 'schedule' && needs.tag.outputs.newest == 'true'
         continue-on-error: true
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: 0xwulf/containeryard
-          short-description: Self-hosted Docker observability dashboard with real-time logs, stack actions, and metrics
+          short-description: "Self-hosted Docker observability: live logs, container events, alerts and metrics in one web UI"
           readme-filepath: ./docker/README.md
 
   release:
