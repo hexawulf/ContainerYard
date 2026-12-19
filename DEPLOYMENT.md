@@ -9,7 +9,7 @@ This guide covers deploying ContainerYard in production with **Docker Compose** 
   - [Quick Start (3 Commands)](#quick-start-3-commands)
   - [Host Logs Overlay (Nginx & PM2 Logs)](#host-logs-overlay-nginx--pm2-logs)
   - [Upgrading](#upgrading)
-  - [Upgrading from 6.2 to the 7.0 line, and rolling back](#upgrading-from-62-to-the-70-line-and-rolling-back)
+  - [Upgrading from 6.2 to 7.0, and rolling back](#upgrading-from-62-to-70-and-rolling-back)
   - [Backup & Restore](#backup--restore)
 - [Reverse Proxy (Nginx + TLS)](#reverse-proxy-nginx--tls)
 - [Docker Socket Security](#docker-socket-security)
@@ -37,7 +37,7 @@ Internet / LAN
 │ Docker Compose network (cy-internal)                      │
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │ app (0xwulf/containeryard:6.2.5)                    │  │
+│  │ app (0xwulf/containeryard:7.0.0)                    │  │
 │  │  • uid 1000 (node), tini PID 1, read-only rootfs    │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
@@ -100,8 +100,8 @@ This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/hos
 Use `scripts/docker-deploy.sh` to pull a new version, back up the `cy-data` SQLite database volume, recreate the container, and verify `/health`:
 
 ```bash
-scripts/docker-deploy.sh 6.2.5 --dry-run   # preview actions
-scripts/docker-deploy.sh 6.2.5             # deploy and verify
+scripts/docker-deploy.sh 7.0.0 --dry-run   # preview actions
+scripts/docker-deploy.sh 7.0.0             # deploy and verify
 ```
 
 Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
@@ -113,12 +113,11 @@ gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --deny-self-hosted-runners
 ```
 
-If the check fails, the script stops without changing anything. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys.
+If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys.
 
-### Upgrading from 6.2 to the 7.0 line, and rolling back
+### Upgrading from 6.2 to 7.0, and rolling back
 
-The 7.0 line (in development; see the CHANGELOG `[Unreleased]` section) changes
-the SQLite schema **additively only**: one new table (`ContainerEvent`, with
+Version 7.0 changes the SQLite schema **additively only**: one new table (`ContainerEvent`, with
 nullable payload columns) and two new nullable columns on `AlertHistory`
 (`resolvedAt`, `hostId`). No existing table loses a column and no column
 changes type — the alert tables themselves already existed in 6.2.
@@ -128,12 +127,14 @@ new image and `docker compose up -d`. The entrypoint runs `prisma db push`,
 which adds the new table and columns in place; users, sessions, bookmarks,
 saved searches and metrics keep working. Verify `/health` and sign in.
 
-**Rollback.** Point `CY_TAG` back at the 6.2 image **and set
-`CY_SKIP_DB_PUSH=1` in `.env`** before `docker compose up -d`. The flag is
-required: without it the 6.2 entrypoint would run `prisma db push` with the
-*6.2* schema against the *7.0* database, and `db push` reconciles the database
-to the schema file — it would drop the 7.0-only table and columns along with
-their data (the recorded container events and the alert resolution state). With
+**Rollback.** Set **`CY_SKIP_DB_PUSH=1` in `.env`**, then point `CY_TAG` back at
+the 6.2 image and run `docker compose up -d`, or run
+`scripts/docker-deploy.sh 6.2.5`; the script refuses the rollback while the flag
+is missing. Without the flag the 6.2 entrypoint runs `prisma db push` with the
+*6.2* schema against the *7.0* database. Prisma refuses to drop a table that
+holds data, so the container stops and restarts in a loop; the data stays. Do
+not add the `--accept-data-loss` flag that its message names: it deletes the
+recorded container events and the alert resolution state. With
 `CY_SKIP_DB_PUSH=1` the old image starts without touching the schema; the 6.2
 code simply ignores the extra tables and nullable columns and keeps reading
 its own data. This exact path was tested end to end: the old image created a
@@ -142,7 +143,7 @@ same volume and kept all of them, and the rollback (old image +
 `CY_SKIP_DB_PUSH=1`) signed in again and read them.
 
 When you roll forward again, remove `CY_SKIP_DB_PUSH` so the entrypoint
-applies the schema. Never roll back by deleting the volume — that destroys
+applies the schema (the deploy script checks that too). Never roll back by deleting the volume — that destroys
 users and history.
 
 ### Backup & Restore
@@ -153,12 +154,13 @@ users and history.
 
 **Backup SQLite database:**
 ```bash
-mkdir -p ~/backups/containeryard
+# The copy holds password hashes: keep the folder and the file to yourself.
+mkdir -p ~/backups/containeryard && chmod 700 ~/backups/containeryard
 docker run --rm \
   -v containeryard_cy-data:/data:ro \
   -v "$HOME/backups/containeryard:/backup" \
-  --entrypoint /bin/cp \
-  0xwulf/containeryard:latest -a /data/app.db "/backup/app.db.bak-$(date +%Y%m%d-%H%M%S)"
+  --entrypoint /bin/sh \
+  0xwulf/containeryard:latest -c 'umask 077 && cp /data/app.db "/backup/app.db.bak-$(date +%Y%m%d-%H%M%S)"'
 ```
 
 **Restore SQLite database:**
@@ -294,7 +296,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 If you are currently running ContainerYard under PM2 on `:5008`:
 
 1. Ensure `REDIS_PASSWORD` is set in `.env` (`openssl rand -hex 24`).
-2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 6.2.5`.
+2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.0.0`.
 3. Once verified, remove the legacy PM2 process:
    ```bash
    pm2 delete containeryard-api && pm2 save
