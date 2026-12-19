@@ -9,6 +9,7 @@ This guide covers deploying ContainerYard in production with **Docker Compose** 
   - [Quick Start (3 Commands)](#quick-start-3-commands)
   - [Host Logs Overlay (Nginx & PM2 Logs)](#host-logs-overlay-nginx--pm2-logs)
   - [Upgrading](#upgrading)
+  - [Upgrading from 6.2 to the 7.0 line, and rolling back](#upgrading-from-62-to-the-70-line-and-rolling-back)
   - [Backup & Restore](#backup--restore)
 - [Reverse Proxy (Nginx + TLS)](#reverse-proxy-nginx--tls)
 - [Docker Socket Security](#docker-socket-security)
@@ -113,6 +114,36 @@ gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
 ```
 
 If the check fails, the script stops without changing anything. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys.
+
+### Upgrading from 6.2 to the 7.0 line, and rolling back
+
+The 7.0 line (in development; see the CHANGELOG `[Unreleased]` section) changes
+the SQLite schema **additively only**: one new table (`ContainerEvent`, with
+nullable payload columns) and two new nullable columns on `AlertHistory`
+(`resolvedAt`, `hostId`). No existing table loses a column and no column
+changes type — the alert tables themselves already existed in 6.2.
+
+**Upgrade.** Back up `cy-data` (see Backup & Restore below), set `CY_TAG` to the
+new image and `docker compose up -d`. The entrypoint runs `prisma db push`,
+which adds the new table and columns in place; users, sessions, bookmarks,
+saved searches and metrics keep working. Verify `/health` and sign in.
+
+**Rollback.** Point `CY_TAG` back at the 6.2 image **and set
+`CY_SKIP_DB_PUSH=1` in `.env`** before `docker compose up -d`. The flag is
+required: without it the 6.2 entrypoint would run `prisma db push` with the
+*6.2* schema against the *7.0* database, and `db push` reconciles the database
+to the schema file — it would drop the 7.0-only table and columns along with
+their data (the recorded container events and the alert resolution state). With
+`CY_SKIP_DB_PUSH=1` the old image starts without touching the schema; the 6.2
+code simply ignores the extra tables and nullable columns and keeps reading
+its own data. This exact path was tested end to end: the old image created a
+user, bookmark, saved search, channel and rule, the new image started on the
+same volume and kept all of them, and the rollback (old image +
+`CY_SKIP_DB_PUSH=1`) signed in again and read them.
+
+When you roll forward again, remove `CY_SKIP_DB_PUSH` so the entrypoint
+applies the schema. Never roll back by deleting the volume — that destroys
+users and history.
 
 ### Backup & Restore
 
