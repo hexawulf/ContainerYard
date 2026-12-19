@@ -134,7 +134,7 @@ test("the seeded unhealthy rule fires for monitoring-prometheus-1 with the worke
   assert.match(firing[0].message, /^Alert: Prometheus unhealthy - Container monitoring-prometheus-1 unhealthy is unhealthy \(threshold: == unhealthy\)$/);
 });
 
-test("log stream: lines arrive at a natural pace, and close() clears the timers", async () => {
+test("log stream: the last 100 lines, then only what was printed since, and close() clears the timers", async () => {
   const w = world();
   let now = NOW;
   const env = { world: w, now: () => now };
@@ -148,7 +148,8 @@ test("log stream: lines arrive at a natural pace, and close() clears the timers"
   es.close();
   const atClose = lines.length;
   assert.ok(atClose > 0, "lines arrived");
-  assert.ok(atClose <= 10, `natural pace, not a wall of noise (got ${atClose} lines in 3.2 s; the snapshot has hundreds)`);
+  // 100 lines of history plus one per 1.3 s of the minute that passed.
+  assert.ok(atClose >= 145 && atClose <= 148, `got ${atClose} lines`);
   now = NOW + 600000;
   await new Promise((r) => setTimeout(r, 1600));
   assert.equal(lines.length, atClose, "no lines after close");

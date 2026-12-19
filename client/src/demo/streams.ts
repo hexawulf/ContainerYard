@@ -4,7 +4,7 @@
 // (addEventListener/close); frames are real MessageEvents, so the hooks see
 // exactly what they see from the server.
 
-import { lineCount, logLine } from "./logs";
+import { hostLog, hostLogTail, lineCount, lineFilter, logLine, logSnapshot } from "./logs";
 import { findContainer } from "./derive";
 import type { Clock, DemoWorld } from "./types";
 
@@ -110,53 +110,88 @@ export function openEventStream(env: DemoEnv, url: string): DemoEventSource {
   return es;
 }
 
+/** Like the server (docker.ts streamContainerLogs, hostLogFollowLocal.ts). */
+const CONTAINER_TAIL = 100;
+const HOST_LOG_TAIL_MAX = 500;
+/** A tab that slept for hours does not replay every line it missed. */
+const MAX_CATCH_UP = 500;
+
 /**
- * Open the demo's container log stream. Lines are produced at a natural pace
- * from the same generator as the snapshot, so a restart continues without
- * doubled lines. A stopped container simply stops producing lines (like the
- * real follow stream); a removed container ends the stream with the same
- * error frame the server sends for a 404.
+ * Open a demo log stream: the end of the log at once, then every new line at
+ * the time it is printed. The lines come from the same generator as the
+ * snapshot, so both agree.
  */
 export function openLogStream(env: DemoEnv, url: string): DemoEventSource {
-  const es = new DemoEventSource();
   const u = new URL(url, "https://demo.invalid");
-  const parts = u.pathname.split("/"); // "" api hosts :hostId containers :id logs stream
+  const parts = u.pathname.split("/"); // "" api hosts :hostId (containers :id logs stream | logs :name)
   const hostId = decodeURIComponent(parts[3] ?? "");
-  const containerId = decodeURIComponent(parts[5] ?? "");
-  const grep = u.searchParams.get("grep") ?? undefined;
-  const stdout = u.searchParams.get("stdout") !== "false";
-  const stderr = u.searchParams.get("stderr") !== "false";
-  void stdout;
-  void stderr;
+  const id = decodeURIComponent(parts[5] ?? "");
+  return parts[4] === "logs" ? followHostLog(env, hostId, id, u.searchParams) : followContainer(env, hostId, id, u.searchParams);
+}
 
+/**
+ * A stopped or paused container simply prints nothing; after a start the lines
+ * of the new run follow. A removed container ends the stream with the same
+ * error frame the server sends for a 404.
+ */
+function followContainer(env: DemoEnv, hostId: string, containerId: string, q: URLSearchParams): DemoEventSource {
+  const es = new DemoEventSource();
+  const opts = { grep: q.get("grep") ?? undefined, stdout: q.get("stdout") !== "false", stderr: q.get("stderr") !== "false" };
+  const keep = lineFilter(opts);
+  let run: string | null = null;
+  let cursor = 0;
+  const step = () => {
+    const now = env.now();
+    const c = findContainer(env.world, hostId, containerId);
+    if (!c) {
+      es.dispatch("error", `Container ${containerId} not found`);
+      es.close();
+      return;
+    }
+    const count = lineCount(c, now);
+    if (run === null) {
+      for (const line of logSnapshot(env.world, now, c, { ...opts, tail: CONTAINER_TAIL })) es.dispatch("line", line);
+      cursor = count;
+    } else if (run !== c.runStartedAt) {
+      cursor = 0;
+    }
+    run = c.runStartedAt;
+    for (let i = Math.max(cursor, count - MAX_CATCH_UP); i < count; i++) {
+      const line = logLine(env.world, c, i);
+      if (keep(line)) es.dispatch("line", line);
+    }
+    cursor = count;
+  };
   es.after(0, () => {
     es.dispatch("open");
-    let pattern: RegExp | null = null;
-    if (grep) {
-      try { pattern = new RegExp(grep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"); } catch { pattern = null; }
+    es.every(500, step);
+    step();
+  });
+  return es;
+}
+
+function followHostLog(env: DemoEnv, hostId: string, name: string, q: URLSearchParams): DemoEventSource {
+  const es = new DemoEventSource();
+  const grep = q.get("grep") ?? undefined;
+  let cursor: number | null = null;
+  const step = () => {
+    const now = env.now();
+    const log = hostId === "local" ? hostLog(env.world, name) : null;
+    if (!log) {
+      es.dispatch("error", JSON.stringify({ message: `Log ${name} is not available` }));
+      es.close();
+      return;
     }
-    es.every(700, () => {
-      const now = env.now();
-      const c = findContainer(env.world, hostId, containerId);
-      if (!c) {
-        es.dispatch("error", `Container ${containerId} not found`);
-        es.close();
-        return;
-      }
-      const cursor = env.world.logCursor[containerId] ?? 0;
-      const count = lineCount(env.world, now, c);
-      if (c.state !== "running" && cursor >= count) {
-        // Stopped: the follow stream is silent, like the real one.
-        return;
-      }
-      const end = Math.min(count, cursor + 2);
-      for (let i = cursor; i < end; i++) {
-        const line = logLine(env.world, c, i);
-        if (pattern && !pattern.test(line)) continue;
-        es.dispatch("line", line);
-      }
-      env.world.logCursor[containerId] = end;
-    });
+    const count = log.count(now);
+    const wanted = cursor === null ? Math.min(Number(q.get("tail")) || HOST_LOG_TAIL_MAX, HOST_LOG_TAIL_MAX) : Math.min(count - cursor, MAX_CATCH_UP);
+    // A restart of the app container starts its log again.
+    for (const line of hostLogTail(log, now, wanted < 0 ? count : wanted, grep)) es.dispatch("line", line);
+    cursor = count;
+  };
+  es.after(0, () => {
+    es.dispatch("open");
+    es.every(500, step);
+    step();
   });
   return es;
 }

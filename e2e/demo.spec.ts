@@ -104,6 +104,11 @@ test.describe("demo pages, banner, a11y and network", () => {
       await expect(banner.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
       await scan(page, `${route} light 1440`);
       expect(wrong, `no request may leave the page on ${route}`).toEqual([]);
+      // counts are counts: the seeded host has eight containers
+      if (route === "/demo/system") {
+        await expect(page.getByTestId("disk-table").locator("tr", { hasText: "Containers" })).toContainText("8");
+        await expect(page.getByTestId("disk-table")).not.toContainText(/\d{6}/);
+      }
       // the prometheus alert fires and can be acknowledged on the alerts page
       if (route === "/demo/alerts") {
         await expect(page.getByText(/Prometheus unhealthy/).first()).toBeVisible({ timeout: 15000 });
@@ -112,6 +117,18 @@ test.describe("demo pages, banner, a11y and network", () => {
         await expect(page.getByText(/acknowledged/i).first()).toBeVisible({ timeout: 10000 });
       }
     }
+    // a host log opens and can be followed (still on the host logs page)
+    const errors: string[] = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await page.getByRole("button", { name: "View Logs" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(/GET .* HTTP/).first()).toBeVisible({ timeout: 10000 });
+    await dialog.getByRole("button", { name: "Paused" }).click();
+    await expect(dialog.getByRole("button", { name: "Live" })).toBeVisible();
+    await expect(dialog.getByText(/GET .* HTTP/).first()).toBeVisible({ timeout: 10000 });
+    await expect(dialog.getByTestId("stream-state")).toHaveCount(0);
+    expect(errors).toEqual([]);
+    await page.keyboard.press("Escape");
     // the banner is one line at 1440 px and at most two at 390 px
     const lines = () =>
       page.evaluate(() => {
@@ -208,12 +225,23 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByTestId("log-line").first()).toBeVisible({ timeout: 15000 });
     // live tail adds lines
     await page.getByRole("button", { name: /go live/i }).click();
-    const before = await page.getByTestId("log-line").count();
-    await page.waitForTimeout(3000);
-    expect(await page.getByTestId("log-line").count()).toBeGreaterThan(before);
+    // The list only draws what is visible, so count with the badge: 100 lines
+    // of history at once, then new ones.
+    const received = async () => Number(/Live · (\d+)/.exec(await page.getByText(/Live · \d+ lines/).innerText())?.[1]);
+    await expect.poll(received).toBeGreaterThanOrEqual(100);
+    const before = await received();
+    await expect.poll(received, { timeout: 10000 }).toBeGreaterThan(before);
+    const newest = await page.getByTestId("log-line").last().innerText();
+    expect(Math.abs(Date.now() - Date.parse(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.exec(newest)![0] + "Z")), `the tail shows the present: ${newest}`).toBeLessThan(60_000);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("log-line")).toHaveCount(0);
     await expect(logBtn).toBeFocused({ timeout: 10000 });
+
+    // the metrics export is not JSON and still downloads
+    await page.getByRole("button", { name: /Historical Metrics/i }).click();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "CSV", exact: true }).click();
+    expect((await download).suggestedFilename()).toMatch(/^metrics-.*\.csv$/);
 
     // §5.2: thirty in-app page changes keep at most one log and one event stream
     for (let i = 0; i < 15; i++) {

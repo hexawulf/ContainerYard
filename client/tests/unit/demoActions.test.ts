@@ -140,14 +140,12 @@ test("bookmarks and saved searches work in the tab and reset on reload", () => {
 
 test("dangling image removal removes them from the list", () => {
   const w = world();
-  const before = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as { total: number };
+  const before = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as { total: number; images: Array<{ id: string }> };
   assert.ok(before.total > 0);
-  const r = answer(w, NOW, "POST", "/api/hosts/local/images/cleanup");
+  // the dialog sends the ids it showed (DiskCard.tsx), and only those go
+  const r = answer(w, NOW, "POST", "/api/hosts/local/images/cleanup", { ids: before.images.map((i) => i.id) });
   assert.equal(r.status, 200);
-  // one clean-up removes the oldest ones up to its limit, like the server
-  const after = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as { total: number; images: unknown[] };
-  assert.equal(after.total, 2);
-  answer(w, NOW, "POST", "/api/hosts/local/images/cleanup");
   assert.equal((answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as { total: number }).total, 0);
-  assert.ok(w.audit.some((a) => a.action === "images.cleanup"));
+  assert.equal(w.audit.filter((a) => a.action === "image.remove").length, before.total);
+  assert.equal(answer(w, NOW, "POST", "/api/hosts/local/images/cleanup").status, 400, "no id list, like the server");
 });

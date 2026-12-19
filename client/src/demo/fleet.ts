@@ -5,6 +5,7 @@
 // the name, so a copied log link still opens after a reload.
 
 import type { HostSummary } from "@shared/monitoring";
+import { firstLineSince, lineCount, lineTime, logLine } from "./logs";
 import { hashString, stableId } from "./rng";
 import type { DemoAlert, DemoAudit, DemoBookmark, DemoChannel, DemoContainer, DemoEvent, DemoNasContainer, DemoRule, DemoSavedSearch, DemoUser, DemoWorld } from "./types";
 
@@ -49,10 +50,14 @@ export const DEMO_HOST_LOCAL = "local";
 export const DEMO_HOST_NAS = "nas";
 export const DEMO_USER_EMAIL = "admin@example.com";
 
+/** The migration job ran for twelve seconds, minutes ago. */
+const MIGRATE_START_MIN = 132.4;
+const MIGRATE_END_MIN = 132.2;
+
 function containerFromDef(def: FleetDef, now: number): DemoContainer {
   const id = stableId(def.name);
   const running = def.state === "running";
-  const createdMin = running ? def.upMin + 137 : 132.4 + 60;
+  const createdMin = running ? def.upMin + 137 : MIGRATE_START_MIN + 60;
   return {
     id,
     hostId: DEMO_HOST_LOCAL,
@@ -63,8 +68,10 @@ function containerFromDef(def: FleetDef, now: number): DemoContainer {
     health: def.health,
     createdAt: ago(now, createdMin),
     startedAt: running ? ago(now, def.upMin) : null,
-    exitedAt: running ? null : ago(now, 132),
-    uptimeAtStopSec: running ? 0 : def.upMin * 60,
+    exitedAt: running ? null : ago(now, MIGRATE_END_MIN),
+    runStartedAt: ago(now, running ? def.upMin : MIGRATE_START_MIN),
+    pauses: [],
+    healthcheck: def.health !== null,
     exitCode: running ? null : 0,
     restartCount: def.name === "shop-worker-1" ? 2 : 0,
     cpuBase: def.cpu,
@@ -79,6 +86,14 @@ function containerFromDef(def: FleetDef, now: number): DemoContainer {
       ? { "com.docker.compose.project": def.project, "com.docker.compose.service": def.name.replace(/^(shop|monitoring)-/, "").replace(/-1$/, "") }
       : {},
   };
+}
+
+/** The last "payment provider timeout" line that is at least `min` minutes old. */
+function paymentTimeoutBefore(world: DemoWorld, now: number, min: number): string {
+  const api = world.containers.find((c) => c.kind === "api")!;
+  let i = firstLineSince(api, now, now - min * 60000);
+  while (i > 0 && !logLine(world, api, i).includes("payment provider timeout")) i--;
+  return new Date(lineTime(api, i)).toISOString();
 }
 
 const filt = (name: string) => JSON.stringify({ names: [name] });
@@ -108,8 +123,8 @@ export function createWorld(seed: number, now: number): DemoWorld {
     ev(6, "monitoring-prometheus-1", "health_status: unhealthy", 4),
     ev(5, "shop-worker-1", "start", 131.8),
     ev(4, "shop-worker-1", "die", 132.0),
-    ev(3, "shop-migrate-1", "die", 132.2),
-    ev(2, "shop-migrate-1", "start", 132.4),
+    ev(3, "shop-migrate-1", "die", MIGRATE_END_MIN),
+    ev(2, "shop-migrate-1", "start", MIGRATE_START_MIN),
   ];
 
   const channels: DemoChannel[] = [
@@ -142,7 +157,7 @@ export function createWorld(seed: number, now: number): DemoWorld {
   });
   const alerts: DemoAlert[] = [
     al(3, 1, "monitoring-prometheus-1", "unhealthy is unhealthy (threshold: == unhealthy)", "warning", 2, null, null),
-    al(2, 2, "shop-api-1", `log pattern "payment provider timeout" found 3 times`, "warning", 96, 92, 90),
+    al(2, 2, "shop-api-1", `log pattern "payment provider timeout" found 3 times`, "warning", 96, 92, null),
     al(1, 3, "shop-worker-1", "cpu_percent is 94.2% (threshold: > 90)", "critical", 1570, 1560, 1541),
   ];
 
@@ -157,9 +172,6 @@ export function createWorld(seed: number, now: number): DemoWorld {
     au(1, 1560, "alert.rule.create", "Restart loop"),
   ];
 
-  const bookmarks: DemoBookmark[] = [
-    { id: 1, userId: "u1", containerId: byName("shop-api-1").id, timestamp: ago(now, 92 * 60), note: "payment timeout during deploy", filters: null, createdAt: ago(now, 92 * 60) },
-  ];
   const savedSearches: DemoSavedSearch[] = [
     { id: 1, userId: "u1", name: "Payment errors", description: "timeouts on the api", query: "payment provider timeout", createdAt: ago(now, 8000) },
   ];
@@ -168,7 +180,7 @@ export function createWorld(seed: number, now: number): DemoWorld {
     { id: "u2", email: "viewer@example.com", role: "VIEWER", authMethod: "password", createdAt: ago(now, 39000), updatedAt: ago(now, 38000) },
   ];
 
-  return {
+  const world: DemoWorld = {
     seed,
     bootedAt: now,
     hosts,
@@ -182,10 +194,14 @@ export function createWorld(seed: number, now: number): DemoWorld {
     channelSeq: 2,
     alerts,
     alertSeq: 3,
-    ruleState: { [`1:${byName("monitoring-prometheus-1").id}`]: { firedAlertId: 3, holdingSinceMs: now - 2 * 60000, logCursor: 0 } },
+    ruleState: {
+      [`1:${byName("monitoring-prometheus-1").id}`]: { firedAlertId: 3, holdingSinceMs: null, checkedAtMs: null, logCursor: 0, logRun: null },
+      // The payment errors go on in the log of shop-api-1, so this alert is still open.
+      [`2:${byName("shop-api-1").id}`]: { firedAlertId: 2, holdingSinceMs: null, checkedAtMs: now, logCursor: lineCount(byName("shop-api-1"), now), logRun: byName("shop-api-1").runStartedAt },
+    },
     audit,
     auditSeq: 5,
-    bookmarks,
+    bookmarks: [],
     bookmarkSeq: 1,
     savedSearches,
     savedSearchSeq: 1,
@@ -195,7 +211,10 @@ export function createWorld(seed: number, now: number): DemoWorld {
       { containerId: byName("shop-worker-1").id, at: ago(now, 3) },
     ],
     removedImageIds: [],
-    logCursor: {},
   };
+  const timeout = paymentTimeoutBefore(world, now, 6);
+  const bookmark: DemoBookmark = { id: 1, userId: "u1", containerId: byName("shop-api-1").id, timestamp: timeout, note: "payment timeout during deploy", filters: null, createdAt: ago(now, 5) };
+  world.bookmarks.push(bookmark);
+  return world;
 }
 

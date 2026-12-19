@@ -14,6 +14,7 @@ import type {
   StackSummary,
 } from "@shared/monitoring";
 import type { HistoricalMetricsRow } from "@/features/monitoring/historicalMetricsUtils";
+import { runtimeMs } from "./logs";
 import { randAt, hashString, stableId } from "./rng";
 import { DEMO_HOST_LOCAL, DEMO_HOST_NAS } from "./fleet";
 import type { DemoContainer, DemoNasContainer, DemoWorld } from "./types";
@@ -116,10 +117,8 @@ export function statsFor(world: DemoWorld, now: number, c: DemoContainer): Norma
   const paused = c.state === "paused";
   const k = hashString(c.name) % 97;
   const t = now / 1000;
-  // while stopped the counters stay at their stop-time values, like Docker
-  const sinceStart = c.startedAt
-    ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000)
-    : c.uptimeAtStopSec;
+  // While stopped or paused the counters stay where they are, like Docker.
+  const sinceStart = runtimeMs(c, now) / 1000;
   // A paused container uses no CPU but keeps its memory, like Docker stats.
   const cpu = running ? Math.max(0.1, c.cpuBase * (1 + wave(t, k))) : 0;
   const mem = running || paused ? c.memMB * (1 + wave(t / 4, k) / 4) : 0;
@@ -263,30 +262,35 @@ export function historyFor(world: DemoWorld, now: number, containerId: string, d
   return rows;
 }
 
-export function diskFor(_world: DemoWorld): DiskUsage {
-  const entry = (total: number, active: number | null, size: number, reclaimable: number) => ({ total, active, size, reclaimable });
+/** Disk usage as Docker reports it: total and active are counts, size and reclaimable are bytes. */
+export function diskFor(world: DemoWorld): DiskUsage {
+  const dangling = danglingFor(world).images;
+  const freed = dangling.reduce((sum, img) => sum + (img.uniqueSize ?? 0), 0);
+  const used = new Set(world.containers.map((c) => c.image)).size;
+  const all = world.containers.length;
+  const running = world.containers.filter((c) => c.state === "running").length;
   return {
-    images: entry(6.4e9, 3.1e9, 6.4e9, 1.2e9),
-    containers: entry(2.2e9, 2.2e9, 2.2e9, 0.4e9),
-    volumes: entry(18e9, 9e9, 18e9, 2.1e9),
-    buildCache: entry(3.3e9, null, 3.3e9, 3.3e9),
+    images: { total: 9 + dangling.length, active: used, size: 2.9e9 + freed, reclaimable: (9 - used) * 210e6 + freed },
+    containers: { total: all, active: running, size: all * 31e6, reclaimable: (all - running) * 31e6 },
+    volumes: { total: 5, active: 4, size: 18e9, reclaimable: 2.1e9 },
+    buildCache: { total: 37, active: null, size: 3.3e9, reclaimable: 3.3e9 },
   };
 }
 
 export function danglingFor(world: DemoWorld): DanglingImages {
   const mk = (name: string, daysAgo: number, size: number) => ({
-    id: stableId(`dangling-${name}`),
+    id: `sha256:${stableId(`dangling-${name}`)}`,
     createdAt: new Date(world.bootedAt - daysAgo * 86400000).toISOString(),
     size,
     uniqueSize: Math.round(size * 0.6),
   });
-  const all = [
+  const images = [
     mk("old-api", 40, 184e6),
     mk("old-worker", 33, 176e6),
     mk("scratch", 12, 42e6),
     mk("base-alpine", 90, 8e6),
   ].filter((img) => !world.removedImageIds.includes(img.id));
-  return { total: all.length, images: all.slice(0, 2) };
+  return { total: images.length, images };
 }
 
 export interface DemoHostLogSource {
