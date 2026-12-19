@@ -12,7 +12,17 @@
 
 </div>
 
+👉 **[Try the live demo](https://containeryard.org/demo)** — the full app in your browser with made-up data.
+
 ![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png)
+
+---
+
+## 🎮 Live demo
+
+**[Open the live demo](https://containeryard.org/demo)** and click around the real dashboard: live logs, events, alerts, stacks and metrics, all with made-up data. No account, no install — nothing is sent to a server, and every change stays in your tab and resets on reload.
+
+![Live demo dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.1/demo-dashboard-light.png)
 
 ---
 
