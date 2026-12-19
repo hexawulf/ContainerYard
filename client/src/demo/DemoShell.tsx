@@ -83,7 +83,7 @@ const DemoShell: React.FC<DemoShellProps> = ({ children }) => {
       <ApiStatusBanner />
       <DemoNavbar />
       <DemoBanner />
-      <main id="main-content" className="flex-grow">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex-grow outline-none">{children}</main>
       <Footer plainLinks />
     </div>
   );

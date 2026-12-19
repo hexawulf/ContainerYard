@@ -146,11 +146,30 @@ export function HistoricalMetricsChart({
     );
   }
 
+  // Shared by the chart and the empty state: with an empty chart the range
+  // selector must stay usable, otherwise older data cannot be reached.
+  const timeRangeSelect = (
+    <Select value={timeRange} onValueChange={(value) => setTimeRange(value as MetricsTimeRange)}>
+      <SelectTrigger className="w-[132px] h-8 text-xs" aria-label="Time range">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="1">Last 24 hours</SelectItem>
+        <SelectItem value="7">Last 7 days</SelectItem>
+        <SelectItem value="30">Last 30 days</SelectItem>
+        <SelectItem value="90">Last 90 days</SelectItem>
+      </SelectContent>
+    </Select>
+  );
+
   if (chartData.length === 0) {
     return (
       <Card className="overflow-hidden">
         <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
-          <CardTitle className="text-lg">Historical Metrics</CardTitle>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="text-lg">Historical Metrics</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">{timeRangeSelect}</div>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="h-[300px] flex items-center justify-center px-4 text-center">
@@ -387,17 +406,7 @@ export function HistoricalMetricsChart({
                 Network &amp; Disk
               </TabsTrigger>
             </TabsList>
-            <Select value={timeRange} onValueChange={(value) => setTimeRange(value as MetricsTimeRange)}>
-              <SelectTrigger className="w-[132px] h-8 text-xs" aria-label="Time range">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">Last 24 hours</SelectItem>
-                <SelectItem value="7">Last 7 days</SelectItem>
-                <SelectItem value="30">Last 30 days</SelectItem>
-                <SelectItem value="90">Last 90 days</SelectItem>
-              </SelectContent>
-            </Select>
+            {timeRangeSelect}
             <Select value={chartType} onValueChange={(value) => setChartType(value as "line" | "area")}>
               <SelectTrigger className="w-[116px] h-8 text-xs" aria-label="Chart type">
                 <SelectValue />

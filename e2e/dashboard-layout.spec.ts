@@ -434,4 +434,32 @@ test.describe("B7 list hint and history empty state", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(errorState).toHaveCount(0);
   });
+
+  test("the time range selector stays usable when the history chart is empty", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let requestedRange: string | null = null;
+    await page.route(
+      (url) => /\/metrics\/history$/.test(url.pathname),
+      (route) => {
+        requestedRange = new URL(route.request().url()).searchParams.get("days");
+        return route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+      },
+    );
+    await page.route(
+      (url) => /\/metrics\/history\/first$/.test(url.pathname),
+      (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ firstAggregatedAt: null }) }),
+    );
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    await page.getByRole("button", { name: /Historical Metrics/i }).click();
+    await expect(page.getByTestId("history-empty")).toBeVisible();
+    // The gap: with an empty chart the selector used to disappear, so older
+    // data could not be reached. It must stay visible and switch the range.
+    const range = page.getByLabel("Time range");
+    await expect(range).toBeVisible();
+    await range.click();
+    await page.getByRole("option", { name: "Last 90 days" }).click();
+    await expect(page.getByTestId("history-empty")).toBeVisible();
+    await expect.poll(() => requestedRange).toBe("90");
+  });
 });
