@@ -55,6 +55,37 @@ const CADVISOR_ENDPOINTS = [
   "/subcontainers",
 ];
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
+/** cAdvisor servers (or proxies in front of them) that only take GET. */
+const getOnlyOrigins = new Set<string>();
+const POST_REFUSED = new Set([400, 403, 405, 501]);
+
+/**
+ * Read container data. Without a body cAdvisor sends about 60 samples per
+ * container (14 MB for a small NAS), which can time out over a slow link. Only
+ * the last two are used, so the v1.3 API is asked for two. A server that
+ * refuses the POST is asked with a plain GET, then and from then on.
+ */
+async function requestContainers(url: string): Promise<Response> {
+  const { origin, pathname } = new URL(url);
+  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  // redirect "error": only the configured address is asked.
+  if (pathname.includes("/api/v1.3/") && !getOnlyOrigins.has(origin)) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ num_stats: 2 }),
+      redirect: "error",
+      signal,
+    });
+    if (!POST_REFUSED.has(response.status)) return response;
+    await response.body?.cancel();
+    getOnlyOrigins.add(origin);
+  }
+  return fetch(url, { redirect: "error", signal });
+}
+
 // Error tracking for rate limiting
 const errorLogTimestamps = new Map<string, number[]>();
 const ERROR_LOG_WINDOW_MS = 60000; // 1 minute window
@@ -258,10 +289,7 @@ class CadvisorService {
   private async fetchJson<T>(path: string): Promise<T> {
     const url = this.buildUrl(path);
     try {
-      const response = await fetch(url, { 
-        redirect: "error", // only the configured address is asked
-        signal: AbortSignal.timeout(10000) // 10 second timeout
-      });
+      const response = await requestContainers(url);
       if (!response.ok) {
         throw new HttpError(`cAdvisor request failed: ${response.status}`, response.status);
       }
@@ -447,10 +475,7 @@ type CadStat = {
 
 async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
-  const response = await fetch(`${normalizedBase}/api/v1.3/subcontainers`, {
-    redirect: "error",
-    signal: AbortSignal.timeout(10000),
-  });
+  const response = await requestContainers(`${normalizedBase}/api/v1.3/subcontainers`);
   if (!response.ok) throw new Error(`cAdvisor upstream returned HTTP ${response.status}`);
   const data = await response.json() as CadvisorContainer[];
   
