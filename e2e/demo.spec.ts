@@ -160,11 +160,31 @@ test.describe("demo actions and stream limits (§5)", () => {
 
     await expect(row).toContainText("exited");
     await expect(page.getByText(/6 of 8 containers running/)).toBeVisible({ timeout: 15000 });
+
+    // §5.5 second half, on the same page: remove the exited shop-migrate-1
+    // while nothing selects it; after the confirmed remove the focus must land
+    // in the main region, never on the body (the trigger's row is gone).
+    const migrateRow = page.locator("tr", { hasText: "shop-migrate-1" }).first();
+    await migrateRow.getByRole("button").last().click();
+    await page.getByTestId("button-remove-shop-migrate-1").click({ force: true });
+    const removeConfirm = page.getByTestId("button-confirm-remove");
+    await expect(removeConfirm).toBeVisible({ timeout: 10000 });
+    await removeConfirm.click();
+    await expect(page.getByTestId("dialog-confirm-remove")).toHaveCount(0, { timeout: 10000 });
+    await expect(migrateRow).toHaveCount(0, { timeout: 15000 });
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.tagName ?? ""), { timeout: 5000 })
+      .not.toBe("BODY");
+    const inMain = await page.evaluate(
+      () => document.activeElement instanceof HTMLElement && !!document.activeElement.closest("#main-content"),
+    );
+    expect(inMain, "focus after the confirmed remove is inside #main-content").toBe(true);
     expect(wrong).toEqual([]);
 
     await page.reload();
     await expect(page.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
     await expect(page.locator("tr", { hasText: "shop-db-1" }).first()).toContainText("running");
+    await expect(page.getByText("shop-migrate-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
   });
 
   test("drawer, keyboard and thirty page changes: lines flow, focus returns, streams stay bounded", async ({ page }) => {
@@ -249,7 +269,9 @@ test.describe("demo actions and stream limits (§5)", () => {
   });
 
   test("two demo tabs do not influence each other", async ({ browser }) => {
-    const ctx = await browser.newContext({ baseURL: BASE });
+    // signed-in context so the two loads do not use the anonymous budget; the
+    // demo answers from memory either way (§5.9 covers the signed-out case)
+    const ctx = await browser.newContext({ baseURL: BASE, storageState: ADMIN });
     const a = await ctx.newPage();
     const b = await ctx.newPage();
     await a.goto("/demo");

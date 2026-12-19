@@ -11,6 +11,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - **The README and the Docker Hub page show 7.0 with new screenshots.** The Hub page text is `docker/README.md`; the weekly image refresh and a republish of an older version no longer change it.
 
+### Fixed
+- **The time range selector no longer disappears when the history chart is empty**, so an older range (24 h / 7 d / 30 d / 90 d) can still be picked when the current one has no data.
+- **After a confirmed delete the keyboard focus no longer falls to the page.** When the button that opened the dialog is gone by the time it closes (its row was removed), the focus now lands in the main region.
+- **A 90-day history request no longer loads the whole window in one query.** The rows are read and sent one day at a time, like the CSV/JSON exports; the answer is unchanged.
+
 ## [7.0.1] - 2026-12-19
 
 ### Fixed

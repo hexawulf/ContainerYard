@@ -28,7 +28,22 @@ export function useFocusReturn() {
     event.preventDefault();
     const el = returnTo.current;
     returnTo.current = null;
-    if (el && el.isConnected) el.focus();
+    const main = document.getElementById("main-content");
+    if (el && el.isConnected) {
+      el.focus();
+      // The trigger can be detached right after the close (the confirmed
+      // action removed its row): the focus then falls to <body>, so re-check
+      // once the close has settled and land in the main region instead.
+      const recheck = () => {
+        if ((document.activeElement === document.body || !document.activeElement) && main) main.focus();
+      };
+      setTimeout(recheck, 0);
+      setTimeout(recheck, 150);
+      return;
+    }
+    // The trigger is gone (e.g. its row re-rendered while the dialog was
+    // open): land the focus in the main region instead of on <body>.
+    main?.focus();
   }, []);
 
   return useMemo(

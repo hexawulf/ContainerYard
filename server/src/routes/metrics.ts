@@ -12,8 +12,8 @@ const router = Router();
 
 /**
  * Largest metrics window a request may ask for. Matches the 90-day trend
- * history the schema documents and the UI offers; each request loads every
- * hourly row in the window, so a 365-day window was a memory/CPU sink.
+ * history the schema documents and the UI offers; a request reads the window
+ * one day at a time, so a 365-day window was a memory/CPU sink.
  */
 export const MAX_METRICS_DAYS = 90;
 
@@ -40,7 +40,11 @@ function safeFilenameToken(value: string): string {
   return value.replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 64) || "metrics";
 }
 
-// Get historical metrics for a specific container
+// Get historical metrics for a specific container. The rows are read one day
+// per query and streamed out as JSON, exactly like the exports: many parallel
+// 90-day requests never hold a whole window in memory at once, and the answer
+// is identical to the old single-query answer (hourly rows are unique per
+// container and hour, so the order is the same).
 router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, next) => {
   if (!prisma) return res.json([]);
   try {
@@ -50,18 +54,21 @@ router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
 
-    const metrics = await prisma.containerMetricsHourly.findMany({
-      where: {
-        hostId,
-        containerId,
-        aggregatedAt: { gte: cutoffDate },
-      },
-      orderBy: { aggregatedAt: "asc" },
-    });
-
-    res.json(metrics);
+    res.status(200);
+    res.setHeader("content-type", "application/json; charset=utf-8");
+    res.write("[");
+    let first = true;
+    for await (const rows of hourlyRows({ hostId, containerId }, cutoffDate)) {
+      for (const row of rows) {
+        if (!first) res.write(",");
+        first = false;
+        res.write(JSON.stringify(row));
+      }
+    }
+    res.end("]");
   } catch (error) {
-    next(error);
+    if (res.headersSent) res.end();
+    else next(error);
   }
 });
 
