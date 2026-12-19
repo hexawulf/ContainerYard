@@ -13,7 +13,7 @@
  *    and the request
  *  - IP-literal hosts are checked directly (Node skips `lookup` for them)
  *  - redirects are never followed
- *  - 10 s timeout, response body discarded and capped
+ *  - 10 s in total until the answer's status, response body discarded and capped
  *
  * Configuration (env):
  *  WEBHOOK_ALLOW_PRIVATE=true   allow RFC1918/loopback/CGNAT/ULA targets
@@ -202,20 +202,23 @@ export async function postWebhook(
         method: "POST",
         headers,
         lookup: skipIpChecks ? undefined : guardedLookup(policy),
-        timeout: timeoutMs,
       },
       (res) => {
+        // The status is all that counts. The body is read only to finish the
+        // exchange, and within the same deadline.
+        resolve({ status: res.statusCode ?? 0 });
         let received = 0;
         res.on("data", (c: Buffer) => {
           received += c.length;
           if (received > 64 * 1024) res.destroy();
         });
-        res.on("end", () => resolve({ status: res.statusCode ?? 0 }));
-        res.on("close", () => resolve({ status: res.statusCode ?? 0 }));
-        res.on("error", () => resolve({ status: res.statusCode ?? 0 }));
+        res.on("error", () => undefined); // cut off after the status: already delivered
       },
     );
-    req.on("timeout", () => req.destroy(new Error(`Webhook timed out after ${timeoutMs} ms`)));
+    // A plain timer, not the socket's idle timeout: a receiver that keeps
+    // sending single bytes would reset that one for good.
+    const deadline = setTimeout(() => req.destroy(new Error(`Webhook timed out after ${timeoutMs} ms`)), timeoutMs);
+    req.on("close", () => clearTimeout(deadline));
     req.on("error", reject);
     req.end(payload);
   });

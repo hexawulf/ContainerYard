@@ -263,3 +263,45 @@ test("on a cAdvisor host a stopped container is 'missing'; a replaced one is for
   assert.equal(w.sent.length, 2);
   assert.match(w.sent[1], /^Resolved: r1/);
 });
+
+test("a slow receiver holds up neither the other channels nor the next check", async () => {
+  const { w, worker } = setup();
+  const sent: string[] = [];
+  let release = () => {};
+  const blocked = new Promise<void>((r) => (release = r));
+  Object.assign((worker as unknown as { deps: AlertWorkerDeps }).deps, {
+    send: async (channel: { id: number }, message: string) => {
+      if (channel.id === 1) await blocked;
+      sent.push(`${channel.id} ${message.split(" - ")[0]}`);
+    },
+  });
+  const store = (worker as unknown as { deps: AlertWorkerDeps }).deps.store!;
+  const channel = store.channel.bind(store);
+  store.channel = async (id) => ({ ...(await channel(1))!, id });
+  w.rules = [rule({ id: 1, name: "r1", channelId: 1 }), rule({ id: 2, name: "r2", channelId: 2 })];
+  w.containers.local = [container({ state: "exited" })];
+  const first = worker.checkAlerts();
+  for (let i = 0; i < 100 && sent.length === 0; i++) await new Promise((r) => setImmediate(r));
+  assert.deepEqual(sent, ["2 Alert: r2"]);
+  w.containers.local = [container()];
+  await worker.checkAlerts(); // returns although channel 1 still waits
+  assert.deepEqual(w.rows.map((r) => r.resolved), [true, true]);
+  release();
+  await first;
+  await worker.checkAlerts();
+  assert.deepEqual(sent.slice(1).sort(), ["1 Alert: r1", "1 Resolved: r1", "2 Resolved: r2"]);
+  assert.ok(sent.indexOf("1 Alert: r1") < sent.indexOf("1 Resolved: r1"));
+});
+
+test("a log line that was counted once is not counted again on a host with more than 500 containers", async () => {
+  const { w, check } = setup();
+  w.rules = [rule({ conditionType: "log_pattern", operator: "contains", threshold: "HIT" })];
+  w.containers.local = Array.from({ length: 520 }, (_, i) => container({ id: `c${i}`, name: `c${i}` }));
+  w.logs = "2026-12-19T12:00:01.000000000Z HIT once";
+  w.now = Date.parse("2026-12-19T12:00:10Z");
+  await check();
+  assert.equal(w.rows.length, 520);
+  await check(2); // the same line again is not news, so every alert clears
+  assert.equal(w.rows.length, 520);
+  assert.equal(w.rows.filter((r) => !r.resolved).length, 0);
+});

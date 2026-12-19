@@ -1,5 +1,12 @@
-import { Router } from "express";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { Router, type NextFunction, type Response } from "express";
+import rateLimit from "express-rate-limit";
+import type { ContainerMetricsHourly } from "@prisma/client";
 import { prisma } from "../db/client";
+import { errorInfo } from "../lib/httpError";
+import { rateLimitKey } from "../lib/rateLimitKey";
+import { log } from "../../vite";
 
 const router = Router();
 
@@ -76,143 +83,139 @@ router.get("/:hostId/containers/:containerId/metrics/history/first", async (req,
   }
 });
 
-// Get aggregated metrics summary for all containers
-router.get("/:hostId/metrics/export/csv", async (req, res, next) => {
-  try {
-    const { hostId } = req.params;
-    const days = safeParseInt(req.query.days as string, 7, MAX_METRICS_DAYS);
-    const format = req.query.format || 'csv';
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - days);
-
-    const metrics = prisma
-      ? await prisma.containerMetricsHourly.findMany({
-          where: {
-            hostId,
-            aggregatedAt: { gte: cutoffDate },
-          },
-          orderBy: { aggregatedAt: "asc" },
-        })
-      : [];
-
-    if (format === 'json') {
-      res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="metrics-${safeFilenameToken(hostId)}-${Date.now()}.json"`);
-      res.json(metrics);
-      return;
-    }
-
-    const csvHeader = [
-      'Container ID',
-      'Container Name',
-      'Timestamp',
-      'Avg CPU %',
-      'Max CPU %',
-      'Avg Memory %',
-      'Max Memory %',
-      'Avg Memory (Bytes)',
-      'Max Memory (Bytes)',
-      'Network Rx',
-      'Network Tx',
-      'Block Read',
-      'Block Write',
-      'Sample Count'
-    ].join(',');
-
-    const csvRows = metrics.map((metric) => [
-      escapeCsvField(metric.containerId),
-      escapeCsvField(metric.containerName),
-      escapeCsvField(metric.aggregatedAt.toISOString()),
-      metric.avgCpuPercent,
-      metric.maxCpuPercent,
-      metric.avgMemoryPercent,
-      metric.maxMemoryPercent,
-      metric.avgMemoryBytes,
-      metric.maxMemoryBytes,
-      metric.totalNetworkRx ?? '',
-      metric.totalNetworkTx ?? '',
-      metric.totalBlockRead ?? '',
-      metric.totalBlockWrite ?? '',
-      metric.sampleCount
-    ].join(','));
-
-    const csvContent = [csvHeader, ...csvRows].join('\n');
-
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename="metrics-${safeFilenameToken(hostId)}-${Date.now()}.csv"`);
-    res.send(csvContent);
-  } catch (error) {
-    next(error);
-  }
+const exportRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  keyGenerator: rateLimitKey,
+  max: 20,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { error: "Too many metrics exports. Please wait a minute." },
 });
 
-// Export container-specific metrics as CSV
-router.get("/:hostId/containers/:containerId/metrics/export/csv", async (req, res, next) => {
-  try {
-    const { hostId, containerId } = req.params;
-    const days = safeParseInt(req.query.days as string, 7, MAX_METRICS_DAYS);
-    const format = req.query.format || 'csv';
-
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - days);
-
-    const metrics = prisma
-      ? await prisma.containerMetricsHourly.findMany({
-          where: {
-            hostId,
-            containerId,
-            aggregatedAt: { gte: cutoffDate },
-          },
-          orderBy: { aggregatedAt: "asc" },
-        })
-      : [];
-
-    if (format === 'json') {
-      res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="container-metrics-${safeFilenameToken(containerId)}-${Date.now()}.json"`);
-      res.json(metrics);
-      return;
-    }
-
-    const csvHeader = [
-      'Timestamp',
-      'Avg CPU %',
-      'Max CPU %',
-      'Avg Memory %',
-      'Max Memory %',
-      'Avg Memory (Bytes)',
-      'Max Memory (Bytes)',
-      'Network Rx',
-      'Network Tx',
-      'Block Read',
-      'Block Write',
-      'Sample Count'
-    ].join(',');
-
-    const csvRows = metrics.map((metric) => [
-      escapeCsvField(metric.aggregatedAt.toISOString()),
-      metric.avgCpuPercent,
-      metric.maxCpuPercent,
-      metric.avgMemoryPercent,
-      metric.maxMemoryPercent,
-      metric.avgMemoryBytes,
-      metric.maxMemoryBytes,
-      metric.totalNetworkRx ?? '',
-      metric.totalNetworkTx ?? '',
-      metric.totalBlockRead ?? '',
-      metric.totalBlockWrite ?? '',
-      metric.sampleCount
-    ].join(','));
-
-    const csvContent = [csvHeader, ...csvRows].join('\n');
-
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename="container-metrics-${safeFilenameToken(containerId)}-${Date.now()}.csv"`);
-    res.send(csvContent);
-  } catch (error) {
-    next(error);
+/** Hourly rows since `since`, oldest first, one day per step: a fleet's 90 days never sit in memory at once. */
+async function* hourlyRows(
+  where: { hostId: string; containerId?: string },
+  since: Date,
+): AsyncGenerator<ContainerMetricsHourly[]> {
+  if (!prisma) return;
+  for (let from = since.getTime(), last = false; !last; from += DAY_MS) {
+    last = from + DAY_MS > Date.now();
+    const rows = await prisma.containerMetricsHourly.findMany({
+      where: { ...where, aggregatedAt: { gte: new Date(from), ...(last ? {} : { lt: new Date(from + DAY_MS) }) } },
+      orderBy: [{ aggregatedAt: "asc" }, { id: "asc" }],
+    });
+    if (rows.length > 0) yield rows;
   }
+}
+
+interface ExportFormat {
+  header: string[];
+  line(row: ContainerMetricsHourly): Array<string | number>;
+}
+
+const VALUE_COLUMNS: ExportFormat = {
+  header: [
+    'Timestamp',
+    'Avg CPU %',
+    'Max CPU %',
+    'Avg Memory %',
+    'Max Memory %',
+    'Avg Memory (Bytes)',
+    'Max Memory (Bytes)',
+    'Network Rx',
+    'Network Tx',
+    'Block Read',
+    'Block Write',
+    'Sample Count',
+  ],
+  line: (row) => [
+    escapeCsvField(row.aggregatedAt.toISOString()),
+    row.avgCpuPercent,
+    row.maxCpuPercent,
+    row.avgMemoryPercent,
+    row.maxMemoryPercent,
+    row.avgMemoryBytes,
+    row.maxMemoryBytes,
+    row.totalNetworkRx ?? '',
+    row.totalNetworkTx ?? '',
+    row.totalBlockRead ?? '',
+    row.totalBlockWrite ?? '',
+    row.sampleCount,
+  ],
+};
+
+const HOST_COLUMNS: ExportFormat = {
+  header: ['Container ID', 'Container Name', ...VALUE_COLUMNS.header],
+  line: (row) => [escapeCsvField(row.containerId), escapeCsvField(row.containerName), ...VALUE_COLUMNS.line(row)],
+};
+
+async function* csvChunks(steps: AsyncIterable<ContainerMetricsHourly[]>, format: ExportFormat): AsyncGenerator<string> {
+  yield format.header.join(',');
+  for await (const rows of steps) yield rows.map((row) => `\n${format.line(row).join(',')}`).join('');
+}
+
+async function* jsonChunks(steps: AsyncIterable<ContainerMetricsHourly[]>): AsyncGenerator<string> {
+  let separator = '[';
+  for await (const rows of steps) {
+    yield separator + rows.map((row) => JSON.stringify(row)).join(',');
+    separator = ',';
+  }
+  yield separator === '[' ? '[]' : ']';
+}
+
+/** Sends the rows as a download, at the speed the client reads. */
+async function sendExport(
+  res: Response,
+  next: NextFunction,
+  request: { where: { hostId: string; containerId?: string }; days: unknown; json: boolean; format: ExportFormat; name: string },
+): Promise<void> {
+  try {
+    const since = new Date();
+    since.setDate(since.getDate() - safeParseInt(request.days as string, 7, MAX_METRICS_DAYS));
+    const steps = hourlyRows(request.where, since);
+    // The first step runs before the headers go out, so a broken database still answers 500.
+    const first = await steps.next();
+    const rows = (async function* () {
+      if (!first.done) yield first.value;
+      yield* steps;
+    })();
+
+    res.setHeader('Content-Type', request.json ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${request.name}-${Date.now()}.${request.json ? 'json' : 'csv'}"`);
+    const chunks = request.json ? jsonChunks(rows) : csvChunks(rows, request.format);
+    await pipeline(Readable.from(chunks, { highWaterMark: 1 }), res);
+  } catch (error) {
+    if (!res.headersSent) return next(error);
+    // The client left, or the database failed half way: the download is cut off.
+    if (errorInfo(error).code !== "ERR_STREAM_PREMATURE_CLOSE") log("Metrics export failed", "error", error);
+  }
+}
+
+// Export the metrics of all containers of a host (CSV, or JSON with ?format=json)
+router.get("/:hostId/metrics/export/csv", exportRateLimiter, async (req, res, next) => {
+  const hostId = String(req.params.hostId);
+  await sendExport(res, next, {
+    where: { hostId },
+    days: req.query.days,
+    json: req.query.format === 'json',
+    format: HOST_COLUMNS,
+    name: `metrics-${safeFilenameToken(hostId)}`,
+  });
+});
+
+// Export the metrics of one container
+router.get("/:hostId/containers/:containerId/metrics/export/csv", exportRateLimiter, async (req, res, next) => {
+  const hostId = String(req.params.hostId);
+  const containerId = String(req.params.containerId);
+  await sendExport(res, next, {
+    where: { hostId, containerId },
+    days: req.query.days,
+    json: req.query.format === 'json',
+    format: VALUE_COLUMNS,
+    name: `container-metrics-${safeFilenameToken(containerId)}`,
+  });
 });
 
 export { router as metricsRouter };

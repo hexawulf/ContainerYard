@@ -65,6 +65,20 @@ export interface DockerEventsHubDeps {
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 
+/** Longest events line that is parsed. Docker's own lines are a few kilobytes: mostly the labels. */
+const MAX_EVENT_LINE = 256 * 1024;
+const MAX_ATTRIBUTES = 100;
+const MAX_ATTRIBUTE_VALUE = 1024;
+
+/** Event attributes are the container's labels, so their number and size are up to the image. */
+function boundedAttributes(attributes: Record<string, unknown>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(attributes)
+      .slice(0, MAX_ATTRIBUTES)
+      .map(([key, value]) => [key.slice(0, 255), String(value).slice(0, MAX_ATTRIBUTE_VALUE)]),
+  );
+}
+
 /** Ids of created, never started containers to remember per host. */
 const MAX_FRESH_CONTAINERS = 1000;
 
@@ -155,6 +169,8 @@ interface HostStream {
   reconnectTimer: unknown;
   starting: boolean;
   buffer: string;
+  /** The current line passed MAX_EVENT_LINE: skip up to its end. */
+  skipLine: boolean;
   /** Containers seen as "create" and not started yet: their first start is not a restart. */
   fresh: Set<string>;
 }
@@ -203,6 +219,7 @@ export class DockerEventsHub {
         reconnectTimer: null,
         starting: false,
         buffer: "",
+        skipLine: false,
         fresh: new Set(),
       };
       this.hosts.set(hostId, entry);
@@ -250,6 +267,7 @@ export class DockerEventsHub {
       entry.stream = stream;
       entry.backoffMs = INITIAL_BACKOFF_MS;
       entry.buffer = "";
+      entry.skipLine = false;
       stream.on("data", (chunk) => this.onChunk(hostId, entry, chunk));
       const onGone = () => this.onStreamGone(hostId, socketPath, entry, stream);
       stream.on("end", onGone);
@@ -270,9 +288,14 @@ export class DockerEventsHub {
     while (newline !== -1) {
       const line = entry.buffer.slice(0, newline);
       entry.buffer = entry.buffer.slice(newline + 1);
-      const msg = parseEventLine(line);
+      const msg = entry.skipLine || line.length > MAX_EVENT_LINE ? null : parseEventLine(line);
+      entry.skipLine = false;
       if (msg) void this.handleMessage(hostId, entry, msg);
       newline = entry.buffer.indexOf("\n");
+    }
+    if (entry.buffer.length > MAX_EVENT_LINE) {
+      entry.buffer = "";
+      entry.skipLine = true;
     }
   }
 
@@ -282,7 +305,7 @@ export class DockerEventsHub {
     const action = msg.Action;
     const containerId = eventContainerId(msg);
     if (!action || !containerId || !isTrackedAction(action)) return;
-    const attributes = msg.Actor?.Attributes ?? {};
+    const attributes = boundedAttributes(msg.Actor?.Attributes ?? {});
     const row: ContainerEventRow = {
       hostId,
       containerId,

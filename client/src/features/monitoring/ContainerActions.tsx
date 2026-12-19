@@ -94,7 +94,7 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
 
   const mutation = useMutation({
     mutationFn: async (action: ContainerAction) => {
-      const res = await apiRequest("POST", `/api/hosts/${host!.id}/containers/${container.id}/actions`, { action });
+      const res = await apiRequest("POST", `/api/hosts/${host!.id}/containers/${encodeURIComponent(container.id)}/actions`, { action });
       return (await res.json()) as { state?: string; noop?: boolean };
     },
     onSuccess: (data, action) => {

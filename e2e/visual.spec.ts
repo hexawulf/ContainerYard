@@ -13,7 +13,7 @@ import {
  * machine the tests run on and are reproducible here and in CI.
  *
  * Run via `npm run test:visual` (scripts/test-visual.sh): the script builds
- * the client with a fixed SOURCE_DATE_EPOCH and runs this spec inside the
+ * the client with a fixed build date and version and runs this spec inside the
  * pinned Playwright image whose version matches @playwright/test exactly.
  * Reference images live in e2e/visual-references/ and are committed.
  *

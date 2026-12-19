@@ -94,8 +94,9 @@ export function newestPm2Log(
     if (!rx.test(name)) continue;
     const file = path.join(dir, name);
     try {
-      const { mtimeMs } = fs.statSync(file);
-      if (!best || mtimeMs > best.mtime) best = { file, mtime: mtimeMs };
+      // lstat: a link in the log directory could point at any file.
+      const stat = fs.lstatSync(file);
+      if (stat.isFile() && (!best || stat.mtimeMs > best.mtime)) best = { file, mtime: stat.mtimeMs };
     } catch {
       // vanished between readdir and stat
     }
@@ -123,8 +124,8 @@ export async function newestPm2LogAsync(
       .map(async (name) => {
         const file = path.join(dir, name);
         try {
-          const { mtimeMs } = await fs.promises.stat(file);
-          return { file, mtime: mtimeMs };
+          const stat = await fs.promises.lstat(file);
+          return stat.isFile() ? { file, mtime: stat.mtimeMs } : null;
         } catch {
           return null; // vanished between readdir and stat
         }

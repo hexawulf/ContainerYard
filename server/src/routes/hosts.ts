@@ -16,7 +16,7 @@ import {
 import { getCadvisorService } from "../services/cadvisor";
 import { requireAuth } from "../middleware/auth";
 import { containerDetailForRole, summaryForRole } from "../lib/redact";
-import { acquireSseStreamSlot, isSseSessionValid } from "../lib/sseGuard";
+import { acquireSseStreamSlot, isClientGone, isSseSessionValid, writeSse } from "../lib/sseGuard";
 import type { NormalizedStats } from "@shared/monitoring";
 
 const router = Router();
@@ -164,6 +164,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
     assertDockerContainerRef(containerId);
 
     const userKey = req.session?.user?.id || req.ip || "anon";
+    if (isClientGone(req, res)) return;
     const releaseSlot = acquireSseStreamSlot(userKey);
     if (!releaseSlot) {
       return res.status(429).json({ message: "Too many concurrent log streams" });
@@ -200,7 +201,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
           return;
         }
         if (!res.writableEnded) {
-          res.write(':heartbeat\n\n');
+          writeSse(res, ':heartbeat\n\n');
         }
       });
     }, 15000);
@@ -217,12 +218,12 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
         { stdout, stderr, grep },
         (line) => {
           if (!res.writableEnded) {
-            res.write(`event: line\ndata: ${line.replace(/[\r\n]+/g, " ")}\n\n`);
+            writeSse(res, `event: line\ndata: ${line.replace(/[\r\n]+/g, " ")}\n\n`);
           }
         },
         (err) => {
           if (!res.writableEnded) {
-            res.write(`event: error\ndata: ${err.message.replace(/[\r\n]+/g, " ")}\n\n`);
+            writeSse(res, `event: error\ndata: ${err.message.replace(/[\r\n]+/g, " ")}\n\n`);
           }
           closeStream();
         }
@@ -230,7 +231,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
     } catch (err: unknown) {
       if (!res.writableEnded) {
         const msg = (errorMessage(err) ?? "Stream error").replace(/[\r\n]+/g, " ");
-        res.write(`event: error\ndata: ${msg}\n\n`);
+        writeSse(res, `event: error\ndata: ${msg}\n\n`);
       }
       closeStream();
       return;

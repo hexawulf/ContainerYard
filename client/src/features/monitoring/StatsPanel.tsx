@@ -98,7 +98,14 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
               </div>
               <div>
                 <p className="text-xs uppercase text-muted-foreground">Command</p>
-                <p className="text-sm font-medium break-all">{detail.command || "—"}</p>
+                {/* A whole shell script can be the command: three lines on phone, the rest is in Inspect. */}
+                <p
+                  className="text-sm font-medium break-all line-clamp-3 sm:line-clamp-none"
+                  title={detail.command || undefined}
+                  data-testid="container-command"
+                >
+                  {detail.command || "—"}
+                </p>
               </div>
             </div>
 

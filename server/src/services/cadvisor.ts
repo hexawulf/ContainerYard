@@ -259,10 +259,11 @@ class CadvisorService {
     const url = this.buildUrl(path);
     try {
       const response = await fetch(url, { 
+        redirect: "error", // only the configured address is asked
         signal: AbortSignal.timeout(10000) // 10 second timeout
       });
       if (!response.ok) {
-        throw new HttpError(`cAdvisor request failed: ${response.status} ${response.statusText}`, response.status);
+        throw new HttpError(`cAdvisor request failed: ${response.status}`, response.status);
       }
       return (await response.json()) as T;
     } catch (error: unknown) {
@@ -294,6 +295,7 @@ class CadvisorService {
           const url = this.buildUrl(endpoint);
           const response = await fetch(url, { 
             method: 'HEAD',
+            redirect: "error",
             signal: AbortSignal.timeout(5000)
           });
           
@@ -446,6 +448,7 @@ type CadStat = {
 async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
   const response = await fetch(`${normalizedBase}/api/v1.3/subcontainers`, {
+    redirect: "error",
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error(`cAdvisor upstream returned HTTP ${response.status}`);

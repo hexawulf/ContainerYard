@@ -1,6 +1,6 @@
 import { spawn } from "child_process";
 import readline from "readline";
-import { acquireSseStreamSlot } from "../lib/sseGuard";
+import { acquireSseStreamSlot, isClientGone, writeSse } from "../lib/sseGuard";
 import { sanitizeSseLine, type FollowContext } from "./hostLogShared";
 
 /** Live tail of a local log file via `tail -F`, as Server-Sent Events.
@@ -8,6 +8,7 @@ import { sanitizeSseLine, type FollowContext } from "./hostLogShared";
 export async function followLocalFile(ctx: FollowContext, localFile: string): Promise<void> {
   const { req, res, options, keep, heartbeatMs, checkSseSession } = ctx;
   const userKey = req.session?.user?.id || req.ip || "anon";
+  if (isClientGone(req, res)) return;
   const releaseSlot = acquireSseStreamSlot(userKey);
   if (!releaseSlot) {
     res.status(429).json({ message: "Too many concurrent log streams" });
@@ -35,12 +36,12 @@ export async function followLocalFile(ctx: FollowContext, localFile: string): Pr
   const lines = readline.createInterface({ input: child.stdout });
   lines.on("line", (line) => {
     if (line && keep(line) && !res.writableEnded) {
-      res.write(`event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
+      writeSse(res, `event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
     }
   });
   child.on("error", (err) => {
     if (!res.writableEnded) {
-      res.write(`event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
+      writeSse(res, `event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
     }
     closeStream();
   });
@@ -53,7 +54,7 @@ export async function followLocalFile(ctx: FollowContext, localFile: string): Pr
         closeStream();
         return;
       }
-      if (!res.writableEnded) res.write(":heartbeat\n\n");
+      if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, heartbeatMs);
   req.on("close", closeStream);

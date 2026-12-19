@@ -11,6 +11,9 @@ interface RestartEvent {
   currentState: string;
 }
 
+/** Containers whose last state is remembered; the ones not seen for longest go first. */
+const TRACKED_CONTAINERS_MAX = 5000;
+
 class RestartTrackerService {
   private trackedContainers = new Map<string, string>(); // containerKey -> state
 
@@ -42,7 +45,12 @@ class RestartTrackerService {
         }
       }
 
+      this.trackedContainers.delete(containerKey); // moves it to the end
       this.trackedContainers.set(containerKey, currentState);
+    }
+    const surplus = this.trackedContainers.size - TRACKED_CONTAINERS_MAX;
+    if (surplus > 0) {
+      for (const key of Array.from(this.trackedContainers.keys()).slice(0, surplus)) this.trackedContainers.delete(key);
     }
 
     return restartEvents;

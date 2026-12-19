@@ -17,6 +17,9 @@ export interface AuditEntry {
   detail?: string;
 }
 
+/** Longest stored texts. Parts of an entry can come straight from a request that was refused. */
+const MAX_ACTION = 64;
+const MAX_FIELD = 255;
 const MAX_DETAIL = 1000;
 
 export async function recordAudit(req: Request, entry: AuditEntry): Promise<void> {
@@ -25,10 +28,10 @@ export async function recordAudit(req: Request, entry: AuditEntry): Promise<void
   try {
     await prisma.auditLog.create({
       data: {
-        action: entry.action,
+        action: entry.action.slice(0, MAX_ACTION),
         outcome: entry.outcome,
-        hostId: entry.hostId ?? null,
-        target: entry.target ?? null,
+        hostId: entry.hostId?.slice(0, MAX_FIELD) ?? null,
+        target: entry.target?.slice(0, MAX_FIELD) ?? null,
         detail: entry.detail ? entry.detail.slice(0, MAX_DETAIL) : null,
         userId: user?.id ?? null,
         userEmail: user?.email ?? null,
@@ -36,7 +39,7 @@ export async function recordAudit(req: Request, entry: AuditEntry): Promise<void
       },
     });
   } catch (error) {
-    log(`Failed to write audit log (${entry.action})`, "error", error);
+    log(`Failed to write audit log (${entry.action.slice(0, MAX_ACTION)})`, "error", error);
   }
 }
 

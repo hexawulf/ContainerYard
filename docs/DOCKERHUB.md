@@ -2,9 +2,7 @@
 
 This file holds the text for the Docker Hub repository description of
 [`0xwulf/containeryard`](https://hub.docker.com/r/0xwulf/containeryard).
-**It is a draft for the next release and has not been published.** The image
-available on Docker Hub today is 6.2.5; paste this text onto the Hub only when
-that release is tagged. The image guide with tags and hardening details stays
+It describes 7.0. The text on the Hub is updated by hand after a release. The image guide with tags and hardening details stays
 in [docker/README.md](../docker/README.md).
 
 ---

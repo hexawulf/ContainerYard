@@ -1,4 +1,4 @@
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { prisma } from "../db/client";
 import { isAuthDisabled } from "./authDisabled";
 import { getFirebaseAllowedEmails, isFirebaseEnabled } from "../services/firebaseAuth";
@@ -31,6 +31,33 @@ export function acquireSseStreamSlot(
       activeStreamsByUser.set(userKey, next);
     }
   };
+}
+
+/**
+ * True when the client disconnected before the handler got this far. "close"
+ * has fired by then, so a listener registered now would never run: the slot
+ * and whatever the stream starts would be held until the process ends. Check
+ * it in the same tick as the listener is registered.
+ */
+export function isClientGone(req: Request, res: Response): boolean {
+  return res.destroyed || req.socket?.destroyed === true;
+}
+
+/** Bytes a stream may queue for a client that does not keep up. */
+export const MAX_SSE_BACKLOG_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Writes one SSE frame. A client that stops reading is disconnected once its
+ * backlog passes the limit, so it cannot grow the server's memory; an
+ * EventSource reconnects by itself.
+ */
+export function writeSse(res: Response, frame: string): void {
+  if (res.writableEnded || res.destroyed) return;
+  if (res.writableLength > MAX_SSE_BACKLOG_BYTES) {
+    res.destroy();
+    return;
+  }
+  res.write(frame);
 }
 
 export function getActiveSseStreamCount(userKey: string): number {

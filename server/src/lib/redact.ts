@@ -82,6 +82,20 @@ export function containerDetailForRole(detail: ContainerDetail, role: string | u
   };
 }
 
+/** A rule's filter can name label values; non-admins see only the values labelsForRole() shows elsewhere. */
+export function alertRuleForRole<T extends { containerFilter: string | null }>(rule: T, role: string | undefined): T {
+  if (role === "ADMIN" || rule.containerFilter === null) return rule;
+  let filter: unknown;
+  try {
+    filter = JSON.parse(rule.containerFilter);
+  } catch {
+    return { ...rule, containerFilter: "{}" };
+  }
+  if (filter === null || typeof filter !== "object" || !("labels" in filter)) return rule;
+  const labels = labelsForRole(filter.labels as Record<string, string>, role);
+  return { ...rule, containerFilter: JSON.stringify({ ...filter, labels }) };
+}
+
 function hideValues(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(hideValues);
   if (value !== null && typeof value === "object") {

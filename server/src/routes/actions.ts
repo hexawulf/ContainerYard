@@ -36,7 +36,7 @@ function requireAdminAudited(req: Request, res: Response, next: NextFunction) {
   if (!user) return res.status(401).json({ error: "Authentication required" });
   if (user.role !== "ADMIN") {
     void recordAudit(req, {
-      action: `container.${String(req.body?.action ?? "unknown")}`,
+      action: `container.${String(req.body?.action ?? "unknown").slice(0, 32)}`,
       outcome: "denied",
       hostId: String(req.params.hostId ?? ""),
       target: String(req.params.containerId ?? ""),
