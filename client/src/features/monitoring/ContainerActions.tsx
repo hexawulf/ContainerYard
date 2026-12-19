@@ -257,7 +257,7 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
                   data-testid={`button-${action}-${container.name}`}
                   disabled={mutation.isPending}
                   className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent ${
-                    action === "remove" ? "text-destructive" : "text-foreground"
+                    action === "remove" ? "text-status-danger" : "text-foreground"
                   }`}
                   onClick={() => run(action)}
                 >

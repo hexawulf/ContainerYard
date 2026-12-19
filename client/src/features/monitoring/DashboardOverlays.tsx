@@ -18,6 +18,7 @@ interface DashboardOverlaysProps {
   jumpMetric: "cpu" | "mem" | "net" | null;
   jumpGrep: string | null;
   onLogsOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
   inspectContainerId: string | null;
   inspectContainer: ContainerSummary | undefined;
   onInspectOpenChange: (open: boolean) => void;
@@ -41,6 +42,7 @@ export function DashboardOverlays({
   jumpMetric,
   jumpGrep,
   onLogsOpenChange,
+  onCloseAutoFocus,
   inspectContainerId,
   inspectContainer,
   onInspectOpenChange,
@@ -76,6 +78,7 @@ export function DashboardOverlays({
             initialJumpTimestamp: jumpTimestamp,
             initialJumpMetric: jumpMetric,
             initialGrep: jumpGrep,
+            onCloseAutoFocus,
           }}
         />
       )}
@@ -90,6 +93,7 @@ export function DashboardOverlays({
             container: containerDetail?.id === inspectContainerId ? containerDetail : null,
             containerName: inspectContainer?.name,
             isLoading: detailLoading || containerDetail?.id !== inspectContainerId,
+            onCloseAutoFocus,
           }}
         />
       )}

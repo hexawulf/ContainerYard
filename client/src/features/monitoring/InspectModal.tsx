@@ -18,9 +18,10 @@ interface InspectModalProps {
   container: ContainerDetail | null;
   containerName?: string;
   isLoading?: boolean;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function InspectModal({ open, onOpenChange, container, containerName, isLoading }: InspectModalProps) {
+export function InspectModal({ open, onOpenChange, container, containerName, isLoading, onCloseAutoFocus }: InspectModalProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
@@ -42,7 +43,7 @@ export function InspectModal({ open, onOpenChange, container, containerName, isL
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[80vh]">
+      <DialogContent className="max-w-4xl max-h-[80vh]" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Inspect Container</DialogTitle>
           <DialogDescription>

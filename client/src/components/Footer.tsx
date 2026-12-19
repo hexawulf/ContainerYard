@@ -18,7 +18,7 @@ const Footer: React.FC = () => {
         <div className="flex items-center gap-5">
           <Link
             href="/styleguide"
-            className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:text-sm"
+            className="inline-flex min-h-6 items-center text-xs font-medium text-muted-foreground transition-colors hover:text-foreground sm:text-sm"
           >
             Style Guide
           </Link>

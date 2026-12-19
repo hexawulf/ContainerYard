@@ -19,6 +19,7 @@ import { shortId } from "@/lib/auditLabels";
 import { errorMessage } from "@/lib/errors";
 import { apiRequest } from "@/lib/queryClient";
 import { formatBytes, formatRelativeTime } from "@/lib/utils";
+import { useFocusReturn } from "@/lib/focusReturn";
 import type { DanglingImage, DanglingImages, DiskUsage, HostSummary, ImageCleanupResult } from "@shared/monitoring";
 
 const ROWS: Array<{ key: keyof DiskUsage; label: string; active: string }> = [
@@ -51,7 +52,10 @@ export function DiskCard({ host }: { host: HostSummary }) {
     void dangling.refetch();
   };
 
+  // B8: give focus back to the preview button when the dialog closes.
+  const focusReturn = useFocusReturn();
   const openPreview = async () => {
+    focusReturn.capture();
     setBusy(true);
     const { data, error } = await dangling.refetch();
     setBusy(false);
@@ -180,7 +184,7 @@ export function DiskCard({ host }: { host: HostSummary }) {
       </CardContent>
 
       <AlertDialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
-        <AlertDialogContent data-testid="dialog-cleanup">
+        <AlertDialogContent data-testid="dialog-cleanup" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {plural(preview?.images.length ?? 0, "dangling image")}</AlertDialogTitle>
             <AlertDialogDescription>

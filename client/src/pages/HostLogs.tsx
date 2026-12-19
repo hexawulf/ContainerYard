@@ -204,7 +204,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
 
     if (error) {
       return (
-        <div className="text-destructive text-sm">
+        <div className="text-status-danger text-sm">
           Error loading logs: {(error as Error).message}
         </div>
       );
@@ -214,9 +214,9 @@ export default function HostLogs({ hostId }: { hostId: string }) {
       return (
         <Card className="border-destructive/50" data-testid="hostlogs-error">
           <CardContent className="p-6 flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+            <AlertCircle className="h-5 w-5 text-status-danger shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="text-sm font-medium text-destructive">
+              <p className="text-sm font-medium text-status-danger">
                 {hostLogReasonMessage(data?.reason, data?.message)}
               </p>
               {data?.reason && (
@@ -265,7 +265,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                 return (
                   <Card
                     key={log.name}
-                    className={!log.exists ? "opacity-60" : ""}
+                    className={!log.exists ? "border-dashed" : ""}
                   >
                     <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
                       <div className="flex items-start justify-between gap-2">

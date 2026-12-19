@@ -14,7 +14,7 @@ import type {
 } from "@shared/monitoring";
 import { HostSwitcher } from "@/features/monitoring/HostSwitcher";
 import { MetricsWidgets } from "@/features/monitoring/MetricsWidgets";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { List, Layers } from "lucide-react";
 import { ensureArray } from "@/lib/utils";
 import {
@@ -39,6 +39,7 @@ import { usePersistentFilters } from "@/features/monitoring/usePersistentFilters
 import { useHostEvents } from "@/hooks/useHostEvents";
 import type { HostEventItem } from "@/hooks/useHostEvents";
 import { useStatsHistory } from "@/features/monitoring/useStatsHistory";
+import { useFocusReturn } from "@/lib/focusReturn";
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -46,6 +47,23 @@ export default function Dashboard() {
   const [selectedContainerId, setSelectedContainerId] = useState<string | null>(null);
   const [logsContainerId, setLogsContainerId] = useState<string | null>(null);
   const [inspectContainerId, setInspectContainerId] = useState<string | null>(null);
+  // B8: remember the control that opened an overlay and give focus back to it
+  // when the overlay closes (Radix's own restore can target a detached node).
+  const focusReturn = useFocusReturn();
+  const openLogs = useCallback(
+    (containerId: string | null) => {
+      if (containerId) focusReturn.capture();
+      setLogsContainerId(containerId);
+    },
+    [focusReturn],
+  );
+  const openInspect = useCallback(
+    (containerId: string | null) => {
+      if (containerId) focusReturn.capture();
+      setInspectContainerId(containerId);
+    },
+    [focusReturn],
+  );
   const [showHistoricalMetrics, setShowHistoricalMetrics] = useState(false);
   
   // Jump state for Metric-to-Log Quick Jump & shareable Log Moment deep links
@@ -180,9 +198,10 @@ export default function Dashboard() {
       setJumpTimestamp(moment.timestamp);
       setJumpMetric(null);
       setJumpGrep(moment.filters);
+      focusReturn.capture();
       setLogsContainerId(match.id);
     },
-    [],
+    [focusReturn],
   );
   const { pendingLogMoment } = useLogMomentDeepLink(containers, selectedHostId, handleLogMomentResolved);
 
@@ -301,7 +320,7 @@ export default function Dashboard() {
 
   const handleInspectClick = (containerId: string) => {
     setSelectedContainerId(containerId);
-    setInspectContainerId(containerId);
+    openInspect(containerId);
   };
 
   const handleHostChange = (hostId: string) => {
@@ -319,7 +338,7 @@ export default function Dashboard() {
     if (selectedContainerId) {
       setJumpTimestamp(timestamp);
       setJumpMetric(metric || null);
-      setLogsContainerId(selectedContainerId);
+      openLogs(selectedContainerId);
     }
   };
 
@@ -369,22 +388,21 @@ export default function Dashboard() {
       )}
 
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "containers" | "stacks")}>
         <Card className="overflow-hidden min-w-0">
           <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="text-lg">Hosts</CardTitle>
-              <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "containers" | "stacks")}>
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="containers" className="gap-1.5 text-xs sm:text-sm">
-                    <List className="h-3.5 w-3.5" />
-                    Containers
-                  </TabsTrigger>
-                  <TabsTrigger value="stacks" className="gap-1.5 text-xs sm:text-sm">
-                    <Layers className="h-3.5 w-3.5" />
-                    Stacks
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="containers" className="gap-1.5 text-xs sm:text-sm">
+                  <List className="h-3.5 w-3.5" />
+                  Containers
+                </TabsTrigger>
+                <TabsTrigger value="stacks" className="gap-1.5 text-xs sm:text-sm">
+                  <Layers className="h-3.5 w-3.5" />
+                  Stacks
+                </TabsTrigger>
+              </TabsList>
             </div>
             <HostSwitcher
               hosts={hosts}
@@ -395,6 +413,7 @@ export default function Dashboard() {
           </CardHeader>
           <Separator />
           <CardContent className="p-0">
+              <TabsContent value="containers" forceMount className="mt-0 data-[state=inactive]:hidden">
               {viewMode === "containers" && (
               <>
               <FilterSortToolbar
@@ -416,12 +435,14 @@ export default function Dashboard() {
                   onSelect: setSelectedContainerId,
                   statsByContainer: latestStatsByContainer,
                   isLoading: containersLoading,
-                  onLogsClick: setLogsContainerId,
+                  onLogsClick: openLogs,
                   onInspectClick: handleInspectClick,
                 }}
               />
               </>
               )}
+              </TabsContent>
+              <TabsContent value="stacks" forceMount className="mt-0 data-[state=inactive]:hidden">
               {viewMode === "stacks" && selectedHostId && (
                 <div className="p-4">
                   <LazyPart
@@ -432,15 +453,17 @@ export default function Dashboard() {
                       hostId: selectedHostId,
                       host: hosts.find((h) => h.id === selectedHostId) || null,
                       onContainerSelect: setSelectedContainerId,
-                      onLogsClick: setLogsContainerId,
+                      onLogsClick: openLogs,
                       onInspectClick: handleInspectClick,
                       selectedContainerId,
                     }}
                   />
                 </div>
               )}
+              </TabsContent>
           </CardContent>
         </Card>
+        </Tabs>
 
         <div className="lg:sticky lg:top-20 min-w-0">
           <DashboardSideColumn
@@ -467,6 +490,7 @@ export default function Dashboard() {
         jumpTimestamp={jumpTimestamp}
         jumpMetric={jumpMetric}
         jumpGrep={jumpGrep}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
         onLogsOpenChange={(open) => {
           if (!open) {
             setLogsContainerId(null);

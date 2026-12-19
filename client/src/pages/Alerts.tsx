@@ -32,6 +32,7 @@ import { Switch } from "@/components/ui/switch";
 import { apiRequest, getQueryFn } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { channelConfig, filterNames, otherFilterParts, parseConfig, withNames } from "@/lib/alertForms";
+import { useFocusReturn } from "@/lib/focusReturn";
 import type { AlertConditionType, NotificationChannelType } from "@shared/schema";
 
 /**
@@ -122,6 +123,20 @@ export default function AlertsPage() {
   const [channelDialog, setChannelDialog] = useState<Channel | "new" | null>(null);
   const [ruleDialog, setRuleDialog] = useState<Rule | "new" | null>(null);
   const [toDelete, setToDelete] = useState<{ kind: "channel"; item: Channel } | { kind: "rule"; item: Rule } | null>(null);
+  // B8: give focus back to the control that opened a dialog when it closes.
+  const focusReturn = useFocusReturn();
+  const openChannelDialog = (channel: Channel | "new") => {
+    focusReturn.capture();
+    setChannelDialog(channel);
+  };
+  const openRuleDialog = (rule: Rule | "new") => {
+    focusReturn.capture();
+    setRuleDialog(rule);
+  };
+  const openDelete = (target: { kind: "channel"; item: Channel } | { kind: "rule"; item: Rule }) => {
+    focusReturn.capture();
+    setToDelete(target);
+  };
   const [busy, setBusy] = useState(false);
 
   const refresh = () => {
@@ -233,7 +248,7 @@ export default function AlertsPage() {
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base">Channels</CardTitle>
               {isAdmin && (
-                <Button size="sm" variant="outline" onClick={() => setChannelDialog("new")} data-testid="button-new-channel">
+                <Button size="sm" variant="outline" onClick={() => openChannelDialog("new")} data-testid="button-new-channel">
                   <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Add channel
                 </Button>
               )}
@@ -270,10 +285,10 @@ export default function AlertsPage() {
                       )}
                       {isAdmin && (
                         <>
-                          <Button size="sm" variant="ghost" onClick={() => setChannelDialog(channel)} data-testid={`button-edit-channel-${channel.id}`}>
+                          <Button size="sm" variant="ghost" onClick={() => openChannelDialog(channel)} data-testid={`button-edit-channel-${channel.id}`}>
                             Edit
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setToDelete({ kind: "channel", item: channel })} disabled={busy} aria-label={`Delete channel ${channel.name}`} data-testid={`button-delete-channel-${channel.id}`}>
+                          <Button size="sm" variant="ghost" onClick={() => openDelete({ kind: "channel", item: channel })} disabled={busy} aria-label={`Delete channel ${channel.name}`} data-testid={`button-delete-channel-${channel.id}`}>
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </>
@@ -289,7 +304,7 @@ export default function AlertsPage() {
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base">Rules</CardTitle>
               {isAdmin && (
-                <Button size="sm" variant="outline" onClick={() => setRuleDialog("new")} data-testid="button-new-rule">
+                <Button size="sm" variant="outline" onClick={() => openRuleDialog("new")} data-testid="button-new-rule">
                   <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Add rule
                 </Button>
               )}
@@ -325,10 +340,10 @@ export default function AlertsPage() {
                       )}
                       {isAdmin && (
                         <>
-                          <Button size="sm" variant="ghost" onClick={() => setRuleDialog(rule)} data-testid={`button-edit-rule-${rule.id}`}>
+                          <Button size="sm" variant="ghost" onClick={() => openRuleDialog(rule)} data-testid={`button-edit-rule-${rule.id}`}>
                             Edit
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setToDelete({ kind: "rule", item: rule })} disabled={busy} aria-label={`Delete rule ${rule.name}`} data-testid={`button-delete-rule-${rule.id}`}>
+                          <Button size="sm" variant="ghost" onClick={() => openDelete({ kind: "rule", item: rule })} disabled={busy} aria-label={`Delete rule ${rule.name}`} data-testid={`button-delete-rule-${rule.id}`}>
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </>
@@ -387,7 +402,7 @@ export default function AlertsPage() {
       )}
 
       <AlertDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}>
-        <AlertDialogContent data-testid="dialog-delete-alert-item">
+        <AlertDialogContent data-testid="dialog-delete-alert-item" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {toDelete?.kind}</AlertDialogTitle>
             <AlertDialogDescription>
@@ -414,6 +429,7 @@ export default function AlertsPage() {
       {channelDialog !== null && (
         <ChannelDialog
           channel={channelDialog === "new" ? null : channelDialog}
+          onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           onClose={() => setChannelDialog(null)}
           onSaved={() => {
             setChannelDialog(null);
@@ -425,6 +441,7 @@ export default function AlertsPage() {
         <RuleDialog
           rule={ruleDialog === "new" ? null : ruleDialog}
           channels={channels}
+          onCloseAutoFocus={focusReturn.onCloseAutoFocus}
           onClose={() => setRuleDialog(null)}
           onSaved={() => {
             setRuleDialog(null);
@@ -436,7 +453,7 @@ export default function AlertsPage() {
   );
 }
 
-function ChannelDialog({ channel, onClose, onSaved }: { channel: Channel | null; onClose: () => void; onSaved: () => void }) {
+function ChannelDialog({ channel, onClose, onSaved, onCloseAutoFocus }: { channel: Channel | null; onClose: () => void; onSaved: () => void; onCloseAutoFocus?: (event: Event) => void }) {
   const { toast } = useToast();
   const existing = channel ? parseConfig(channel.config) : {};
   const [name, setName] = useState(channel?.name ?? "");
@@ -472,7 +489,7 @@ function ChannelDialog({ channel, onClose, onSaved }: { channel: Channel | null;
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="channel-dialog">
+      <DialogContent data-testid="channel-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{channel ? "Edit channel" : "Add channel"}</DialogTitle>
           <DialogDescription>Webhook and ntfy deliveries both go through the server&apos;s SSRF-safe sender.</DialogDescription>
@@ -523,7 +540,7 @@ function ChannelDialog({ channel, onClose, onSaved }: { channel: Channel | null;
   );
 }
 
-function RuleDialog({ rule, channels, onClose, onSaved }: { rule: Rule | null; channels: Channel[]; onClose: () => void; onSaved: () => void }) {
+function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { rule: Rule | null; channels: Channel[]; onClose: () => void; onSaved: () => void; onCloseAutoFocus?: (event: Event) => void }) {
   const { toast } = useToast();
   const [name, setName] = useState(rule?.name ?? "");
   const [conditionType, setConditionType] = useState<AlertConditionType>((rule?.conditionType as AlertConditionType) ?? "container_status");
@@ -569,7 +586,7 @@ function RuleDialog({ rule, channels, onClose, onSaved }: { rule: Rule | null; c
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-testid="rule-dialog">
+      <DialogContent data-testid="rule-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{rule ? "Edit rule" : "Add rule"}</DialogTitle>
           <DialogDescription>The worker checks every 30 seconds. A rule fires once and sends one resolved notice when it clears.</DialogDescription>
