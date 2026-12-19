@@ -24,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { API_BASE } from "@/lib/api";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { hostLogReasonMessage } from "@/lib/hostLogErrors";
 import { HostSwitcher } from "@/features/monitoring/HostSwitcher";
 import type { HostSummary } from "@shared/monitoring";
@@ -116,6 +117,7 @@ function resolveLogDescription(log: HostLog): string {
 }
 
 export default function HostLogs({ hostId }: { hostId: string }) {
+  const focusReturn = useFocusReturn();
   const [, navigate] = useLocation();
   const [selectedLog, setSelectedLog] = useState<HostLog | null>(null);
   const [filterText, setFilterText] = useState("");
@@ -361,7 +363,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
 
       {/* Log Viewer Dialog */}
       <Dialog open={!!selectedLog} onOpenChange={(open) => !open && setSelectedLog(null)}>
-        <DialogContent className="max-w-6xl h-[80vh]">
+        <DialogContent className="max-w-6xl h-[80vh]" {...focusReturn.contentProps}>
           <DialogHeader>
             <DialogTitle>{selectedLog ? resolveLogTitle(selectedLog) : ""}</DialogTitle>
           </DialogHeader>

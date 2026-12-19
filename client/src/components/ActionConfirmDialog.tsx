@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { useFocusReturn } from '@/lib/focusReturn';
 import type { ContainerAction } from '@shared/schema';
 
 interface ActionConfirmDialogProps {
@@ -30,6 +31,7 @@ export function ActionConfirmDialog({
   isLoading,
   kind = 'container',
 }: ActionConfirmDialogProps) {
+  const focusReturn = useFocusReturn();
   const noun = kind === 'stack' ? 'Stack' : 'Container';
   const actionDetails = {
     start: {
@@ -74,7 +76,7 @@ export function ActionConfirmDialog({
 
   return (
     <AlertDialog open={isOpen} onOpenChange={onClose}>
-      <AlertDialogContent data-testid={`dialog-confirm-${action}`}>
+      <AlertDialogContent data-testid={`dialog-confirm-${action}`} {...focusReturn.contentProps}>
         <AlertDialogHeader>
           <AlertDialogTitle>{details.title}</AlertDialogTitle>
           <AlertDialogDescription>{details.description}</AlertDialogDescription>

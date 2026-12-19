@@ -119,6 +119,7 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
   const available = Boolean(host && host.provider === "DOCKER" && user?.role === "ADMIN");
 
   const openMenu = () => {
+    if (mutation.isPending) return;
     const rect = buttonRef.current?.getBoundingClientRect();
     if (!rect) return;
     const estimatedHeight = actions.length * 36 + 8;
@@ -169,6 +170,9 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
 
   const run = (action: ContainerAction) => {
     setOpen(false);
+    // The focused menu item is about to unmount: hand the focus back to the
+    // button first, so a confirmation dialog can return it there as well.
+    buttonRef.current?.focus({ preventScroll: true });
     if (NEEDS_CONFIRM.has(action)) {
       setPending(action);
     } else {
@@ -217,12 +221,13 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
         ref={buttonRef}
         size="icon"
         variant="ghost"
-        className="h-6 w-6 sm:h-7 sm:w-7"
+        className="h-6 w-6 aria-disabled:opacity-50 sm:h-7 sm:w-7"
         aria-label={`Actions for ${container.name}`}
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid={`button-actions-${container.name}`}
-        disabled={mutation.isPending}
+        // Not `disabled`: the browser would drop the focus while an action runs.
+        aria-disabled={mutation.isPending}
         onClick={(event) => {
           event.stopPropagation();
           if (open) {

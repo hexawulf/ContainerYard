@@ -388,6 +388,22 @@ test.describe("B7 list hint and history empty state", () => {
     await expect(empty).toContainText("2026");
   });
 
+  test("a failed first-row lookup does not leave the empty chart on Checking", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(
+      (url) => /\/metrics\/history$/.test(url.pathname),
+      (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+    );
+    await page.route(
+      (url) => /\/metrics\/history\/first$/.test(url.pathname),
+      (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "planted" }) }),
+    );
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    await page.getByRole("button", { name: /Historical Metrics/i }).click();
+    await expect(page.getByTestId("history-empty")).toContainText("Could not look up when records start");
+  });
+
   test("a failed history load shows the error state with Try again, and retry recovers", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     let failHistory = true;

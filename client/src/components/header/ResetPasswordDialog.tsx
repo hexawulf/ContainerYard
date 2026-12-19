@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { apiRequest } from "@/lib/queryClient";
 import {
   extractApiErrorMessage,
@@ -32,6 +33,7 @@ interface ResetPasswordDialogProps {
 /** The "Reset Password" sub-dialog. Rendered with key={target.id} so each
  *  target starts with fresh form state. */
 export function ResetPasswordDialog({ target, onClose }: ResetPasswordDialogProps) {
+  const focusReturn = useFocusReturn();
   const [resetPasswordValue, setResetPasswordValue] = useState("");
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
@@ -94,7 +96,7 @@ export function ResetPasswordDialog({ target, onClose }: ResetPasswordDialogProp
 
   return (
     <Dialog open={Boolean(target)} onOpenChange={handleOpenChange}>
-      <DialogContent data-testid="reset-password-dialog" className="sm:max-w-md">
+      <DialogContent data-testid="reset-password-dialog" className="sm:max-w-md" {...focusReturn.contentProps}>
         <DialogHeader className="text-left">
           <DialogTitle>Reset Password</DialogTitle>
           <DialogDescription>

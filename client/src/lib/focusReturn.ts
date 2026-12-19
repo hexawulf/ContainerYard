@@ -12,7 +12,9 @@ import { useCallback, useMemo, useRef } from "react";
  *
  * Usage: const focusReturn = useFocusReturn(); call focusReturn.capture() in
  * the handler that opens the overlay, and pass focusReturn.onCloseAutoFocus
- * to the overlay's content component.
+ * to the overlay's content component. When the trigger still has the focus at
+ * that moment, spread focusReturn.contentProps on the content instead: it
+ * captures from onOpenAutoFocus, before the overlay moves the focus.
  */
 export function useFocusReturn() {
   const returnTo = useRef<HTMLElement | null>(null);
@@ -29,5 +31,8 @@ export function useFocusReturn() {
     if (el && el.isConnected) el.focus();
   }, []);
 
-  return useMemo(() => ({ capture, onCloseAutoFocus }), [capture, onCloseAutoFocus]);
+  return useMemo(
+    () => ({ capture, onCloseAutoFocus, contentProps: { onOpenAutoFocus: capture, onCloseAutoFocus } }),
+    [capture, onCloseAutoFocus],
+  );
 }

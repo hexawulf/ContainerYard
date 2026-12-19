@@ -1,6 +1,7 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * B8 keyboard walk: the dashboard, the log drawer, the alert forms and the
@@ -32,6 +33,18 @@ async function expectVisibleFocus(page: Page, label: string) {
     hasOutline || hasShadow,
     `${label}: focused <${info.tag}> "${info.text}" (testid=${info.testid}) shows no focus indicator (outline=${info.outline}, shadow=${info.shadow})`,
   ).toBe(true);
+}
+
+/**
+ * Closes an overlay with Escape. For a few milliseconds after a nested overlay
+ * opens, Radix still sends Escape to the one below it: wait until the focus is
+ * inside and two frames have passed, which is faster than any person.
+ */
+async function escapeFrom(page: Page, dialog: Locator) {
+  await expect(dialog.locator(":focus")).toHaveCount(1);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 }
 
 test.describe("keyboard walk (B8)", () => {
@@ -122,6 +135,79 @@ test.describe("keyboard walk (B8)", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(addRule).toBeFocused();
+  });
+
+  test("row menu: focus returns to the menu button after a cancelled confirmation and after an action", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // No action reaches Docker: the answer comes from the browser, late enough
+    // that the button is busy for a moment.
+    await page.route(/\/api\/hosts\/[^/]+\/containers\/[^/]+\/actions$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 400));
+      await route.fulfill({ json: { state: "running" } });
+    });
+    await page.goto("/dashboard");
+    const button = page.getByRole("button", { name: /^Actions for .*migrate/ }).first();
+    await button.waitFor();
+    const openMenu = async () => {
+      await button.scrollIntoViewIfNeeded();
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("menuitem").first()).toBeFocused();
+    };
+
+    await openMenu();
+    await page.keyboard.press("ArrowUp"); // wraps to the last item: Remove
+    await page.keyboard.press("Enter");
+    const confirm = page.getByTestId("dialog-confirm-remove");
+    await escapeFrom(page, confirm);
+    await expect(button).toBeFocused();
+
+    await openMenu();
+    await page.keyboard.press("Enter"); // Start, which asks no question
+    await expect(page.getByText(/ started$/).first()).toBeVisible();
+    await expect(button).toBeFocused();
+  });
+
+  test("saved searches: focus returns to its button and the log drawer stays open", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: /^View logs for / }).first().click();
+    const button = page.getByRole("button", { name: "Saved Searches" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await escapeFrom(page, page.getByTestId("dialog-saved-searches"));
+    await expect(button).toBeFocused();
+  });
+
+  test("user administration: focus returns from the reset and delete dialogs", async ({ page }) => {
+    const viewer = JSON.parse(fs.readFileSync(path.join(__dirname, ".auth", "viewer-creds.json"), "utf8")) as { email: string };
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/dashboard");
+    await page.getByTestId("button-users").click();
+    for (const [button, dialog] of [
+      [`button-reset-password-${viewer.email}`, "reset-password-dialog"],
+      [`button-delete-user-${viewer.email}`, "delete-user-dialog"],
+    ]) {
+      await page.getByTestId(button).focus();
+      await page.keyboard.press("Enter");
+      await escapeFrom(page, page.getByTestId(dialog));
+      await expect(page.getByTestId(button)).toBeFocused();
+    }
+  });
+
+  test("host log viewer: focus returns to the card's button", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(/\/api\/hosts\/[^/]+\/logs$/, (route) =>
+      route.fulfill({ json: { logs: [{ name: "sample", title: "Sample Log", kind: "file", path: "/var/log/sample.log", exists: true }] } }),
+    );
+    await page.route(/\/api\/hosts\/[^/]+\/logs\/sample/, (route) => route.fulfill({ json: { content: "one line" } }));
+    await page.goto("/hosts/local/logs");
+    const button = page.getByRole("button", { name: "View Logs" });
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await escapeFrom(page, page.getByRole("dialog"));
+    await expect(button).toBeFocused();
   });
 
   test("clean-up dialog: keyboard reachable, cancel returns focus, nothing is sent", async ({ page }) => {

@@ -159,6 +159,7 @@ export function HistoricalMetricsChart({
                 dbAvailable,
                 error: false,
                 firstAggregatedAt: dbAvailable ? firstRowQuery.data?.firstAggregatedAt : null,
+                firstRowFailed: firstRowQuery.isError,
               })}
             </p>
           </div>

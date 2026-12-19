@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Search, Plus, Trash2, Clock } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useFocusReturn } from '@/lib/focusReturn';
 import type { SavedSearch } from '@shared/schema';
 
 interface SavedSearchesProps {
@@ -19,6 +20,7 @@ interface SavedSearchesProps {
 
 export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: SavedSearchesProps) {
   const { toast } = useToast();
+  const focusReturn = useFocusReturn();
   const [isCreating, setIsCreating] = useState(false);
   const [newSearch, setNewSearch] = useState({ name: '', description: '', query: currentQuery || '' });
 
@@ -75,7 +77,7 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col" data-testid="dialog-saved-searches">
+      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col" data-testid="dialog-saved-searches" {...focusReturn.contentProps}>
         <DialogHeader>
           <DialogTitle>Saved Searches</DialogTitle>
           <DialogDescription>

@@ -41,6 +41,13 @@ test("while the first-row answer loads, the message says it is checking", () => 
   assert.match(msg, /Checking when records start/);
 });
 
+test("a failed first-row lookup ends the checking state", () => {
+  const msg = emptyHistoryMessage({ dbAvailable: true, error: false, firstAggregatedAt: undefined, firstRowFailed: true });
+  assert.match(msg, /No data in this range yet/);
+  assert.match(msg, /Could not look up/);
+  assert.doesNotMatch(msg, /Checking/);
+});
+
 test("an unparseable first-row time is shown verbatim, not as Invalid Date", () => {
   const msg = emptyHistoryMessage({ dbAvailable: true, error: false, firstAggregatedAt: "not-a-date" });
   assert.match(msg, /not-a-date/);

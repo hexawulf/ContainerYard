@@ -148,9 +148,11 @@ decorative gradient. Areas, order and actions of the 6.2 screens are unchanged.
 - **Empty states say why.** The history chart states its reason when empty: no
   database, no data in this range yet (with the time of the first hourly row),
   or a load error with a Try again button.
-- **Focus returns on close.** Every overlay (log drawer, inspect dialog, alert
-  forms, delete confirmation, clean-up preview) captures the focused element on
-  open and restores it on close (`client/src/lib/focusReturn.ts`).
+- **Focus returns on close.** Header dialogs use a Radix trigger, which returns
+  the focus itself. Every overlay without a trigger uses `useFocusReturn`
+  (`client/src/lib/focusReturn.ts`); without it the focus falls to the page.
+- **Busy controls keep the focus.** A control that saves on press uses
+  `aria-disabled` plus a guard while it is busy: `disabled` drops the focus.
 
 ### H. Accessibility gates (7.0)
 
