@@ -83,7 +83,7 @@ export async function followRemoteAgent(
       // only the last ?tail= lines of it, like the local `tail -n N -F`.
       const newLines = isFirstPoll ? diff.newLines.slice(-Math.min(options.tail, 500)) : diff.newLines;
       if (gap) {
-        writeSse(res, 
+        writeSse(res,
           `event: gap\ndata: ${JSON.stringify({ message: "Some log lines were skipped between polls" })}\n\n`,
         );
       }
