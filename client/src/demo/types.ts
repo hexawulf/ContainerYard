@@ -138,6 +138,7 @@ export interface DemoUser {
   role: "ADMIN" | "VIEWER";
   authMethod: "password";
   createdAt: string;
+  updatedAt: string;
 }
 
 /** Per-rule evaluation memory: the hold window and the open alert, like alertWorker's maps. */

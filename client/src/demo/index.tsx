@@ -16,11 +16,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AuthContext, type AuthContextValue } from "@/components/AuthGate";
 import { ErrorBoundary } from "@/ErrorBoundary";
 import { queryClient } from "@/lib/queryClient";
-import { installDemo } from "@/lib/transport";
+import { apiFetchRaw, installDemo } from "@/lib/transport";
 import { setStoragePrefix } from "@/lib/storageKeys";
 import { applyRouteSeo } from "@/lib/seo";
 import DemoShell from "./DemoShell";
-import { createDemoTransport } from "./transport";
+import { createDemoTransport, demoAnswerStats } from "./transport";
+import { demoStreamStats } from "./streams";
 import { createWorld, DEMO_SEED, DEMO_USER_EMAIL } from "./fleet";
 import type { DemoWorld } from "./types";
 
@@ -137,6 +138,21 @@ export function mountDemo(root: HTMLElement, world?: DemoWorld): void {
   // must not follow the browser's online state.
   onlineManager.setEventListener(() => () => {});
   onlineManager.setOnline(true);
+  // Read by the E2E stream-limit and contract tests.
+  (window as unknown as { __cyDemoStats?: unknown }).__cyDemoStats = { streams: demoStreamStats, answers: demoAnswerStats };
+  // Answer an API address through the demo transport (never the network), so
+  // tests can compare the demo's answers with the real API field by field.
+  (window as unknown as { __cyDemoFetch?: unknown }).__cyDemoFetch = async (url: string) => {
+    const res = await apiFetchRaw(url);
+    const text = await res.text();
+    let json: unknown = text;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      /* not JSON: keep the raw text */
+    }
+    return { status: res.status, json };
+  };
   createRoot(root).render(
     <ErrorBoundary>
       <DemoApp />

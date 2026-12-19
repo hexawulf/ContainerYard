@@ -105,7 +105,40 @@ const rechartsMarkersInDashboard = [...dashboardOpen]
 const indexFile = manifest[entry].file;
 
 const historyGzip = historyFeatureFiles.reduce((n, f) => n + gzip(f), 0);
+
+// Demo chunks: everything reachable from the demo entry (a dynamic import of
+// main.tsx), minus the files the normal entry already loads. Normal pages
+// must never load these files; the demo entry stays tiny.
+const demoEntryKey = Object.keys(manifest).find((k) => k.endsWith("src/demo/index.tsx") && manifest[k].isDynamicEntry);
+if (!demoEntryKey) {
+  console.error("❌ Manifest has no dynamic demo entry (src/demo/index.tsx)");
+  process.exit(1);
+}
+// Traverse a branch without crossing back into the entry (chunks can import
+// the entry key, which would merge both branches and hide the demo files).
+function closureWithDynamic(key, seen = new Set()) {
+  if (seen.has(key) || key === "index.html") return seen;
+  seen.add(key);
+  for (const imp of manifest[key]?.imports ?? []) closureWithDynamic(imp, seen);
+  for (const imp of manifest[key]?.dynamicImports ?? []) closureWithDynamic(imp, seen);
+  return seen;
+}
+const demoClosure = closureWithDynamic(demoEntryKey);
+// "Normal pages" means everything reachable from the App branch (the other
+// dynamic import of main.tsx), including its lazy chunks. Demo-only files
+// must never be requested by a normal page.
+const appEntryKey = Object.keys(manifest).find((k) => k.endsWith("src/App.tsx") && manifest[k].isDynamicEntry);
+if (!appEntryKey) {
+  console.error("❌ Manifest has no dynamic App entry (src/App.tsx)");
+  process.exit(1);
+}
+const appAllFiles = new Set([...closureWithDynamic(appEntryKey)].map((k) => manifest[k].file));
+const demoOnly = [...demoClosure].map((k) => manifest[k].file).filter((f) => !appAllFiles.has(f));
+const demoGzip = demoOnly.reduce((n, f) => n + gzip(f), 0);
+
 const metrics = [
+  { name: "entry chunk raw JS (demo may add at most 2 kB over the 476.5 kB 7.0 entry)", value: raw(indexFile), budget: 478.5 * KB, unit: "kB" },
+  { name: "demo-only chunks gzip (everything the demo entry loads that the normal entry does not)", value: demoGzip, budget: 25 * KB, unit: "kB", note: demoOnly.join(", ") },
   { name: "initial raw JS", value: sumRaw(initial), budget: BUDGETS.initialRaw, unit: "kB" },
   { name: "dashboard open raw JS", value: sumRaw(dashboardOpen), budget: BUDGETS.dashboardOpenRaw, unit: "kB" },
   { name: "index chunk gzip", value: gzip(indexFile), budget: BUDGETS.indexGzip, unit: "kB" },
