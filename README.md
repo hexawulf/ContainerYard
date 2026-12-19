@@ -119,7 +119,7 @@ npm run dev
 npm run check            # TypeScript (app)
 npm run check:tests      # TypeScript (tests)
 npm run lint             # ESLint
-npm test                 # Unit tests (425 tests; no Docker or DB required)
+npm test                 # Unit tests (426 tests; no Docker or DB required)
 npm run test:e2e:ci      # Playwright E2E suite (against live Compose stack)
 npm run test:visual       # Visual reference tests (inside the pinned Playwright image)
 npm run build            # Production build (Vite 8 + esbuild) + dist verification

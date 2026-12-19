@@ -208,6 +208,7 @@ export default function AlertsPage() {
   // rule's filter or channel. The worker already closes a firing alert of a
   // disabled rule without a message; that behaviour is not changed here.
   const toggleRule = async (rule: Rule, enabled: boolean) => {
+    if (busy) return;
     setBusy(true);
     try {
       const res = await apiRequest("PATCH", `/api/alerts/rules/${rule.id}`, {
@@ -333,7 +334,9 @@ export default function AlertsPage() {
                         <Switch
                           checked={rule.enabled === "true"}
                           onCheckedChange={(checked) => void toggleRule(rule, checked)}
-                          disabled={busy}
+                          // Not `disabled`: the browser would drop the focus during the save.
+                          aria-disabled={busy}
+                          className="aria-disabled:opacity-50"
                           aria-label={`Enable rule ${rule.name}`}
                           data-testid={`switch-rule-${rule.id}`}
                         />

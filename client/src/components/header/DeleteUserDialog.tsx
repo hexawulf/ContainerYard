@@ -8,6 +8,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useFocusReturn } from "@/lib/focusReturn";
 import type { ManagedUser } from "./userAdminShared";
 
 interface DeleteUserDialogProps {
@@ -19,6 +20,7 @@ interface DeleteUserDialogProps {
 
 /** The "Delete user" confirmation dialog. */
 export function DeleteUserDialog({ target, isPending, onClose, onConfirm }: DeleteUserDialogProps) {
+  const focusReturn = useFocusReturn();
   return (
     <AlertDialog
       open={Boolean(target)}
@@ -28,7 +30,7 @@ export function DeleteUserDialog({ target, isPending, onClose, onConfirm }: Dele
         }
       }}
     >
-      <AlertDialogContent data-testid="delete-user-dialog">
+      <AlertDialogContent data-testid="delete-user-dialog" {...focusReturn.contentProps}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete user account?</AlertDialogTitle>
           <AlertDialogDescription>

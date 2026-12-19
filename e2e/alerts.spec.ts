@@ -133,6 +133,17 @@ test.describe("alerts rule switch (B7)", () => {
     await expect(ruleRow).not.toContainText("disabled");
     await expect(toggle).toBeChecked();
 
+    // By keyboard: saving must not take the focus away, so a second press
+    // switches the rule back.
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).not.toBeChecked();
+    await expect(toggle).toBeFocused();
+    await expect(toggle).not.toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("Space");
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toBeFocused();
+
     // Cleanup.
     await page.getByLabel("Delete rule ci-e2e-switch-rule").click();
     await page.getByTestId("button-confirm-delete").click();

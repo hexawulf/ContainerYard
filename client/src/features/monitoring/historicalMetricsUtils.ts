@@ -125,12 +125,17 @@ export function emptyHistoryMessage(input: {
   error: boolean;
   /** Undefined while the first-row answer is still loading. */
   firstAggregatedAt?: string | null;
+  /** The first-row request itself failed, so there is no answer to wait for. */
+  firstRowFailed?: boolean;
 }): string {
   if (!input.dbAvailable) {
     return "Historical metrics need the database. This server runs without one, so no history is recorded.";
   }
   if (input.error) {
     return "Could not load historical metrics. Check the server log, then try again.";
+  }
+  if (input.firstRowFailed) {
+    return "No data in this range yet. Could not look up when records start.";
   }
   if (input.firstAggregatedAt === undefined) {
     return "No data in this range yet. Checking when records start…";
