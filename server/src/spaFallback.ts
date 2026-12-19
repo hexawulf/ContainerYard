@@ -4,7 +4,7 @@ import type { Request, Response } from "express";
 import { isNoindexPath } from "@shared/seo";
 
 /** Client routes that answer 200; anything else gets the SPA shell with a 404. */
-const VALID_ROUTES = new Set(["/", "/login", "/dashboard", "/styleguide"]);
+const VALID_ROUTES = new Set(["/", "/login", "/dashboard", "/alerts", "/system", "/styleguide"]);
 
 /** Crawl files live in dist/public; if one is missing it is a plain 404, never the SPA shell. */
 const CRAWL_FILES = new Set(["/sitemap.xml", "/robots.txt", "/llms.txt"]);

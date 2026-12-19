@@ -295,14 +295,26 @@ describe("performAction", () => {
   });
 
   test("bulk actions report how many failed and log each failure", async (t) => {
+    // The server logs through the shared log() helper: error-level lines go
+    // to console.error (stderr) and keep the error detail (message + stack)
+    // on the following lines of the same call.
     const logged = t.mock.method(console, "error", () => {});
     await assert.rejects(
       performBulkAction(host, [WEB, "ghost-1", "ghost-2"], "restart"),
       /Failed to restart 2 of 3 containers/,
     );
-    assert.deepEqual(
-      logged.mock.calls.map((c) => c.arguments[0]),
-      ["Failed to restart container ghost-1:", "Failed to restart container ghost-2:"],
+    const messages = logged.mock.calls.map((c) => String(c.arguments[0]));
+    assert.ok(
+      messages.some((m) => m.includes("Failed to restart container ghost-1")),
+      "ghost-1 failure is logged",
+    );
+    assert.ok(
+      messages.some((m) => m.includes("Failed to restart container ghost-2")),
+      "ghost-2 failure is logged",
+    );
+    assert.ok(
+      messages.some((m) => m.includes("Failed to restart container ghost-1") && m.includes("not found")),
+      "ghost-1 error detail is kept with the log line",
     );
     await performBulkAction(host, [WEB, DB], "restart");
   });

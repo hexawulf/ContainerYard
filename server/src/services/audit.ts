@@ -1,7 +1,7 @@
 /**
  * Audit log for state-changing operations (container/stack actions, logins).
- * Stored with Prisma, so it works in SQLite mode (production) as well as
- * PostgreSQL. Writing an audit entry never fails the request that triggered it.
+ * Stored with Prisma (SQLite). Writing an audit entry never fails the request
+ * that triggered it.
  */
 import type { Request } from "express";
 import { prisma } from "../db/client";
@@ -36,7 +36,7 @@ export async function recordAudit(req: Request, entry: AuditEntry): Promise<void
       },
     });
   } catch (error) {
-    log(`Failed to write audit log (${entry.action}): ${(error as Error).message}`, "error");
+    log(`Failed to write audit log (${entry.action})`, "error", error);
   }
 }
 

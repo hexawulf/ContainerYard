@@ -2,7 +2,7 @@ import React from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/StatusPill";
 import { Ship, Terminal, GitFork, Activity, Search, ShieldCheck } from "lucide-react";
 
 const SAMPLE_LOGS = [
@@ -20,21 +20,13 @@ const LandingPage: React.FC = () => {
 
       {/* Hero Section */}
       <section className="relative isolate overflow-hidden border-b border-border/70 bg-background">
-        <div
-          className="pointer-events-none absolute inset-x-0 -top-24 -z-10 transform-gpu overflow-hidden blur-3xl"
-          aria-hidden="true"
-        >
-          <div className="mx-auto aspect-[1155/420] w-[56rem] max-w-full bg-gradient-to-tr from-primary/15 via-[hsl(var(--chart-5))]/15 to-transparent opacity-70" />
-        </div>
-
         <div className="mx-auto max-w-container px-4 py-14 sm:px-6 sm:py-20 lg:py-24">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-7">
-              <Badge variant="secondary" className="mb-4 gap-1.5 px-2.5 py-0.5 text-xs font-medium">
-                <span className="h-2 w-2 rounded-full bg-status-running" />
-                Self-Hosted Docker Observability
-              </Badge>
-              <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-5xl lg:leading-[1.12]">
+              <div className="mb-4">
+                <StatusPill tone="running" label="Self-hosted Docker observability" />
+              </div>
+              <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl lg:leading-[1.12]">
                 A self-hosted container management platform
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
@@ -54,15 +46,13 @@ const LandingPage: React.FC = () => {
 
             {/* Live Telemetry & Log Tail Preview */}
             <div className="lg:col-span-5">
-              <Card className="overflow-hidden border-border/90 shadow-md">
+              <Card className="overflow-hidden border-border/80">
                 <div className="flex items-center justify-between border-b border-border bg-muted/50 px-4 py-2.5">
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-status-running" />
                     <span className="font-mono text-xs font-medium text-foreground">edge-01 • live tail</span>
                   </div>
-                  <Badge variant="outline" className="font-mono text-[11px] text-status-running border-status-running/30 bg-status-running/10">
-                    SSE Connected
-                  </Badge>
+                  <StatusPill tone="running" label="SSE Connected" className="font-mono" />
                 </div>
                 <CardContent className="divide-y divide-border/60 p-0 font-mono text-xs">
                   {SAMPLE_LOGS.map((row) => (
@@ -83,10 +73,8 @@ const LandingPage: React.FC = () => {
       <section className="py-16 sm:py-20">
         <div className="mx-auto max-w-container px-4 sm:px-6">
           <div className="mx-auto max-w-2xl lg:text-center">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
-              High-Signal Observability
-            </h2>
-            <p className="mt-2 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            <h2 className="text-sm font-semibold text-primary">High-signal observability</h2>
+            <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
               Everything you need to inspect and debug your fleet
             </p>
             <p className="mt-3 text-base leading-7 text-muted-foreground">
@@ -119,7 +107,7 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Stream container and host logs in real time with virtualized scrolling, regex filtering, and severity highlighting.
+                Stream container and host logs in real time with virtualized scrolling and instant text filtering.
               </CardContent>
             </Card>
 
@@ -161,7 +149,7 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Session authentication, CSRF protection on all mutations, role-based access control, and read-only UNIX socket defaults.
+                Session authentication, CSRF protection on all mutations, role-based access control, and a hardened container: read-only root filesystem, dropped capabilities, no new privileges.
               </CardContent>
             </Card>
 

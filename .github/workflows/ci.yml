@@ -52,11 +52,23 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Knip (unused files, dependencies, exports)
+        run: npm run check:knip
+
+      - name: Circular imports
+        run: npm run check:circular
+
+      - name: Dependency audit
+        run: npm run check:audit
+
       - name: Unit tests
         run: npm test
 
       - name: Build
         run: npm run build
+
+      - name: Bundle budget
+        run: npm run check:budget
 
   docker:
     name: Docker Build & Integration Suite
@@ -95,6 +107,13 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Bundle budget against the built image
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}/scripts/check-bundle-budget.mjs:/check-bundle-budget.mjs:ro" \
+            --entrypoint node \
+            0xwulf/containeryard:ci-test /check-bundle-budget.mjs /app/dist/public
+
       - name: Start Compose stack with throwaway .env and wait for healthy
         run: |
           DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
@@ -113,6 +132,7 @@ jobs:
           CY_BIND=127.0.0.1
           CY_PORT=5008
           DOCKER_GID=${DOCKER_GID}
+          WEBHOOK_ALLOW_PRIVATE=true
           EOF
 
           docker compose -p cy-ci up -d --no-build
@@ -134,10 +154,26 @@ jobs:
 
           curl -fsS http://127.0.0.1:5008/health | jq .
 
+      - name: Resolve the receiver network for notification tests
+        id: receiver-env
+        run: |
+          # The app runs in a container, so its 127.0.0.1 is the container
+          # itself and the runner firewall drops container-to-host traffic.
+          # Notification receivers therefore run as throwaway containers on
+          # the app's own network (traffic never leaves the runner).
+          NET="$(docker inspect cy-ci-app-1 --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
+          echo "network=${NET}" >> "$GITHUB_OUTPUT"
+          echo "image=$(docker inspect cy-ci-app-1 --format '{{.Config.Image}}')" >> "$GITHUB_OUTPUT"
+
+      - name: Start demo workload for the E2E suite
+        run: docker compose -p cy-ci-demo -f e2e/demo-compose.yml up -d
+
       - name: Run integration test suite
         env:
           CY_BASE_URL: http://127.0.0.1:5008
           CY_USE_ENV_ADMIN: "1"
+          CY_TEST_RECEIVER_NETWORK: ${{ steps.receiver-env.outputs.network }}
+          CY_TEST_RECEIVER_IMAGE: ${{ steps.receiver-env.outputs.image }}
         run: npm run test:integration
 
       - name: Install Playwright Chromium
@@ -164,4 +200,35 @@ jobs:
 
       - name: Tear down Compose stack
         if: always()
-        run: docker compose -p cy-ci down -v
+        run: |
+          docker compose -p cy-ci-demo down -v
+          docker compose -p cy-ci down -v
+
+  visual:
+    name: Visual Reference Tests
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Builds the client with a fixed SOURCE_DATE_EPOCH and runs
+      # e2e/visual.spec.ts inside the official Playwright image pinned by
+      # digest in scripts/test-visual.sh (the image version must match
+      # @playwright/test in node_modules exactly; the script refuses to run
+      # otherwise). Reference images are committed in e2e/visual-references/.
+      - name: Run visual reference tests
+        run: npm run test:visual

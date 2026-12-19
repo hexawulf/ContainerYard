@@ -3,7 +3,7 @@
  * noindex in the HTML it sends (for crawlers that do not run JavaScript) and
  * the client keeps the robots meta right on in-app navigation.
  */
-export const NOINDEX_PATHS: ReadonlySet<string> = new Set(["/login", "/styleguide"]);
+const NOINDEX_PATHS: ReadonlySet<string> = new Set(["/login", "/styleguide"]);
 
 /** True for a noindex route, with or without a trailing slash. */
 export function isNoindexPath(pathname: string): boolean {

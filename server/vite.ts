@@ -4,10 +4,20 @@ import fs from "fs";
 import path from "path";
 import { type Server } from "http";
 import type { LogErrorOptions } from "vite";
+import { scrubUrlCredentials } from "./src/lib/scrubUrl";
 
 // __filename and __dirname are provided by esbuild banner
 
-export function log(message: string, source = "express") {
+export type LogLevel = "info" | "warn" | "error" | "fatal";
+
+/**
+ * Server log line with a level. "info" (the default) goes to stdout; "warn",
+ * "error" and "fatal" go to stderr. When an Error is passed with an
+ * error-level line, its stack trace is printed on the following lines so it
+ * is not lost. URL credentials (scheme://user:pass@) are scrubbed from the
+ * message and the stack before anything is written.
+ */
+export function log(message: string, level: LogLevel | string = "info", error?: unknown) {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
@@ -15,7 +25,21 @@ export function log(message: string, source = "express") {
     hour12: true,
   });
 
-  console.log(`${formattedTime} [${source}] ${message}`);
+  const line = `${formattedTime} [${level}] ${scrubUrlCredentials(message)}`;
+
+  if (level === "warn") {
+    console.warn(line);
+  } else if (level === "error" || level === "fatal") {
+    if (error instanceof Error && error.stack) {
+      console.error(`${line}\n${scrubUrlCredentials(error.stack)}`);
+    } else if (error !== undefined) {
+      console.error(`${line}\n${scrubUrlCredentials(String(error))}`);
+    } else {
+      console.error(line);
+    }
+  } else {
+    console.log(line);
+  }
 }
 
 export async function setupVite(app: Express, server: Server) {

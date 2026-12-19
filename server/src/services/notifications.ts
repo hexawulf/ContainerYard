@@ -3,7 +3,6 @@
  * (Previously duplicated in both files, with an unguarded fetch() to the
  * user-supplied webhook URL.)
  */
-import { log } from "../../vite";
 import { postWebhook } from "../lib/safeWebhook";
 
 export interface ChannelLike {
@@ -19,6 +18,10 @@ interface ChannelConfig {
   headers?: unknown;
   to?: unknown;
   subject?: unknown;
+  topic?: unknown;
+  title?: unknown;
+  priority?: unknown;
+  tags?: unknown;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -60,15 +63,57 @@ async function sendWebhookNotification(config: ChannelConfig, message: string): 
   }
 }
 
-async function sendEmailNotification(config: ChannelConfig, message: string): Promise<void> {
-  // Email delivery is not implemented yet; messages are logged.
-  log(`[EMAIL] To: ${String(config.to)}`, "info");
-  log(`[EMAIL] Subject: ${typeof config.subject === "string" && config.subject ? config.subject : "ContainerYard Alert"}`, "info");
-  log(`[EMAIL] Body: ${message}`, "info");
+const NTFY_PRIORITIES: Record<string, number> = { min: 1, low: 2, default: 3, high: 4, max: 5, urgent: 5 };
+
+/** ntfy wants a number from 1 to 5 in a JSON message; its names are accepted too. */
+function ntfyPriority(v: unknown): number | undefined {
+  const n = typeof v === "string" ? (NTFY_PRIORITIES[v.trim().toLowerCase()] ?? Number(v)) : v;
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 5 ? n : undefined;
 }
 
-async function sendBrowserNotification(_config: ChannelConfig, message: string): Promise<void> {
-  log(`[BROWSER] ${message}`, "info");
+function ntfyTags(v: unknown): string[] | undefined {
+  const raw = typeof v === "string" ? v.split(",") : Array.isArray(v) ? v.map(String) : [];
+  const tags = raw.map((t) => t.trim()).filter(Boolean);
+  return tags.length > 0 ? tags : undefined;
+}
+
+/**
+ * Native ntfy delivery. ntfy reads JSON only at the server's root URL, with the
+ * topic in the body; JSON sent to {url}/{topic} arrives as raw text. Goes
+ * through the same SSRF-safe postWebhook as generic webhooks, so a user-supplied
+ * ntfy server URL cannot reach internal services.
+ */
+async function sendNtfyNotification(config: ChannelConfig, message: string): Promise<void> {
+  const base = typeof config.url === "string" ? config.url.replace(/\/+$/, "") : "";
+  const topic = typeof config.topic === "string" ? config.topic.trim() : "";
+  if (!base || !topic) {
+    throw new Error("ntfy channel config needs a url and a topic");
+  }
+  const { status } = await postWebhook(
+    `${base}/`,
+    {
+      topic,
+      message,
+      title: typeof config.title === "string" && config.title ? config.title : "ContainerYard Alert",
+      priority: ntfyPriority(config.priority),
+      tags: ntfyTags(config.tags),
+    },
+    stringHeaders(config.headers),
+  );
+  if (status < 200 || status >= 300) {
+    throw new Error(
+      status >= 300 && status < 400
+        ? `ntfy returned redirect ${status}; redirects are not followed`
+        : `ntfy failed with status ${status}`,
+    );
+  }
+}
+
+export class UnsupportedChannelTypeError extends Error {
+  constructor(type: string) {
+    super(`Unsupported notification type: ${type}`);
+    this.name = "UnsupportedChannelTypeError";
+  }
 }
 
 export async function sendNotification(channel: ChannelLike, message: string): Promise<void> {
@@ -76,11 +121,12 @@ export async function sendNotification(channel: ChannelLike, message: string): P
   switch (channel.type) {
     case "webhook":
       return sendWebhookNotification(config, message);
-    case "email":
-      return sendEmailNotification(config, message);
-    case "browser":
-      return sendBrowserNotification(config, message);
+    case "ntfy":
+      return sendNtfyNotification(config, message);
     default:
-      throw new Error(`Unsupported notification type: ${channel.type}`);
+      // The old email/browser types (and anything unknown) are no longer
+      // accepted on save; rows that still hold them fail loudly here so the
+      // caller can skip them without crashing (the worker does exactly that).
+      throw new UnsupportedChannelTypeError(channel.type);
   }
 }

@@ -1,4 +1,4 @@
-import { createExpressErrorHandler, errorInfo } from "./lib/httpError";
+import { createExpressErrorHandler } from "./lib/httpError";
 import { buildHelmetOptions, permissionsPolicyMiddleware } from "./lib/csp";
 import { initFirebaseAtStartup } from "./services/firebaseAuth";
 import express from "express";
@@ -18,6 +18,7 @@ import { stacksRouter } from "./routes/stacks";
 import { alertsRouter } from "./routes/alerts";
 import { metricsRouter } from "./routes/metrics";
 import summaryRouter from "./routes/summary";
+import eventsRouter from "./routes/events";
 import inspectRouter from "./routes/inspect";
 import { registerRuntimeConfigRoute } from "./routes/runtimeConfig";
 import { attachUserToResponse, globalRateLimiter, requireAuth, requireRole } from "./middleware/auth";
@@ -26,18 +27,17 @@ import { actionsRouter } from "./routes/actions";
 import { bookmarksRouter } from "./routes/bookmarks";
 import { savedSearchesRouter } from "./routes/savedSearches";
 import { auditRouter } from "./routes/audit";
+import { diskRouter } from "./routes/disk";
 import { usersRouter } from "./routes/users";
 import { pruneAudit } from "./services/audit";
 import { pruneMonitoring } from "./services/retention";
+import { dockerEventsHub } from "./services/dockerEvents";
+import { listHosts } from "./config/hosts";
 import { log, setupVite } from "../vite";
 import { registerMetrics } from "./metrics";
 import { alertWorker } from "./services/alertWorker";
 import { metricsAggregator } from "./services/metricsAggregator";
 import { restartTracker } from "./services/restartTracker";
-import { getHost, listHosts } from "./config/hosts";
-import { listContainers as listDockerContainers } from "./services/docker";
-import { summaryForRole } from "./lib/redact";
-import { getCadvisorService } from "./services/cadvisor";
 import { createSpaFallback } from "./spaFallback";
 
 export async function createApp() {
@@ -108,7 +108,9 @@ export async function createApp() {
   app.use("/api/hosts", requireAuth, actionsRouter);
   app.use("/api/hosts", requireAuth, metricsRouter);
   app.use("/api/hosts", requireAuth, summaryRouter);
+  app.use("/api/hosts", requireAuth, eventsRouter);
   app.use("/api/hosts", requireAuth, hostLogsRouter);
+  app.use("/api/hosts", requireAuth, diskRouter);
   app.use(inspectRouter);
   app.use("/api/logs/download", logDownloadRouter); // has its own requireAdmin middleware
   app.use("/api/alerts", requireAuth, alertsRouter);
@@ -120,64 +122,6 @@ export async function createApp() {
 
   // Runtime config endpoint (public)
   registerRuntimeConfigRoute(app);
-
-  // Backwards-compatible route: GET /api/containers?host=<hostId>
-  // Supports both DOCKER and CADVISOR_ONLY providers
-  app.get("/api/containers", requireAuth, async (req, res) => {
-    try {
-      const hostId = req.query.host as string | undefined;
-
-      // If host query parameter is provided, return containers for that specific host
-      if (hostId) {
-        const host = getHost(hostId);
-
-        if (host.provider === "DOCKER") {
-          const containers = await listDockerContainers(host);
-          return res.json(containers.map((c) => summaryForRole(c, req.session.user?.role)));
-        }
-
-        // CADVISOR_ONLY provider
-        const service = getCadvisorService(host);
-        if (!service) {
-          return res.status(503).json({ error: "cAdvisor service unavailable for this host" });
-        }
-        const containers = await service.listContainers(host);
-        return res.json(containers.map((c) => summaryForRole(c, req.session.user?.role)));
-      }
-
-      // No host parameter - return containers from all hosts in parallel (legacy behavior)
-      const hosts = listHosts();
-      const results = await Promise.allSettled(
-        hosts.map(async (hostSummary) => {
-          const host = getHost(hostSummary.id);
-          if (host.provider === "DOCKER") {
-            return await listDockerContainers(host);
-          }
-          const service = getCadvisorService(host);
-          return service ? await service.listContainers(host) : [];
-        }),
-      );
-      const allContainers = [];
-      for (let i = 0; i < results.length; i++) {
-        const r = results[i];
-        if (r.status === "fulfilled") {
-          allContainers.push(...r.value);
-        } else {
-          console.warn(`Failed to fetch containers from host ${hosts[i].id}:`, r.reason);
-        }
-      }
-
-      res.json(allContainers.map((c) => summaryForRole(c, req.session.user?.role)));
-    } catch (error: unknown) {
-      const { message, status } = errorInfo(error);
-      if (status === 404) {
-        return res.status(400).json({ error: `Unknown host: ${req.query.host}` });
-      }
-      const clientMessage =
-        process.env.NODE_ENV === "production" ? "Internal Server Error" : message;
-      res.status(500).json({ error: clientMessage });
-    }
-  });
 
   // Hard 404 for any unmatched /api/* routes
   app.all("/api/{*splat}", (req, res) => {
@@ -206,7 +150,7 @@ export async function createApp() {
     try {
       await prisma.$connect();
     } catch (error) {
-      log(`Failed to connect Prisma client: ${error}`, "error");
+      log("Failed to connect Prisma client", "error", error);
       if (process.env.NODE_ENV === "production") {
         process.exit(1);
       }
@@ -214,7 +158,7 @@ export async function createApp() {
   }
 
   process.on("unhandledRejection", (reason, promise) => {
-    log(`Unhandled Rejection at: ${promise}, reason: ${reason}`, "error");
+    log(`Unhandled Rejection at: ${promise}`, "error", reason);
   });
 
   let restartPruneTimer: ReturnType<typeof setInterval> | null = null;
@@ -234,13 +178,14 @@ export async function createApp() {
         warn: (m) => log(m, "warn"),
       });
       // Start background services after server is ready
+      for (const host of listHosts()) dockerEventsHub.start(host.id);
       alertWorker.start().catch((error) => {
-        log(`Failed to start alert worker: ${error}`, "error");
+        log("Failed to start alert worker", "error", error);
       });
       // Start restart tracker cleanup (daily)
       restartPruneTimer = setInterval(() => {
         restartTracker.cleanupOldRestarts().catch((error) => {
-          log(`Failed to cleanup old restart records: ${error}`, "error");
+          log("Failed to cleanup old restart records", "error", error);
         });
       }, 24 * 60 * 60 * 1000); // Daily
       restartPruneTimer.unref();
@@ -248,8 +193,9 @@ export async function createApp() {
       // Audit log retention (AUDIT_RETENTION_DAYS, default 180)
       // Also prunes monitoring tables (METRICS_RETENTION_DAYS, ALERT_HISTORY_RETENTION_DAYS).
       const runAuditPrune = () => {
-        pruneAudit().catch((error) => log(`Failed to prune audit log: ${error}`, "error"));
-        pruneMonitoring().catch((error) => log(`Failed to prune monitoring tables: ${error}`, "error"));
+        pruneAudit().catch((error) => log("Failed to prune audit log", "error", error));
+        pruneMonitoring().catch((error) => log("Failed to prune monitoring tables", "error", error));
+        dockerEventsHub.pruneOldEvents().catch((error) => log("Failed to prune container events", "error", error));
       };
       auditPruneTimer = setInterval(runAuditPrune, 24 * 60 * 60 * 1000);
       auditPruneTimer.unref();
@@ -257,11 +203,11 @@ export async function createApp() {
 
       // Initial cleanup
       restartTracker.cleanupOldRestarts().catch((error) => {
-        log(`Failed to cleanup old restart records: ${error}`, "error");
+        log("Failed to cleanup old restart records", "error", error);
       });
 
       metricsAggregator.start().catch((error) => {
-        log(`Failed to start metrics aggregator: ${error}`, "error");
+        log("Failed to start metrics aggregator", "error", error);
       });
     },
   );
@@ -271,8 +217,36 @@ export async function createApp() {
     if (auditPruneTimer) clearInterval(auditPruneTimer);
     alertWorker.stop();
     metricsAggregator.stop();
+    dockerEventsHub.stop();
     redisClient.destroy();
   });
+
+  // Graceful shutdown (D10): on SIGTERM/SIGINT flush the partial metrics hour
+  // so a restart loses nothing, stop the background workers, drain the HTTP
+  // server and exit 0 (docker stop then reports exit code 0, not 143).
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    log(`Received ${signal}; flushing metrics and shutting down`, "info");
+    void (async () => {
+      try {
+        await metricsAggregator.flush();
+      } catch (error) {
+        log("Failed to flush metrics during shutdown", "error", error);
+      }
+      alertWorker.stop();
+      metricsAggregator.stop();
+      dockerEventsHub.stop();
+      if (restartPruneTimer) clearInterval(restartPruneTimer);
+      if (auditPruneTimer) clearInterval(auditPruneTimer);
+      httpServer.close(() => process.exit(0));
+      // Open SSE streams can keep connections alive; never hang past the grace period.
+      setTimeout(() => process.exit(0), 5000).unref();
+    })();
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 
   return { app, httpServer };
 }

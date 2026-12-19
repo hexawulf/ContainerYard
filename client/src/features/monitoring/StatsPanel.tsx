@@ -1,86 +1,97 @@
-import { lazy, Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { StatusPill, containerStatus } from "@/components/StatusPill";
+import { LazyPart } from "@/components/LazyPart";
 import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
-import { formatRelativeTime } from "@/lib/utils";
+import { formatBytes, startedLabel } from "@/lib/utils";
 import type { StatsDataPoint } from "@shared/schema";
+import type { HostEventItem } from "@/hooks/useHostEvents";
+import { eventLabel, eventTone, timelineMarkType, type EventTone } from "@/lib/eventKind";
 
-const TimelineStrip = lazy(() =>
-  import("@/components/TimelineStrip").then((m) => ({ default: m.TimelineStrip })),
-);
+/** Stable loader for LazyPart (C5): a fresh lazy component per retry attempt. */
+const loadTimelineStrip = () =>
+  import("@/components/TimelineStrip").then((m) => ({ default: m.TimelineStrip }));
 
 interface StatsPanelProps {
   host: HostSummary | null;
   detail: ContainerDetail | null | undefined;
   statsHistory: ContainerStats[];
   onTimelineClick?: (timestamp: string, metric?: "cpu" | "mem" | "net") => void;
+  /** B4: recent host events; the ones for the shown container become timeline marks. */
+  events?: HostEventItem[];
 }
 
-function formatBytes(bytes?: number) {
-  if (!bytes || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / Math.pow(1024, exponent);
-  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[exponent]}`;
-}
-
-export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: StatsPanelProps) {
+export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events }: StatsPanelProps) {
   const latestStats = statsHistory.at(-1);
+
+  // B4: event marks on the performance timeline, for the shown container only.
+  const timelineEvents = useMemo(() => {
+    if (!detail || !events) return [];
+    return events
+      .filter((e) => e.containerId === detail.id)
+      .map((e) => {
+        const type = timelineMarkType(e.action);
+        return type ? { ts: e.createdAt, type, label: eventLabel(e), tone: eventTone(e.action) } : null;
+      })
+      .filter(
+        (m): m is { ts: string; type: "start" | "stop" | "health" | "restart"; label: string; tone: EventTone } =>
+          m !== null,
+      );
+  }, [events, detail]);
 
   const timelineData: StatsDataPoint[] = useMemo(
     () =>
-      Array.isArray(statsHistory) ? statsHistory.map((item) => ({
+      statsHistory.map((item) => ({
         ts: item.timestamp,
         cpuPct: item.cpuPercent,
         memPct: item.memoryPercent,
         netRx: item.networkRx,
         netTx: item.networkTx,
-      })) : [],
+      })),
     [statsHistory],
   );
 
   return (
     <Card className="flex-1">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-lg">Container overview</CardTitle>
+      <CardHeader className="pb-2 sm:pb-3">
+        <CardTitle className="text-base sm:text-lg">Container overview</CardTitle>
         <CardDescription>
           {detail
             ? `${detail.name} • ${host?.nodeLabel ?? ""}`
             : "Select a container to view details"}
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3 sm:space-y-4">
         {!detail ? (
           <p className="text-muted-foreground text-sm">Choose a container from the list.</p>
         ) : (
           <>
             <div className="flex flex-wrap gap-2 items-center">
               <Badge variant="secondary">{detail.provider}</Badge>
-              <Badge variant={detail.state === "running" ? "default" : "secondary"}>
-                {detail.state?.toUpperCase() || 'UNKNOWN'}
-              </Badge>
+              <StatusPill {...containerStatus(detail.state, detail.health)} />
               <span className="text-xs text-muted-foreground">
-                Started {detail.createdAt ? formatRelativeTime(detail.createdAt) : "unknown"}
+                Started {startedLabel(detail)}
               </span>
             </div>
 
             {/* Metric Timeline - New Integration */}
              {timelineData.length > 0 && (
-              <div className="border rounded-lg overflow-hidden my-4">
+              <div className="border rounded-lg overflow-hidden my-2 sm:my-4">
                 <div className="bg-muted/50 px-3 py-1 text-[10px] uppercase font-bold text-muted-foreground border-b">
                   Performance Timeline (Click to jump logs)
                 </div>
-                <Suspense fallback={<div className="h-16 bg-muted/20 animate-pulse" />}>
-                  <TimelineStrip 
-                    stats={timelineData} 
-                    onTimestampClick={onTimelineClick}
-                  />
-                </Suspense>
+                <LazyPart
+                  load={loadTimelineStrip}
+                  label="The performance timeline"
+                  fallback={<div className="h-16 bg-muted/20 animate-pulse" />}
+                  props={{ stats: timelineData, events: timelineEvents, onTimestampClick: onTimelineClick }}
+                />
               </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <p className="text-xs uppercase text-muted-foreground">Image</p>
                 <p className="text-sm font-medium break-all">{detail.image}</p>
@@ -93,7 +104,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
 
             <Separator />
 
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <h3 className="text-sm font-semibold">Networks</h3>
                 <div className="space-y-2 mt-2">
@@ -114,8 +125,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick }: Stat
                   {Array.isArray(detail?.ports) && detail.ports.map((port, idx) => (
                     <div key={`${port.privatePort}-${idx}`} className="text-sm">
                       <div className="font-medium">
-                        {port.privatePort}
-                        {port.publicPort ? ` → ${port.publicPort}` : ""}
+                        {port.publicPort ? `${port.publicPort} → ${port.privatePort}` : port.privatePort}
                       </div>
                       <div className="text-muted-foreground text-xs">{port.protocol?.toUpperCase() || 'TCP'}</div>
                     </div>

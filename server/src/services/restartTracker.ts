@@ -1,5 +1,6 @@
 import { prisma } from "../db/client";
 import type { ContainerSummary } from "../models/containers";
+import { log } from "../../vite";
 
 interface RestartEvent {
   hostId: string;
@@ -47,6 +48,23 @@ class RestartTrackerService {
     return restartEvents;
   }
 
+  /**
+   * B4: record a restart detected from the Docker events stream (start and
+   * restart actions). Keeps the ContainerRestart readers (alert rules,
+   * restart counts) working now that polling-based detection only covers
+   * hosts without a Docker socket.
+   */
+  async recordRestart(row: { hostId: string; containerId: string; containerName: string }): Promise<void> {
+    await this.saveRestartEvent({
+      hostId: row.hostId,
+      containerId: row.containerId,
+      containerName: row.containerName,
+      timestamp: new Date(),
+      previousState: "exited",
+      currentState: "running",
+    });
+  }
+
   private async saveRestartEvent(event: RestartEvent): Promise<void> {
     if (!prisma) return;
     try {
@@ -59,14 +77,15 @@ class RestartTrackerService {
         },
       });
     } catch (error) {
-      console.error(`Failed to record restart for ${event.containerName}:`, error);
+      log(`Failed to record restart for ${event.containerName}`, "error", error);
     }
   }
 
   private isRestartEvent(previousState: string, currentState: string): boolean {
+    // Unpause (paused -> running) is deliberately NOT a restart: the container
+    // never stopped. Only real stop/start cycles count.
     const restartPatterns = [
       { from: "exited", to: "running" },
-      { from: "paused", to: "running" },
       { from: "restarting", to: "running" },
     ];
 
@@ -90,7 +109,7 @@ class RestartTrackerService {
         },
       });
     } catch (error) {
-      console.error(`Failed to get restart count for ${containerId}:`, error);
+      log(`Failed to get restart count for ${containerId}`, "error", error);
       return 0;
     }
   }
@@ -105,9 +124,9 @@ class RestartTrackerService {
       await prisma.containerRestart.deleteMany({
         where: { createdAt: { lte: cutoffTime } },
       });
-      console.log("Cleaned up old restart records");
+      log("Cleaned up old restart records");
     } catch (error) {
-      console.error("Failed to cleanup old restart records:", error);
+      log("Failed to cleanup old restart records", "error", error);
     }
   }
 
@@ -160,7 +179,7 @@ class RestartTrackerService {
       return Array.from(containerMap.values())
         .sort((a, b) => b.restartCount - a.restartCount);
     } catch (error) {
-      console.error(`Failed to get containers with recent restarts for host ${hostId}:`, error);
+      log(`Failed to get containers with recent restarts for host ${hostId}`, "error", error);
       return [];
     }
   }

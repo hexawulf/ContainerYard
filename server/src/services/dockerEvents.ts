@@ -1,0 +1,358 @@
+import { dockerClient } from "./docker";
+import { restartTracker } from "./restartTracker";
+import { prisma } from "../db/client";
+import { getHost } from "../config/hosts";
+import type { HostConfig } from "../config/hosts";
+import { log } from "../../vite";
+
+/**
+ * B4/F2: one Docker events connection per host on the server, shared by all
+ * browser clients. dockerode's getEvents() resolves with the raw NDJSON
+ * response stream, so lines are parsed here. The server starts the hub for
+ * every Docker host at boot: events and restarts are recorded whether or not a
+ * browser is open. The hub reconnects with growing backoff when the stream ends
+ * (Docker restart, daemon upgrade) and tells subscribers when the connection is
+ * lost and when it is back, so they poll in between and then refetch. Events
+ * are written to the ContainerEvent table (additive, nullable) and restarts are
+ * mirrored into ContainerRestart so the existing restart readers keep working;
+ * the old polling tracker now only covers hosts without a Docker socket.
+ */
+
+/** One parsed Docker events line (docker sends one JSON object per line). */
+export interface DockerEventMessage {
+  Type?: string;
+  Action?: string;
+  id?: string;
+  Actor?: { ID?: string; Attributes?: Record<string, string> };
+  time?: number;
+  timeNano?: number;
+}
+
+/** The row written to ContainerEvent (attributes stays a JSON string). */
+export interface ContainerEventRow {
+  hostId: string;
+  containerId: string;
+  containerName: string | null;
+  action: string;
+  attributes: string | null;
+  createdAt: Date;
+}
+
+/** What subscribers receive: an event, or a change of the Docker connection. */
+export type HubNotice =
+  | { type: "event"; event: ContainerEventRow & { id?: number } }
+  | { type: "connection"; connected: boolean };
+
+/** Minimal stream shape so tests can pass a fake (EventEmitter works). */
+export interface EventStreamLike {
+  on(event: "data", cb: (chunk: Buffer | string) => void): unknown;
+  on(event: "end" | "close" | "error", cb: (err?: unknown) => void): unknown;
+  destroy?: () => void;
+}
+
+export interface DockerEventsHubDeps {
+  getHost(hostId: string): HostConfig | undefined;
+  openStream(socketPath: string): Promise<EventStreamLike>;
+  /** Returns the id of the stored row, when there is one. */
+  saveEvent(row: ContainerEventRow): Promise<number | undefined>;
+  recordRestart(row: { hostId: string; containerId: string; containerName: string }): Promise<void>;
+  now?: () => Date;
+  /** Injectable timers so tests can prove the backoff took effect. */
+  schedule?: (fn: () => void, ms: number) => unknown;
+  cancelSchedule?: (handle: unknown) => void;
+}
+
+const INITIAL_BACKOFF_MS = 1000;
+const MAX_BACKOFF_MS = 30_000;
+
+/** Ids of created, never started containers to remember per host. */
+const MAX_FRESH_CONTAINERS = 1000;
+
+/**
+ * Lifecycle actions worth storing and broadcasting. Docker also emits
+ * exec_create/exec_start/exec_die for every healthcheck probe and every
+ * `docker exec` — container-type events that fire several times a second on a
+ * busy host. Broadcasting those would refetch every client list constantly,
+ * so they are dropped here.
+ */
+const TRACKED_ACTIONS = new Set([
+  "create",
+  "start",
+  "stop",
+  "die",
+  "kill",
+  "restart",
+  "pause",
+  "unpause",
+  "oom",
+  "destroy",
+]);
+
+/** True for lifecycle and health actions; false for exec/probe noise. */
+export function isTrackedAction(action: string): boolean {
+  return TRACKED_ACTIONS.has(action) || action.startsWith("health_status");
+}
+
+/** Parse one NDJSON line; returns null for blank or unparseable lines. */
+export function parseEventLine(line: string): DockerEventMessage | null {
+  const trimmed = line.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed) as DockerEventMessage;
+    if (typeof parsed !== "object" || parsed === null) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/** The container id of an event, from Actor.ID with the legacy id fallback. */
+export function eventContainerId(msg: DockerEventMessage): string | null {
+  const id = msg.Actor?.ID ?? msg.id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+async function openDockerEventsStream(socketPath: string): Promise<EventStreamLike> {
+  const client = dockerClient(socketPath);
+  const stream = (await client.getEvents()) as unknown as EventStreamLike;
+  return stream;
+}
+
+async function saveEventRow(row: ContainerEventRow): Promise<number | undefined> {
+  if (!prisma) return undefined;
+  const saved = await prisma.containerEvent.create({
+    data: {
+      hostId: row.hostId,
+      containerId: row.containerId,
+      containerName: row.containerName,
+      action: row.action,
+      attributes: row.attributes,
+      createdAt: row.createdAt,
+    },
+  });
+  return saved.id;
+}
+
+const defaultDeps: DockerEventsHubDeps = {
+  getHost: (hostId) => {
+    try {
+      return getHost(hostId);
+    } catch {
+      return undefined;
+    }
+  },
+  openStream: openDockerEventsStream,
+  saveEvent: saveEventRow,
+  recordRestart: async (row) => {
+    await restartTracker.recordRestart(row);
+  },
+};
+
+interface HostStream {
+  listeners: Set<(notice: HubNotice) => void>;
+  stream: EventStreamLike | null;
+  backoffMs: number;
+  reconnectTimer: unknown;
+  starting: boolean;
+  buffer: string;
+  /** Containers seen as "create" and not started yet: their first start is not a restart. */
+  fresh: Set<string>;
+}
+
+export class DockerEventsHub {
+  private readonly deps: DockerEventsHubDeps;
+  private readonly hosts = new Map<string, HostStream>();
+  private stopped = false;
+
+  constructor(deps: DockerEventsHubDeps = defaultDeps) {
+    this.deps = {
+      ...deps,
+      now: deps.now ?? (() => new Date()),
+      schedule: deps.schedule ?? ((fn, ms) => setTimeout(fn, ms)),
+      cancelSchedule: deps.cancelSchedule ?? ((h) => clearTimeout(h as NodeJS.Timeout)),
+    };
+  }
+
+  /**
+   * Subscribe to a host's events. Starts the shared Docker connection on
+   * first use. Returns the unsubscribe function, or null when the host has
+   * no Docker socket (cAdvisor-only hosts have no events).
+   */
+  subscribe(hostId: string, listener: (notice: HubNotice) => void): (() => void) | null {
+    const entry = this.start(hostId);
+    if (!entry) return null;
+    entry.listeners.add(listener);
+    return () => {
+      entry.listeners.delete(listener);
+    };
+  }
+
+  /**
+   * Open a host's Docker connection without a subscriber. The server calls this
+   * at boot, so the history has no holes while nobody looks at the dashboard.
+   */
+  start(hostId: string): HostStream | null {
+    const host = this.deps.getHost(hostId);
+    if (!host?.docker?.socketPath || this.stopped) return null;
+    let entry = this.hosts.get(hostId);
+    if (!entry) {
+      entry = {
+        listeners: new Set(),
+        stream: null,
+        backoffMs: INITIAL_BACKOFF_MS,
+        reconnectTimer: null,
+        starting: false,
+        buffer: "",
+        fresh: new Set(),
+      };
+      this.hosts.set(hostId, entry);
+    }
+    void this.ensureStream(hostId, host.docker.socketPath, entry);
+    return entry;
+  }
+
+  /** Close every Docker connection and stay closed (server shutdown). */
+  stop(): void {
+    this.stopped = true;
+    for (const entry of Array.from(this.hosts.values())) {
+      if (entry.reconnectTimer) this.deps.cancelSchedule!(entry.reconnectTimer);
+      entry.reconnectTimer = null;
+      const stream = entry.stream;
+      entry.stream = null;
+      stream?.destroy?.();
+    }
+  }
+
+  /** True while the host's Docker events connection is established. */
+  isConnected(hostId: string): boolean {
+    return Boolean(this.hosts.get(hostId)?.stream);
+  }
+
+  private broadcast(entry: HostStream, notice: HubNotice): void {
+    for (const listener of Array.from(entry.listeners)) {
+      try {
+        listener(notice);
+      } catch {
+        // A broken listener must not take down the hub.
+      }
+    }
+  }
+
+  private async ensureStream(hostId: string, socketPath: string, entry: HostStream): Promise<void> {
+    if (entry.stream || entry.starting || entry.reconnectTimer) return;
+    entry.starting = true;
+    try {
+      const stream = await this.deps.openStream(socketPath);
+      if (this.stopped) {
+        stream.destroy?.();
+        return;
+      }
+      entry.stream = stream;
+      entry.backoffMs = INITIAL_BACKOFF_MS;
+      entry.buffer = "";
+      stream.on("data", (chunk) => this.onChunk(hostId, entry, chunk));
+      const onGone = () => this.onStreamGone(hostId, socketPath, entry, stream);
+      stream.on("end", onGone);
+      stream.on("close", onGone);
+      stream.on("error", onGone);
+      this.broadcast(entry, { type: "connection", connected: true });
+    } catch (error) {
+      log(`Docker events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`, "warn");
+      this.scheduleReconnect(hostId, socketPath, entry);
+    } finally {
+      entry.starting = false;
+    }
+  }
+
+  private onChunk(hostId: string, entry: HostStream, chunk: Buffer | string): void {
+    entry.buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    let newline = entry.buffer.indexOf("\n");
+    while (newline !== -1) {
+      const line = entry.buffer.slice(0, newline);
+      entry.buffer = entry.buffer.slice(newline + 1);
+      const msg = parseEventLine(line);
+      if (msg) void this.handleMessage(hostId, entry, msg);
+      newline = entry.buffer.indexOf("\n");
+    }
+  }
+
+  private async handleMessage(hostId: string, entry: HostStream, msg: DockerEventMessage): Promise<void> {
+    // Only container events are surfaced; network/volume/image events are noise here.
+    if (msg.Type && msg.Type !== "container") return;
+    const action = msg.Action;
+    const containerId = eventContainerId(msg);
+    if (!action || !containerId || !isTrackedAction(action)) return;
+    const attributes = msg.Actor?.Attributes ?? {};
+    const row: ContainerEventRow = {
+      hostId,
+      containerId,
+      containerName: typeof attributes.name === "string" ? attributes.name : null,
+      action,
+      attributes: Object.keys(attributes).length > 0 ? JSON.stringify(attributes) : null,
+      createdAt: this.deps.now!(),
+    };
+    const isRestart = this.countsAsRestart(entry, action, containerId);
+    let id: number | undefined;
+    try {
+      id = await this.deps.saveEvent(row);
+    } catch (error) {
+      log(`Failed to save Docker event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
+    }
+    if (isRestart) {
+      try {
+        await this.deps.recordRestart({
+          hostId,
+          containerId,
+          containerName: row.containerName ?? containerId,
+        });
+      } catch (error) {
+        log(`Failed to mirror restart for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
+      }
+    }
+    this.broadcast(entry, { type: "event", event: { ...row, id } });
+  }
+
+  /**
+   * A restart is a start of a container that ran before. `docker restart` sends
+   * both "start" and "restart", so only "start" counts; the first start after
+   * "create" is a new container, not a restart.
+   */
+  private countsAsRestart(entry: HostStream, action: string, containerId: string): boolean {
+    if (action === "create") {
+      if (entry.fresh.size >= MAX_FRESH_CONTAINERS) entry.fresh.clear();
+      entry.fresh.add(containerId);
+    } else if (action === "destroy") {
+      entry.fresh.delete(containerId);
+    }
+    return action === "start" && !entry.fresh.delete(containerId);
+  }
+
+  private onStreamGone(hostId: string, socketPath: string, entry: HostStream, stream: EventStreamLike): void {
+    if (entry.stream !== stream) return; // stale stream, already replaced
+    entry.stream = null;
+    stream.destroy?.();
+    // Subscribers poll until the connection is back, then refetch once: events
+    // during the gap are lost.
+    this.broadcast(entry, { type: "connection", connected: false });
+    this.scheduleReconnect(hostId, socketPath, entry);
+  }
+
+  private scheduleReconnect(hostId: string, socketPath: string, entry: HostStream): void {
+    if (entry.reconnectTimer || this.stopped) return;
+    const delay = entry.backoffMs;
+    entry.backoffMs = Math.min(entry.backoffMs * 2, MAX_BACKOFF_MS);
+    entry.reconnectTimer = this.deps.schedule!(() => {
+      entry.reconnectTimer = null;
+      void this.ensureStream(hostId, socketPath, entry);
+    }, delay);
+  }
+
+  /** Delete events older than the retention window (30 days). */
+  async pruneOldEvents(days = 30): Promise<void> {
+    if (!prisma) return;
+    const cutoff = new Date(this.deps.now!().getTime() - days * 24 * 60 * 60 * 1000);
+    await prisma.containerEvent.deleteMany({ where: { createdAt: { lte: cutoff } } });
+  }
+}
+
+export const dockerEventsHub = new DockerEventsHub();

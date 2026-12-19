@@ -181,7 +181,7 @@ router.get("/:hostId/stacks/:name/logs", async (req, res, next) => {
             .map(line => `[${container.name}] ${line}`)
             .join('\n');
         } catch (error) {
-          log(`Failed to get logs for container ${container.name}: ${error}`, "error");
+          log(`Failed to get logs for container ${container.name}`, "error", error);
           return `[${container.name}] Error getting logs: ${error}`;
         }
       })

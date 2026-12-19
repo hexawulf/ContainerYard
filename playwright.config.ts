@@ -4,7 +4,13 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
+  // No retries anywhere: the specs wait for states (expect auto-retry and
+  // expect.poll), so a retry would only hide a real timing bug.
+  retries: 0,
+  // One shared admin + viewer session per run (the login rate limiter allows
+  // 10 logins per 15 minutes per client); see e2e/global-setup.ts.
+  globalSetup: './e2e/global-setup.ts',
+  globalTeardown: './e2e/global-teardown.ts',
   workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   use: {

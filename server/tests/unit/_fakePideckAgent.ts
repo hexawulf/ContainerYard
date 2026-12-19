@@ -23,7 +23,7 @@ export interface FakeAgentSource {
   redacted?: number;
 }
 
-export interface FakeAgentRequest {
+interface FakeAgentRequest {
   method: string;
   url: string;
   path: string;

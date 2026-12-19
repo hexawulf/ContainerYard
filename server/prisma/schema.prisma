@@ -97,7 +97,7 @@ model AlertRule {
   @@index([createdAt])
 }
 
-/// Triggered alert history with acknowledgement tracking
+/// Triggered alert history with acknowledgement and resolution tracking
 model AlertHistory {
   id             Int       @id @default(autoincrement())
   ruleId         Int
@@ -107,6 +107,9 @@ model AlertHistory {
   severity       String    @default("warning")
   acknowledgedAt DateTime?
   acknowledgedBy String?
+  resolvedAt     DateTime?
+  /// Null on rows written before 7.0, which had no resolved state
+  hostId         String?
   createdAt      DateTime  @default(now())
 
   @@index([ruleId, containerId, createdAt])
@@ -147,5 +150,22 @@ model ContainerRestart {
   createdAt     DateTime @default(now())
 
   @@index([hostId, containerId, createdAt])
+  @@index([createdAt])
+}
+
+// B4/F2: Docker events (start, stop, die, kill, restart, pause, unpause, oom,
+// health_status, ...). Additive table, all payload columns nullable so an
+// older image rolling back never has to drop data. Pruned after 30 days.
+model ContainerEvent {
+  id            Int      @id @default(autoincrement())
+  hostId        String
+  containerId   String
+  containerName String?
+  action        String
+  attributes    String?
+  createdAt     DateTime @default(now())
+
+  @@index([hostId, createdAt])
+  @@index([containerId, createdAt])
   @@index([createdAt])
 }

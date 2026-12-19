@@ -1,20 +1,12 @@
 import { useMemo } from "react";
-import { LineChart, Line, ResponsiveContainer, YAxis } from "recharts";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NormalizedStats } from "@shared/monitoring";
+import { formatBytes } from "@/lib/utils";
 
 interface StatsChipsProps {
   statsHistory: NormalizedStats[];
   className?: string;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
 }
 
 function formatRate(bytesPerSec: number): string {
@@ -33,37 +25,56 @@ interface ChipProps {
   tooltip?: string;
 }
 
-function StatChip({ label, value, data, color, tooltip }: ChipProps) {
-  const chartData = useMemo(
-    () => Array.isArray(data) ? data.map((val, idx) => ({ idx, val })) : [],
-    [data]
-  );
-
+/**
+ * Small sparkline as a plain SVG polyline (no chart library): the chip row
+ * renders on every dashboard open, so it must not pull in recharts.
+ */
+function Sparkline({ data, color }: { data: number[]; color: string }) {
   const maxValue = useMemo(() => Math.max(...data, 1), [data]);
+  const points = useMemo(() => {
+    if (data.length < 2) return "";
+    return data
+      .map((v, i) => {
+        const x = (i / (data.length - 1)) * 64;
+        const y = 32 - (Math.max(0, Math.min(v, maxValue)) / maxValue) * 32;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(" ");
+  }, [data, maxValue]);
+
+  return (
+    <svg
+      width={64}
+      height={32}
+      viewBox="0 0 64 32"
+      className="hidden w-16 h-8 shrink-0 sm:block"
+      aria-hidden="true"
+    >
+      {points && (
+        <polyline
+          points={points}
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+function StatChip({ label, value, data, color, tooltip }: ChipProps) {
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div className="flex items-center gap-2 px-3 py-2 rounded-md border bg-card hover:bg-accent/50 transition-colors cursor-help">
+        <div className="flex items-center gap-2 px-2 py-1.5 sm:px-3 sm:py-2 rounded-md border bg-card hover:bg-accent/50 transition-colors cursor-help">
           <div className="flex-1 min-w-0 space-y-0.5">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className="text-sm font-semibold font-mono tabular-nums">{value}</div>
+            <div className="text-xs text-muted-foreground truncate">{label}</div>
+            <div className="text-sm font-semibold font-mono tabular-nums truncate" title={value}>{value}</div>
           </div>
-          <div className="w-16 h-8 shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chartData}>
-                <YAxis domain={[0, maxValue]} hide />
-                <Line
-                  type="monotone"
-                  dataKey="val"
-                  stroke={color}
-                  strokeWidth={2}
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <Sparkline data={Array.isArray(data) ? data : []} color={color} />
         </div>
       </TooltipTrigger>
       {tooltip && (
@@ -145,7 +156,7 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
   }
 
   return (
-    <div className={`grid grid-cols-2 md:grid-cols-3 gap-2 ${className || ""}`}>
+    <div className={`grid grid-cols-3 gap-2 ${className || ""}`}>
       <StatChip
         label="CPU"
         value={`${latestStats.cpuPct.toFixed(1)}%`}

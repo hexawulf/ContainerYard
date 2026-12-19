@@ -1,22 +1,75 @@
 import { useMemo } from 'react';
-import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
-import { Activity, HardDrive, Network, PlayCircle, StopCircle, AlertCircle } from 'lucide-react';
+import { Activity, HardDrive, Network, PlayCircle, StopCircle, AlertCircle, CheckCircle } from 'lucide-react';
+import type { EventTone } from '@/lib/eventKind';
 import type { StatsDataPoint } from '@shared/schema';
 
 interface TimelineStripProps {
   stats: StatsDataPoint[];
-  events?: Array<{ ts: string; type: 'start' | 'stop' | 'health' | 'restart'; label: string }>;
+  events?: Array<{ ts: string; type: 'start' | 'stop' | 'health' | 'restart'; label: string; tone?: EventTone }>;
   onSpikeClick?: (timestamp: string, metric: 'cpu' | 'mem' | 'net') => void;
   onTimestampClick?: (timestamp: string, metric?: 'cpu' | 'mem' | 'net') => void;
 }
 
+type Metric = 'cpu' | 'mem' | 'net';
+
 /**
- * What recharts 3 passes to a chart onClick: the index of the hovered point
- * (a number, or a string TooltipIndex). recharts 2 also sent `activePayload`;
- * 3.x does not, so the point is looked up in chartData by index.
+ * One small line chart as a plain SVG polyline (no chart library): the strip
+ * renders when the dashboard opens, so it must not pull in recharts. Each
+ * data point gets an invisible hover/click segment with a native <title>
+ * tooltip; clicking a segment jumps the logs to that point's time.
  */
-interface ChartClickState {
-  activeTooltipIndex?: number | string | null;
+function MiniChart({
+  chartData,
+  pick,
+  color,
+  domainMax,
+  metric,
+  onPick,
+}: {
+  chartData: Array<{ tsISO: string; label: string; value: number }>;
+  pick: (d: { tsISO: string; label: string; value: number }) => number;
+  color: string;
+  domainMax: number;
+  metric: Metric;
+  onPick: (tsISO: string, metric: Metric) => void;
+}) {
+  const n = chartData.length;
+  const points = chartData
+    .map((d, i) => {
+      const x = n > 1 ? (i / (n - 1)) * 100 : 0;
+      const v = Math.max(0, Math.min(pick(d), domainMax));
+      const y = 70 - (v / domainMax) * 70;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(' ');
+  const segW = 100 / n;
+
+  return (
+    <svg viewBox="0 0 100 70" preserveAspectRatio="none" className="h-[70px] w-full">
+      <polyline
+        points={points}
+        fill="none"
+        stroke={color}
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {chartData.map((d, i) => (
+        <rect
+          key={i}
+          x={i * segW}
+          y={0}
+          width={segW}
+          height={70}
+          fill="transparent"
+          onClick={() => onPick(d.tsISO, metric)}
+        >
+          <title>{`${d.label}  ${pick(d).toFixed(1)}${metric === 'net' ? ' KB/s' : '%'}`}</title>
+        </rect>
+      ))}
+    </svg>
+  );
 }
 
 export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampClick }: TimelineStripProps) {
@@ -37,23 +90,22 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
     }));
   }, [stats]);
 
-  const handleChartClick = (state: ChartClickState | null | undefined, metric: 'cpu' | 'mem' | 'net') => {
-    if (state?.activeTooltipIndex == null) return;
-    const idx = Number(state.activeTooltipIndex);
-    if (!Number.isInteger(idx) || idx < 0 || idx >= chartData.length) return;
-    const data = chartData[idx];
-    if (data && data.tsISO) {
-      if (onTimestampClick) {
-        onTimestampClick(data.tsISO, metric);
-      } else if (onSpikeClick) {
-        onSpikeClick(data.tsISO, metric);
-      }
+  const handlePointClick = (tsISO: string, metric: Metric) => {
+    if (onTimestampClick) {
+      onTimestampClick(tsISO, metric);
+    } else if (onSpikeClick) {
+      onSpikeClick(tsISO, metric);
     }
   };
 
+  const netMax = useMemo(
+    () => Math.max(...chartData.map((d) => d.net), 1),
+    [chartData],
+  );
+
   // Detect spikes: data points significantly higher than local average
   const spikes = useMemo(() => {
-    const detected: Array<{ idx: number; metric: 'cpu' | 'mem' | 'net'; value: number; ts: string }> = [];
+    const detected: Array<{ idx: number; metric: Metric; value: number; ts: string }> = [];
     const window = 5; // Look at 5 neighbors on each side
     const threshold = 1.5; // 50% higher than local average
 
@@ -98,16 +150,30 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
     }));
   }, [events]);
 
-  const getEventIcon = (type: string) => {
+  const getEventIcon = (type: string, tone?: EventTone) => {
+    const color =
+      tone === 'running'
+        ? 'text-status-running'
+        : tone === 'danger'
+          ? 'text-status-danger'
+          : tone === 'warning'
+            ? 'text-status-warning'
+            : 'text-muted-foreground';
     switch (type) {
       case 'start':
-        return <PlayCircle className="h-3 w-3 text-status-running" />;
+        return <PlayCircle className={`h-3 w-3 ${color}`} />;
       case 'stop':
-        return <StopCircle className="h-3 w-3 text-muted-foreground" />;
+        return <StopCircle className={`h-3 w-3 ${color}`} />;
       case 'health':
-        return <AlertCircle className="h-3 w-3 text-status-danger" />;
+        // A healthy transition is good news: check icon in the running
+        // colour; only an unhealthy transition gets the alert icon.
+        return tone === 'running' ? (
+          <CheckCircle className={`h-3 w-3 ${color}`} />
+        ) : (
+          <AlertCircle className={`h-3 w-3 ${color}`} />
+        );
       case 'restart':
-        return <Activity className="h-3 w-3 text-status-warning" />;
+        return <Activity className={`h-3 w-3 ${color}`} />;
       default:
         return null;
     }
@@ -121,125 +187,68 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
     );
   }
 
+  const charts: Array<{ metric: Metric; title: string; icon: React.ReactNode; color: string; pick: (d: (typeof chartData)[number]) => number; domainMax: number }> = [
+    {
+      metric: 'cpu',
+      title: 'CPU %',
+      icon: <Activity className="h-3 w-3 text-[hsl(var(--chart-1))]" />,
+      color: 'hsl(var(--chart-1))',
+      pick: (d) => d.cpu,
+      domainMax: 100,
+    },
+    {
+      metric: 'mem',
+      title: 'Memory %',
+      icon: <HardDrive className="h-3 w-3 text-[hsl(var(--chart-2))]" />,
+      color: 'hsl(var(--chart-2))',
+      pick: (d) => d.mem,
+      domainMax: 100,
+    },
+    {
+      metric: 'net',
+      title: 'Network KB/s',
+      icon: <Network className="h-3 w-3 text-[hsl(var(--chart-5))]" />,
+      color: 'hsl(var(--chart-5))',
+      pick: (d) => d.net,
+      domainMax: netMax,
+    },
+  ];
+
   return (
     <div className="h-32 border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10" data-testid="timeline-strip">
       <div className="grid grid-cols-3 h-full">
-        {/* CPU Chart */}
-        <div 
-          className="border-r p-2 cursor-crosshair group transition-colors hover:bg-accent/10"
-          title="Click to jump logs to this time"
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <Activity className="h-3 w-3 text-[hsl(var(--chart-1))]" />
-            <span className="text-xs text-muted-foreground">CPU %</span>
+        {charts.map((chart, i) => (
+          <div
+            key={chart.metric}
+            className={`${i < charts.length - 1 ? 'border-r' : ''} p-2 cursor-crosshair group transition-colors hover:bg-accent/10`}
+            title="Click to jump logs to this time"
+          >
+            <div className="flex items-center gap-2 mb-1">
+              {chart.icon}
+              <span className="text-xs text-muted-foreground">{chart.title}</span>
+            </div>
+            <MiniChart
+              chartData={chartData.map((d) => ({ tsISO: d.tsISO, label: d.label, value: chart.pick(d) }))}
+              pick={(d) => d.value}
+              color={chart.color}
+              domainMax={chart.domainMax}
+              metric={chart.metric}
+              onPick={handlePointClick}
+            />
           </div>
-          <ResponsiveContainer width="100%" height={70}>
-            <LineChart 
-              data={chartData}
-              onClick={(state) => handleChartClick(state, 'cpu')}
-            >
-              <XAxis dataKey="label" hide />
-              <YAxis hide domain={[0, 100]} />
-              <Tooltip 
-                contentStyle={{ 
-                  backgroundColor: 'hsl(var(--card))', 
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: '6px',
-                  fontSize: '12px'
-                }}
-              />
-              <Line 
-                type="monotone" 
-                dataKey="cpu" 
-                stroke="hsl(var(--chart-1))" 
-                strokeWidth={2} 
-                dot={false}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Memory Chart */}
-        <div 
-          className="border-r p-2 cursor-crosshair group transition-colors hover:bg-accent/10"
-          title="Click to jump logs to this time"
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <HardDrive className="h-3 w-3 text-[hsl(var(--chart-2))]" />
-            <span className="text-xs text-muted-foreground">Memory %</span>
-          </div>
-          <ResponsiveContainer width="100%" height={70}>
-            <LineChart 
-              data={chartData}
-              onClick={(state) => handleChartClick(state, 'mem')}
-            >
-              <XAxis dataKey="label" hide />
-              <YAxis hide domain={[0, 100]} />
-              <Tooltip 
-                contentStyle={{ 
-                  backgroundColor: 'hsl(var(--card))', 
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: '6px',
-                  fontSize: '12px'
-                }}
-              />
-              <Line 
-                type="monotone" 
-                dataKey="mem" 
-                stroke="hsl(var(--chart-2))" 
-                strokeWidth={2} 
-                dot={false}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-
-        {/* Network Chart */}
-        <div 
-          className="p-2 cursor-crosshair group transition-colors hover:bg-accent/10"
-          title="Click to jump logs to this time"
-        >
-          <div className="flex items-center gap-2 mb-1">
-            <Network className="h-3 w-3 text-[hsl(var(--chart-5))]" />
-            <span className="text-xs text-muted-foreground">Network KB/s</span>
-          </div>
-          <ResponsiveContainer width="100%" height={70}>
-            <LineChart 
-              data={chartData}
-              onClick={(state) => handleChartClick(state, 'net')}
-            >
-              <XAxis dataKey="label" hide />
-              <YAxis hide />
-              <Tooltip 
-                contentStyle={{ 
-                  backgroundColor: 'hsl(var(--card))', 
-                  border: '1px solid hsl(var(--border))',
-                  borderRadius: '6px',
-                  fontSize: '12px'
-                }}
-              />
-              <Line 
-                type="monotone" 
-                dataKey="net" 
-                stroke="hsl(var(--chart-5))" 
-                strokeWidth={2} 
-                dot={false}
-                isAnimationActive={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        ))}
       </div>
 
       {/* Event Markers */}
        {Array.isArray(eventMarkers) && eventMarkers.length > 0 && (
         <div className="absolute top-0 left-0 right-0 h-full pointer-events-none">
           {eventMarkers.map((event, idx) => {
-             const percentage = Array.isArray(chartData) && chartData.length > 0 
+             const rawPercentage = Array.isArray(chartData) && chartData.length > 0 
                ? ((event.ts - chartData[0].ts) / (chartData[chartData.length - 1].ts - chartData[0].ts)) * 100
                : 0;
+            // B4: clamp into the chart range — an event outside the stats
+            // window must not stick out and overflow the page horizontally.
+            const percentage = Math.max(0, Math.min(100, rawPercentage));
             
             return (
               <div
@@ -249,7 +258,7 @@ export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampCli
                 title={event.label}
               >
                 <div className="absolute top-1 left-1/2 -translate-x-1/2">
-                  {getEventIcon(event.type)}
+                  {getEventIcon(event.type, event.tone)}
                 </div>
               </div>
             );

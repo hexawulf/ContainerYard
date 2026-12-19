@@ -12,7 +12,7 @@
 
 </div>
 
-![ContainerYard Dashboard — v6.2.0](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/dashboard-light.png)
+![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png)
 
 ---
 
@@ -20,7 +20,7 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v6.2.0)
+## ✨ Highlights (v6.2.5)
 
 | Area | Capabilities |
 |---|---|
@@ -35,21 +35,37 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 
 > Full version history (v3.0–v6.2) lives in [CHANGELOG.md](./CHANGELOG.md).
 
+## What the 7.0 line adds (unreleased — see [CHANGELOG](./CHANGELOG.md) `[Unreleased]`)
+
+- **Container events, live.** One shared Docker events connection per host records lifecycle events (start, stop, die, restart, pause, health status, OOM, destroy) whether or not a browser is open; the dashboard shows them in an Events card and as marks on the performance timeline, and the list refetches on events (bursts coalesced) instead of only polling.
+- **A real Alerts page.** `/alerts` manages notification channels (SSRF-hardened webhooks, native ntfy) and rules of six types (state, unhealthy, restarts, CPU, memory, log text) with firing history and acknowledge; rules fire once, resolve once, and a rule switch turns them on and off.
+- **One log viewer everywhere.** The container log drawer and Host Logs share a single virtualized viewer: ANSI colours, severity filter, JSON line expansion, reconnecting live tail with a visible state, bookmarks and saved searches.
+- **A System page.** `/system` shows disk usage (images, containers, volumes, build cache), a guarded dangling-image clean-up with preview, and the audit log as a readable activity feed.
+- **The 7.0 look and accessibility gates.** Outline status pills, one-row toolbar, calm cards, a quiet "N of M shown" list hint, WCAG 2.2 AA axe scans and keyboard walks in CI, and pixel-exact visual reference tests that run inside a pinned Playwright image.
+
 ---
 
-## 📸 Screenshots
+## Screenshots
 
-| Landing Page | Virtualized Logs Drawer & Export |
+| Dashboard (light) | Dashboard (dark) |
 |---|---|
-| ![ContainerYard Landing Page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/landing-light.png) | ![Virtualized Logs Drawer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/logs-drawer-light.png) |
+| ![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png) | ![ContainerYard Dashboard dark](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-dark.png) |
 
-| Historical Metrics (24h–90d) | Multi-Host Logs |
+| Log viewer | Alerts |
 |---|---|
-| ![Historical Metrics Chart](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/historical-metrics-light.png) | ![Host Logs](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/host-logs-light.png) |
+| ![Log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
 
-| About & Runtime Diagnostics |
-|---|
-| ![About Modal](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v6.2/modal-about-light.png) |
+| System page | Dashboard on phone |
+|---|---|
+| ![System page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/system-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-phone-light.png) |
+
+| Landing page | Host logs |
+|---|---|
+| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Host logs](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/host-logs-light.png) |
+
+Screenshots show the synthetic demo workload from `e2e/demo-compose.yml`; the
+System page and alert data use fixed synthetic answers. Older 6.2 screenshots
+remain under `docs/screenshots/v6.2/`.
 
 ---
 
@@ -103,8 +119,9 @@ npm run dev
 npm run check            # TypeScript (app)
 npm run check:tests      # TypeScript (tests)
 npm run lint             # ESLint
-npm test                 # Unit tests (276 tests; no Docker or DB required)
+npm test                 # Unit tests (426 tests; no Docker or DB required)
 npm run test:e2e:ci      # Playwright E2E suite (against live Compose stack)
+npm run test:visual       # Visual reference tests (inside the pinned Playwright image)
 npm run build            # Production build (Vite 8 + esbuild) + dist verification
 ```
 
@@ -142,6 +159,7 @@ See [.env.example](./.env.example) for the complete list. Core variables:
 - **[API Reference](./docs/API.md)** — REST, SSE streaming, log export, stack/container actions, RBAC, audit, and Prometheus endpoints
 - **[Deployment Guide](./DEPLOYMENT.md)** — Production Docker Compose, reverse proxy, volumes, and operations
 - **[Docker Image Guide](./docker/README.md)** — Multi-arch tags, hardening flags, and environment overlays
+- **[Docker Hub text](./docs/DOCKERHUB.md)** — Draft of the Hub description (not published)
 - **[Security Policy](./SECURITY.md)** — Threat model and vulnerability reporting
 - **[Contributing](./CONTRIBUTING.md)** — Dev setup, tests, and PR guidelines
 - **[Changelog](./CHANGELOG.md)** — Full release history

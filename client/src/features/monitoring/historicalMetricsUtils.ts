@@ -110,3 +110,42 @@ export function toHistoricalChartPoints(
     };
   });
 }
+
+export function buildMetricsFirstPath(hostId: string, containerId: string): string {
+  return `/api/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(containerId)}/metrics/history/first`;
+}
+
+/**
+ * Why the history chart is empty. The chart must say which of the three it
+ * is (no database, no data in this range yet, or an error) instead of a bare
+ * "no data". Pure function so the wording is unit-tested.
+ */
+export function emptyHistoryMessage(input: {
+  dbAvailable: boolean;
+  error: boolean;
+  /** Undefined while the first-row answer is still loading. */
+  firstAggregatedAt?: string | null;
+  /** The first-row request itself failed, so there is no answer to wait for. */
+  firstRowFailed?: boolean;
+}): string {
+  if (!input.dbAvailable) {
+    return "Historical metrics need the database. This server runs without one, so no history is recorded.";
+  }
+  if (input.error) {
+    return "Could not load historical metrics. Check the server log, then try again.";
+  }
+  if (input.firstRowFailed) {
+    return "No data in this range yet. Could not look up when records start.";
+  }
+  if (input.firstAggregatedAt === undefined) {
+    return "No data in this range yet. Checking when records start…";
+  }
+  if (input.firstAggregatedAt === null) {
+    return "No hourly rows recorded for this container yet. The first row is written after the first full hour of metrics.";
+  }
+  const when = new Date(input.firstAggregatedAt);
+  const label = Number.isNaN(when.getTime())
+    ? input.firstAggregatedAt
+    : when.toLocaleString("en-US", { hour12: false });
+  return `No data in this range yet. The first hourly row for this container was recorded on ${label}. Rows are written once an hour.`;
+}

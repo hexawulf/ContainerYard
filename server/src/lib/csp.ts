@@ -10,7 +10,7 @@
 import type { HelmetOptions } from "helmet";
 import { validateFirebaseConfig } from "../services/firebaseAuth";
 
-export type CspDirectives = Record<string, string[]>;
+type CspDirectives = Record<string, string[]>;
 
 export interface CspConfig {
   useDefaults: false;
@@ -30,8 +30,8 @@ export function buildCsp(env: NodeJS.ProcessEnv = process.env): CspConfig | fals
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         scriptSrcAttr: ["'none'"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'", "data:"],
         imgSrc: ["'self'", "data:", "blob:"],
         connectSrc: ["'self'"],
         frameAncestors: ["'self'"],
@@ -50,8 +50,8 @@ export function buildCsp(env: NodeJS.ProcessEnv = process.env): CspConfig | fals
       defaultSrc: ["'self'"],
       scriptSrc: ["'self'", "https://apis.google.com", "https://www.gstatic.com", authOrigin],
       scriptSrcAttr: ["'none'"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'", "data:"],
       imgSrc: ["'self'", "data:", "blob:", "https://*.googleusercontent.com", "https://www.gstatic.com"],
       connectSrc: [
         "'self'",

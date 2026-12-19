@@ -14,7 +14,8 @@ import {
   ScrollText,
   Search,
 } from "lucide-react";
-import { LogsViewer } from "@/components/LogsViewer";
+import { StatusPill } from "@/components/StatusPill";
+import { HostLogView } from "@/features/hostlogs/HostLogView";
 import { Link, useLocation } from "wouter";
 import {
   Dialog,
@@ -23,6 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { API_BASE } from "@/lib/api";
+import { useFocusReturn } from "@/lib/focusReturn";
 import { hostLogReasonMessage } from "@/lib/hostLogErrors";
 import { HostSwitcher } from "@/features/monitoring/HostSwitcher";
 import type { HostSummary } from "@shared/monitoring";
@@ -115,6 +117,7 @@ function resolveLogDescription(log: HostLog): string {
 }
 
 export default function HostLogs({ hostId }: { hostId: string }) {
+  const focusReturn = useFocusReturn();
   const [, navigate] = useLocation();
   const [selectedLog, setSelectedLog] = useState<HostLog | null>(null);
   const [filterText, setFilterText] = useState("");
@@ -203,7 +206,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
 
     if (error) {
       return (
-        <div className="text-destructive text-sm">
+        <div className="text-status-danger text-sm">
           Error loading logs: {(error as Error).message}
         </div>
       );
@@ -213,9 +216,9 @@ export default function HostLogs({ hostId }: { hostId: string }) {
       return (
         <Card className="border-destructive/50" data-testid="hostlogs-error">
           <CardContent className="p-6 flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+            <AlertCircle className="h-5 w-5 text-status-danger shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <p className="text-sm font-medium text-destructive">
+              <p className="text-sm font-medium text-status-danger">
                 {hostLogReasonMessage(data?.reason, data?.message)}
               </p>
               {data?.reason && (
@@ -253,7 +256,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
           <section key={group.kind} className="space-y-3">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
-              <Badge variant="secondary">{group.items.length}</Badge>
+              <Badge variant="outline" className="text-xs">{group.items.length}</Badge>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {group.items.map((log) => {
@@ -264,9 +267,9 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                 return (
                   <Card
                     key={log.name}
-                    className={!log.exists ? "opacity-60" : ""}
+                    className={!log.exists ? "border-dashed" : ""}
                   >
-                    <CardHeader>
+                    <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <KindIcon kind={kind} />
@@ -275,13 +278,9 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                           </CardTitle>
                         </div>
                         {log.exists ? (
-                          <Badge variant="default" className="shrink-0">
-                            Available
-                          </Badge>
+                          <StatusPill tone="running" label="available" className="shrink-0" />
                         ) : (
-                          <Badge variant="secondary" className="shrink-0">
-                            Unavailable
-                          </Badge>
+                          <StatusPill tone="neutral" label="unavailable" className="shrink-0" />
                         )}
                       </div>
                       <CardDescription className="text-sm">
@@ -322,10 +321,10 @@ export default function HostLogs({ hostId }: { hostId: string }) {
       <title>Host Logs - ContainerYard</title>
       <div className="mx-auto max-w-container px-4 sm:px-6 py-6 space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Host Logs</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              View system and application logs from {hostName}
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Host Logs</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground truncate">
+              System and application logs from {hostName}
             </p>
           </div>
           <Link href="/dashboard">
@@ -364,19 +363,16 @@ export default function HostLogs({ hostId }: { hostId: string }) {
 
       {/* Log Viewer Dialog */}
       <Dialog open={!!selectedLog} onOpenChange={(open) => !open && setSelectedLog(null)}>
-        <DialogContent className="max-w-6xl h-[80vh]">
+        <DialogContent className="max-w-6xl h-[80vh]" {...focusReturn.contentProps}>
           <DialogHeader>
             <DialogTitle>{selectedLog ? resolveLogTitle(selectedLog) : ""}</DialogTitle>
           </DialogHeader>
           {selectedLog && (
             <div className="flex-1 min-h-0">
-              <LogsViewer
+              <HostLogView
                 key={`${hostId}/${selectedLog.name}`}
                 endpoint={`${API_BASE}/hosts/${encodeURIComponent(hostId)}/logs/${selectedLog.name}`}
-                title=""
-                initialFollow={false}
-                initialTail={500}
-                allowDownload={true}
+                downloadName={selectedLog.name}
               />
             </div>
           )}

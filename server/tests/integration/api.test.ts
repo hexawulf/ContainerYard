@@ -17,6 +17,8 @@
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
 import dotenv from "dotenv";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 
 if (process.env.CY_USE_ENV_ADMIN === "1") {
   dotenv.config();
@@ -30,6 +32,82 @@ const CONTAINER = process.env.CY_TEST_CONTAINER;
 const ALLOW_ACTIONS = process.env.CY_TEST_ALLOW_ACTIONS === "1" && !!CONTAINER?.startsWith("cy-test");
 
 const skipAll = !EMAIL || !PASSWORD ? "set CY_TEST_EMAIL and CY_TEST_PASSWORD" : false;
+// Notification receivers. When the app runs as a host process the receiver
+// is an in-process http server on 127.0.0.1. When the app runs in a container
+// (this machine and CI both do) its loopback is the container itself and the
+// host firewall drops container-to-host traffic, so the receiver is a
+// throwaway container on the app's own docker network — container-to-container
+// traffic never leaves the machine. The kit and CI pass the network and image
+// via CY_TEST_RECEIVER_NETWORK / CY_TEST_RECEIVER_IMAGE.
+const RECEIVER_NETWORK = process.env.CY_TEST_RECEIVER_NETWORK ?? "";
+const RECEIVER_IMAGE = process.env.CY_TEST_RECEIVER_IMAGE ?? "";
+
+interface ReceiverHit {
+  path: string;
+  body: string;
+}
+
+interface Receiver {
+  /** URL the app should deliver to. */
+  sendUrl: (path: string) => string;
+  readHits: () => Promise<ReceiverHit[]>;
+  stop: () => Promise<void>;
+}
+
+async function startReceiver(): Promise<Receiver> {
+  if (RECEIVER_NETWORK && RECEIVER_IMAGE) {
+    const { execFileSync } = await import("node:child_process");
+    const name = `cy7-receiver-${process.pid}`;
+    const script =
+      "require('http').createServer((req,res)=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>{" +
+      "console.log('HIT '+req.url+' '+JSON.stringify(b));res.writeHead(200).end('ok');});}).listen(8080,'0.0.0.0');";
+    execFileSync("docker", [
+      "run", "-d", "--rm", "--name", name, "--network", RECEIVER_NETWORK,
+      "--entrypoint", "node", RECEIVER_IMAGE, "-e", script,
+    ]);
+    // Give the receiver a moment to bind.
+    await new Promise((r) => setTimeout(r, 1500));
+    return {
+      sendUrl: (path) => `http://${name}:8080${path}`,
+      readHits: async () => {
+        const out = execFileSync("docker", ["logs", name], { encoding: "utf-8" });
+        return out
+          .split("\n")
+          .filter((l) => l.startsWith("HIT "))
+          .map((l) => {
+            const m = /^HIT (\S+) (.*)$/.exec(l)!;
+            return { path: m[1], body: JSON.parse(m[2]) as string };
+          });
+      },
+      stop: async () => {
+        try {
+          execFileSync("docker", ["rm", "-f", name], { stdio: "pipe" });
+        } catch {
+          /* already gone */
+        }
+      },
+    };
+  }
+
+  const hits: ReceiverHit[] = [];
+  const server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      hits.push({ path: req.url ?? "", body: raw });
+      res.writeHead(200).end("ok");
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as AddressInfo).port;
+  return {
+    sendUrl: (path) => `http://127.0.0.1:${port}${path}`,
+    readHits: async () => hits,
+    stop: async () => {
+      await new Promise<void>((r) => server.close(() => r()));
+    },
+  };
+}
 const skipContainer = skipAll || (!CONTAINER ? "set CY_TEST_CONTAINER" : false);
 const skipActions = skipContainer || (!ALLOW_ACTIONS ? "set CY_TEST_ALLOW_ACTIONS=1 and use a cy-test* container" : false);
 
@@ -111,7 +189,7 @@ test("CSRF: mutating request without a token is rejected", { skip: skipAll }, as
 
 test("protected routes need a session", { skip: skipAll }, async () => {
   const anon = new Client();
-  for (const p of ["/api/hosts", `/api/hosts/${HOST}/containers`, "/api/bookmarks", "/api/saved-searches", "/api/audit", `/api/hosts/${HOST}/logs`]) {
+  for (const p of ["/api/hosts", `/api/hosts/${HOST}/containers`, "/api/bookmarks", "/api/saved-searches", "/api/audit", `/api/hosts/${HOST}/logs`, `/api/hosts/${HOST}/disk`, `/api/hosts/${HOST}/images/dangling`]) {
     assert.equal((await anon.req(p)).status, 401, p);
   }
 });
@@ -232,6 +310,24 @@ test("audit log is readable by ADMIN", { skip: skipAll }, async () => {
   assert.equal(res.status, 200);
   const { entries } = (await res.json()) as { entries: Array<{ action: string }> };
   assert.ok(entries.some((e) => e.action === "auth.login"));
+});
+
+// Read-only, or refused before Docker is asked: this server uses the Docker of the
+// machine it runs on. The removal itself is tested in unit/disk-route.test.ts.
+test("disk usage and the dangling image preview answer; a clean-up needs full image ids", { skip: skipContainer }, async () => {
+  const usage = (await (await admin.req(`/api/hosts/${HOST}/disk`)).json()) as Record<string, { total: number; size: number; reclaimable: number }>;
+  assert.deepEqual(Object.keys(usage), ["images", "containers", "volumes", "buildCache"]);
+  assert.ok(usage.images.total > 0 && usage.images.size > 0);
+  assert.ok(usage.containers.total > 0);
+  for (const entry of Object.values(usage)) assert.ok(entry.reclaimable <= entry.size);
+
+  const preview = (await (await admin.req(`/api/hosts/${HOST}/images/dangling`)).json()) as { total: number; images: Array<{ id: string }> };
+  assert.equal(preview.images.length, Math.min(preview.total, 100));
+  for (const image of preview.images) assert.match(image.id, /^sha256:[a-f0-9]{64}$/);
+
+  for (const ids of [undefined, [], ["busybox:latest"], ["sha256:abc"]]) {
+    assert.equal((await admin.mutate(`/api/hosts/${HOST}/images/cleanup`, "POST", { ids })).status, 400);
+  }
 });
 
 // ---------- user admin, password change & session revocation ----------
@@ -437,11 +533,10 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
   const cfgRes = await admin.req("/api/runtime-config");
   assert.equal(cfgRes.status, 200);
   const cfg = (await cfgRes.json()) as {
-    database?: { type: string; isSQLite: boolean; isPostgreSQL: boolean };
+    database?: { type: string; isSQLite: boolean };
     features?: { alerts: boolean; historicalMetrics: boolean; restartTracking: boolean };
   };
   assert.equal(cfg.database?.isSQLite, true);
-  assert.equal(cfg.database?.isPostgreSQL, false);
   assert.equal(cfg.features?.alerts, true);
   assert.equal(cfg.features?.historicalMetrics, true);
   assert.equal(cfg.features?.restartTracking, true);
@@ -450,10 +545,15 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
   let channelId = 0;
   let ruleId = 0;
   try {
+    // Changed assertion (was: type "browser" with empty config, expecting 201):
+    // 7.0 no longer accepts the browser type on save (major-version rule), so the
+    // round-trip now uses a webhook channel. The CRUD intent — create, list,
+    // patch, delete — is unchanged and equally strong. Documented in
+    // evidence/b5-assertions.md.
     const chRes = await admin.mutate("/api/alerts/channels", "POST", {
-      name: "ci-browser-channel",
-      type: "browser",
-      config: JSON.stringify({}),
+      name: "ci-webhook-channel",
+      type: "webhook",
+      config: JSON.stringify({ url: "https://hooks.example.invalid/ci" }),
       enabled: "true",
     });
     assert.equal(chRes.status, 201);
@@ -496,11 +596,7 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
     assert.equal(histRes.status, 200);
     assert.ok(Array.isArray(await histRes.json()));
 
-    // 3. Historical metrics endpoints answer 200 JSON / CSV without 503
-    const sumRes = await admin.req(`/api/hosts/${HOST}/metrics/summary?days=7`);
-    assert.equal(sumRes.status, 200);
-    assert.ok(Array.isArray(await sumRes.json()));
-
+    // 3. Historical metrics export answers 200 CSV without 503
     const csvRes = await admin.req(`/api/hosts/${HOST}/metrics/export/csv?days=7`);
     assert.equal(csvRes.status, 200);
     assert.match(csvRes.headers.get("content-type") ?? "", /text\/csv/);
@@ -508,6 +604,22 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
     if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
     if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
   }
+});
+
+test("B7: the first hourly row endpoint answers for the empty history chart", { skip: skipContainer }, async () => {
+  assert.ok(containerId, `container ${CONTAINER} not found on ${HOST}`);
+  const res = await admin.req(`/api/hosts/${HOST}/containers/${containerId}/metrics/history/first`);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { firstAggregatedAt: string | null };
+  assert.ok(
+    body.firstAggregatedAt === null || typeof body.firstAggregatedAt === "string",
+    "firstAggregatedAt is an ISO string or null",
+  );
+  // A container that never existed answers null, not an error: the chart can
+  // always render its empty state.
+  const none = await admin.req(`/api/hosts/${HOST}/containers/does-not-exist/metrics/history/first`);
+  assert.equal(none.status, 200);
+  assert.equal(((await none.json()) as { firstAggregatedAt: string | null }).firstAggregatedAt, null);
 });
 
 // ---------- container actions (opt-in, cy-test* only) ----------
@@ -531,4 +643,333 @@ test("container lifecycle actions", { skip: skipActions }, async () => {
   assert.equal(r.body.state, "running");
   r = await act("restart");
   assert.equal(r.body.state, "running");
+});
+
+// ---------- B4/F2 container events ----------
+
+interface EventJson {
+  id: number;
+  hostId: string;
+  containerId: string;
+  containerName: string | null;
+  action: string;
+  attributes: Record<string, string> | null;
+  createdAt: string;
+}
+
+/** Persistent SSE frame reader: frames are parsed once, awaited many times. */
+class SseFrames {
+  private reader: ReadableStreamDefaultReader<Uint8Array>;
+  private decoder = new TextDecoder();
+  private buffer = "";
+  private queue: EventJson[] = [];
+  private waiters: Array<() => void> = [];
+  private done = false;
+
+  constructor(res: Response) {
+    assert.equal(res.status, 200, "stream must open");
+    assert.match(res.headers.get("content-type") ?? "", /text\/event-stream/);
+    this.reader = res.body!.getReader();
+    void this.pump();
+  }
+
+  private async pump() {
+    try {
+      for (;;) {
+        const { done, value } = await this.reader.read();
+        if (done) break;
+        this.buffer += this.decoder.decode(value, { stream: true });
+        let idx = this.buffer.indexOf("\n\n");
+        while (idx !== -1) {
+          const frame = this.buffer.slice(0, idx);
+          this.buffer = this.buffer.slice(idx + 2);
+          if (frame.startsWith("event: event")) {
+            const dataLine = frame.split("\n").find((l) => l.startsWith("data: "));
+            if (dataLine) this.queue.push(JSON.parse(dataLine.slice(6)) as EventJson);
+          }
+          idx = this.buffer.indexOf("\n\n");
+        }
+        this.waiters.splice(0).forEach((w) => w());
+      }
+    } catch {
+      // Stream closed or cancelled.
+    } finally {
+      this.done = true;
+      this.waiters.splice(0).forEach((w) => w());
+    }
+  }
+
+  /** Next queued event matching `pick`, or null when the timeout wins. */
+  async next(pick: (e: EventJson) => boolean, timeoutMs: number): Promise<EventJson | null> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const idx = this.queue.findIndex(pick);
+      if (idx !== -1) return this.queue.splice(idx, 1)[0];
+      if (this.done || Date.now() >= deadline) return null;
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, Math.max(1, deadline - Date.now()));
+        this.waiters.push(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  }
+
+  isDone(): boolean {
+    return this.done;
+  }
+
+  /** Drop queued frames (used to separate measurement phases). */
+  clear() {
+    this.queue.length = 0;
+  }
+
+  async close() {
+    await this.reader.cancel().catch(() => {});
+  }
+}
+
+test("B4: events routes need a session", { skip: skipAll }, async () => {
+  const anon = new Client();
+  assert.equal((await anon.req(`/api/hosts/${HOST}/events`)).status, 401);
+  assert.equal((await anon.req(`/api/hosts/${HOST}/events/stream`)).status, 401);
+});
+
+test("B4: GET events returns the documented array shape", { skip: skipAll }, async () => {
+  const res = await admin.req(`/api/hosts/${HOST}/events?limit=5`);
+  assert.equal(res.status, 200);
+  const events = (await res.json()) as EventJson[];
+  assert.ok(Array.isArray(events));
+  assert.ok(events.length <= 5);
+  for (const e of events) {
+    assert.equal(typeof e.id, "number");
+    assert.equal(e.hostId, HOST);
+    assert.equal(typeof e.containerId, "string");
+    assert.equal(typeof e.action, "string");
+    assert.equal(typeof e.createdAt, "string");
+    assert.ok("attributes" in e);
+  }
+});
+
+test("B4: start and stop events reach the stream within 3s of the action", { skip: skipActions, timeout: 30_000 }, async (t) => {
+  assert.ok(containerId, "CY_TEST_CONTAINER must exist in the container list");
+  const frames = new SseFrames(await admin.req(`/api/hosts/${HOST}/events/stream`));
+  try {
+    // Give the stream a moment to subscribe before acting.
+    await new Promise((r) => setTimeout(r, 500));
+
+    const act = async (action: string) => {
+      const started = Date.now();
+      const res = await admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
+      assert.equal(res.status, 200, `action ${action} failed`);
+      return Date.now() - started;
+    };
+
+    // Ensure a known running state first: starting an already-running
+    // container is a noop and emits no event (the lifecycle test above leaves
+    // it running).
+    await act("start");
+    frames.clear();
+
+    // Stop waits out Docker's grace period inside the action response, so the
+    // delivery budget is measured from the response; the action duration is
+    // recorded next to it.
+    const stopActionMs = await act("stop");
+    const stopEvent = await frames.next(
+      (e) => e.containerId === containerId && ["stop", "die", "kill"].includes(e.action),
+      3_000,
+    );
+    assert.ok(stopEvent, "no stop event within 3s of the action response");
+    t.diagnostic(`stop: action ${stopActionMs}ms (includes Docker grace period), event ${stopEvent.action}`);
+
+    // Start is fast (no grace period): the strict request-to-event budget.
+    // The queue is cleared first so only the new event can satisfy it.
+    frames.clear();
+    const startedAt = Date.now();
+    const startActionMs = await act("start");
+    const startEvent = await frames.next((e) => e.containerId === containerId && e.action === "start", 3_000);
+    assert.ok(startEvent, "no start event within 3s of the action");
+    const startTotalMs = Date.now() - startedAt;
+    t.diagnostic(`start: action ${startActionMs}ms, request-to-event ${startTotalMs}ms`);
+    assert.ok(startTotalMs < 3_000, `start event took ${startTotalMs}ms from the request`);
+  } finally {
+    await frames.close();
+  }
+});
+
+// ---------- B5: alerts (F1 + rest of D12) ----------
+
+test("B5: email and browser channel types are rejected on save", { skip: skipAll }, async () => {
+  for (const type of ["email", "browser"]) {
+    const res = await admin.mutate("/api/alerts/channels", "POST", {
+      name: `ci-${type}`,
+      type,
+      config: JSON.stringify({}),
+    });
+    assert.equal(res.status, 400, `${type} channel should be rejected, got ${res.status}`);
+  }
+});
+
+test("B5: a bad container filter is rejected on save and a good one is accepted", { skip: skipAll }, async () => {
+  let channelId = 0;
+  let ruleId = 0;
+  try {
+    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+      name: "ci-b5-filter-channel",
+      type: "webhook",
+      config: JSON.stringify({ url: "https://hooks.example.invalid/ci" }),
+    });
+    assert.equal(chRes.status, 201);
+    channelId = ((await chRes.json()) as { id: number }).id;
+
+    const bad = await admin.mutate("/api/alerts/rules", "POST", {
+      name: "ci-bad-filter",
+      conditionType: "container_status",
+      operator: "==",
+      threshold: "exited",
+      containerFilter: "{not json",
+      channelId,
+    });
+    assert.equal(bad.status, 400, `bad filter should be rejected, got ${bad.status}`);
+
+    const good = await admin.mutate("/api/alerts/rules", "POST", {
+      name: "ci-good-filter",
+      conditionType: "container_status",
+      operator: "==",
+      threshold: "exited",
+      containerFilter: JSON.stringify({ names: ["ci-nonexistent"] }),
+      channelId,
+    });
+    assert.equal(good.status, 201);
+    ruleId = ((await good.json()) as { id: number }).id;
+  } finally {
+    if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
+    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+  }
+});
+
+test("B5: an ntfy channel test delivery reaches a local receiver", { skip: skipAll, timeout: 60_000 }, async () => {
+  const receiver = await startReceiver();
+  let channelId = 0;
+  try {
+    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+      name: "ci-ntfy-channel",
+      type: "ntfy",
+      config: JSON.stringify({ url: receiver.sendUrl(""), topic: "ci-alerts" }),
+    });
+    const chBody = (await chRes.json()) as { id?: number; error?: string };
+    assert.equal(chRes.status, 201, `ntfy channel create: ${chRes.status} ${JSON.stringify(chBody)}`);
+    channelId = chBody.id ?? 0;
+
+    const testRes = await admin.mutate(`/api/alerts/channels/${channelId}/test`, "POST", {});
+    const testBody = (await testRes.json().catch(() => ({}))) as { error?: string };
+    assert.equal(testRes.status, 200, `ntfy test send: ${testRes.status} ${JSON.stringify(testBody)}`);
+    const hits = await receiver.readHits();
+    assert.equal(hits.length, 1, "receiver should get exactly one test notification");
+    assert.equal(hits[0].path, "/");
+    const sent = JSON.parse(hits[0].body) as { topic: string; message: string };
+    assert.equal(sent.topic, "ci-alerts");
+    assert.match(sent.message, /Test notification from ContainerYard/);
+  } finally {
+    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+    await receiver.stop();
+  }
+});
+
+test("B5: a rule fires once and resolves once against a local receiver", { skip: skipAll || skipActions, timeout: 240_000 }, async () => {
+  // The Accept condition: a local receiver gets exactly one "firing" and one
+  // "resolved". The worker checks every 30s, so this waits through up to
+  // three cycles per phase.
+  if (!CONTAINER || !containerId) return;
+  const receiver = await startReceiver();
+
+  const containerName = CONTAINER;
+  let channelId = 0;
+  let ruleId = 0;
+  const act = (action: string) =>
+    admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
+
+  const waitForHits = async (n: number, timeoutMs: number) => {
+    const deadline = Date.now() + timeoutMs;
+    let hits: ReceiverHit[] = [];
+    while (Date.now() < deadline) {
+      hits = await receiver.readHits();
+      if (hits.length >= n) return hits;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return hits;
+  };
+
+  try {
+    // Known running state first (starting a running container emits nothing).
+    await act("start");
+    await new Promise((r) => setTimeout(r, 2_000));
+
+    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+      name: "ci-fire-channel",
+      type: "webhook",
+      config: JSON.stringify({ url: receiver.sendUrl("/hook") }),
+    });
+    assert.equal(chRes.status, 201);
+    channelId = ((await chRes.json()) as { id: number }).id;
+
+    const ruleRes = await admin.mutate("/api/alerts/rules", "POST", {
+      name: "ci-fire-once",
+      conditionType: "container_status",
+      operator: "==",
+      threshold: "exited",
+      containerFilter: JSON.stringify({ names: [containerName] }),
+      channelId,
+    });
+    assert.equal(ruleRes.status, 201);
+    ruleId = ((await ruleRes.json()) as { id: number }).id;
+
+    // Stop the container: within three worker cycles the rule fires once.
+    const stopRes = await act("stop");
+    assert.equal(stopRes.status, 200);
+    const afterStop = await waitForHits(1, 100_000);
+    assert.ok(afterStop.length >= 1, "no firing notification within 100s of the stop");
+    assert.equal(afterStop.length, 1, `expected exactly one firing notification, got ${afterStop.length}`);
+    assert.match(afterStop[0].body, /Alert: ci-fire-once/);
+
+    // Start it again: the rule clears and exactly one resolved notice follows.
+    const startRes = await act("start");
+    assert.equal(startRes.status, 200);
+    const afterStart = await waitForHits(2, 100_000);
+    assert.ok(afterStart.length >= 2, "no resolved notification within 100s of the start");
+    // The tracker makes duplicates impossible; a short settle confirms it.
+    await new Promise((r) => setTimeout(r, 5_000));
+    const finalHits = await receiver.readHits();
+    assert.equal(finalHits.length, 2, `expected exactly one firing + one resolved, got ${finalHits.length}`);
+    assert.match(finalHits[1].body, /Resolved: ci-fire-once/);
+
+    // The history row is marked resolved.
+    const histRes = await admin.req("/api/alerts/history?limit=50");
+    const rows = (await histRes.json()) as Array<{ ruleId: number; resolvedAt: string | null }>;
+    const mine = rows.filter((r) => r.ruleId === ruleId);
+    assert.ok(mine.length >= 1, "history row for the rule");
+    assert.ok(mine.every((r) => r.resolvedAt !== null), "history row marked resolved");
+  } finally {
+    if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
+    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+    await act("start").catch(() => {});
+    await receiver.stop();
+  }
+});
+
+test("B4: the events stream ends when the session ends", { skip: skipAll, timeout: 40_000 }, async () => {
+  // Runs last in this file: it logs out the shared admin session.
+  const res = await admin.req(`/api/hosts/${HOST}/events/stream`);
+  const frames = new SseFrames(res);
+  const logoutRes = await admin.mutate("/api/auth/logout", "POST", {});
+  assert.ok([200, 204].includes(logoutRes.status), `logout status ${logoutRes.status}`);
+
+  // The heartbeat (15s) checks the session store and closes the stream.
+  const deadline = Date.now() + 25_000;
+  while (!frames.isDone() && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  assert.ok(frames.isDone(), "stream did not close within 25s of logout");
+  await frames.close();
 });

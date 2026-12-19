@@ -16,13 +16,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { toast } from "@/hooks/use-toast";
 
-declare const __APP_VERSION__: string;
-declare const __BUILD_DATE__: string;
-
-export const APP_VERSION =
-  typeof __APP_VERSION__ === "undefined" ? "dev" : __APP_VERSION__;
-export const BUILD_DATE =
-  typeof __BUILD_DATE__ === "undefined" ? "dev" : __BUILD_DATE__;
+import { APP_VERSION, BUILD_DATE } from "@/lib/buildInfo";
 
 const TAGLINE =
   "Fast, log-first Docker container observability with live tail, status visualization, and debugging tools";
@@ -137,7 +131,7 @@ export function AboutModal() {
               </DialogTitle>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Badge
-                  variant="secondary"
+                  variant="outline"
                   className="font-mono text-xs"
                   data-testid="about-version"
                 >
@@ -166,7 +160,7 @@ export function AboutModal() {
                 <span className="font-medium text-foreground">{user.email}</span>
               </span>
               <div className="flex items-center gap-1.5">
-                <Badge variant="secondary" className="text-[11px]" data-testid="about-auth-method">
+                <Badge variant="outline" className="text-[11px]" data-testid="about-auth-method">
                   {user.authMethod === "google" ? "Signed in with Google" : "Password"}
                 </Badge>
                 <Badge variant="outline" className="font-mono text-[11px] uppercase">

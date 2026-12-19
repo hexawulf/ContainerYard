@@ -36,6 +36,10 @@ export interface ContainerSummary {
   networks: NormalizedNetwork[];
   ports: NormalizedPort[];
   composeProject?: string | null;
+  /** Docker healthcheck state ("healthy" | "unhealthy" | "starting"), null when there is no healthcheck or the provider cannot see one. */
+  health?: string | null;
+  /** When the container actually started (approximate in the list path, exact in the detail path), null when not running. */
+  startedAt?: string | null;
 }
 
 export interface ContainerEnvVar {
@@ -72,16 +76,26 @@ interface BaseStats {
   timestamp: string;
 }
 
-export interface HostStats extends BaseStats {}
 export interface ContainerStats extends BaseStats {}
 
-export type AuthMethod = "password" | "google";
+type AuthMethod = "password" | "google";
 
 export interface SessionUser {
   id: string;
   email: string;
   role: "ADMIN" | "VIEWER";
   authMethod?: AuthMethod;
+}
+
+export interface StackSummary {
+  name: string;
+  containers: ContainerSummary[];
+  containerCount: number;
+  runningCount: number;
+  stoppedCount: number;
+  restartingCount: number;
+  pausedCount: number;
+  healthStatus: "healthy" | "unhealthy" | "partial" | "unknown";
 }
 
 export interface NormalizedStats {
@@ -94,4 +108,41 @@ export interface NormalizedStats {
   netRx: number;
   netTx: number;
   ts: string;
+}
+
+/** One line of the disk usage card. Sizes are bytes. */
+export interface DiskUsageEntry {
+  total: number;
+  /** In use: images with a container, running containers, mounted volumes. Null when Docker does not say. */
+  active: number | null;
+  size: number;
+  reclaimable: number;
+}
+
+export interface DiskUsage {
+  images: DiskUsageEntry;
+  containers: DiskUsageEntry;
+  volumes: DiskUsageEntry;
+  buildCache: DiskUsageEntry;
+}
+
+/** An image without a name that no container uses. */
+export interface DanglingImage {
+  id: string;
+  createdAt: string;
+  size: number;
+  /** The part of the size that no other image shares; null when Docker does not say. */
+  uniqueSize: number | null;
+}
+
+export interface DanglingImages {
+  /** All of them; `images` holds the oldest ones up to the limit of one clean-up. */
+  total: number;
+  images: DanglingImage[];
+}
+
+export interface ImageCleanupResult {
+  id: string;
+  outcome: "removed" | "skipped" | "failed";
+  reason?: string;
 }

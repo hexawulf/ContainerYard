@@ -1,0 +1,101 @@
+import { parseContainerFilter } from "@shared/schema";
+import type { ContainerSummary } from "../models/containers";
+
+/**
+ * Pure helpers for the alert worker, extracted so the D12 fixes are unit
+ * testable without a database or a Docker socket.
+ */
+
+/**
+ * Does a container match a rule's containerFilter?
+ * An unreadable filter matches NOTHING (D12: it used to match every
+ * container). An empty filter matches everything.
+ */
+export function matchesContainerFilter(container: ContainerSummary, raw: string | null | undefined): boolean {
+  if (raw === null || raw === undefined || raw.trim() === "") return true;
+  const filter = parseContainerFilter(raw);
+  if (filter === null) return false;
+  if (filter.names && !filter.names.includes(container.name)) return false;
+  if (filter.images && !filter.images.some((img) => container.image.includes(img))) return false;
+  if (filter.labels) {
+    for (const [key, value] of Object.entries(filter.labels)) {
+      if (container.labels[key] !== value) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * "For N minutes" means the condition held at every check for at least N
+ * minutes. Only the start of the current streak is stored, so the length of a
+ * rule's window is not limited by how many samples are kept.
+ */
+export class HoldTimer {
+  private readonly streaks = new Map<string, { since: number; last: number }>();
+
+  /** maxGapMs: a longer pause between two checks starts the streak again. */
+  constructor(private readonly maxGapMs: number) {}
+
+  /** Record one check; true when the condition has now held for durationMs. */
+  held(key: string, ok: boolean, now: number, durationMs: number): boolean {
+    if (!ok) {
+      this.streaks.delete(key);
+      return false;
+    }
+    const streak = this.streaks.get(key);
+    const since = streak && now - streak.last <= this.maxGapMs ? streak.since : now;
+    this.streaks.set(key, { since, last: now });
+    return now - since >= durationMs;
+  }
+
+  /** Drop streaks that were not checked within the allowed gap. */
+  prune(now: number): void {
+    for (const [key, streak] of Array.from(this.streaks)) {
+      if (now - streak.last > this.maxGapMs) this.streaks.delete(key);
+    }
+  }
+}
+
+/** Bounds for log-pattern rules: read only new lines, limited in size and time. */
+export const LOG_PATTERN_MAX_LINES = 200;
+const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
+
+/**
+ * Cursor for one container's log-pattern reads. Only lines newer than the
+ * cursor are read, never more than LOG_PATTERN_MAX_AGE_MS back, and never
+ * more than LOG_PATTERN_MAX_LINES per check.
+ */
+export class LogReadCursor {
+  private newest = 0;
+
+  /** Epoch milliseconds to pass as "since" for the next read. */
+  sinceMs(now: number): number {
+    return Math.max(this.newest, now - LOG_PATTERN_MAX_AGE_MS);
+  }
+
+  /**
+   * The lines of freshly read log text (each with an RFC3339 timestamp prefix)
+   * that are newer than the cursor, which then moves to the newest of them.
+   * Docker's "since" has a resolution of one second, so it returns lines that
+   * were already seen. One cursor serves every log rule of a container: read
+   * once per check, then count per rule with countMatches.
+   */
+  takeNew(text: string): string[] {
+    const prev = this.newest;
+    const fresh: string[] = [];
+    for (const line of text.split("\n").filter((l) => l.trim().length > 0).slice(-LOG_PATTERN_MAX_LINES)) {
+      const m = /^(\S+)\s/.exec(line);
+      const t = m ? Date.parse(m[1]) : NaN;
+      if (Number.isFinite(t)) {
+        if (t > this.newest) this.newest = t;
+        if (t <= prev) continue;
+      }
+      fresh.push(line);
+    }
+    return fresh;
+  }
+}
+
+export function countMatches(lines: readonly string[], pattern: string): number {
+  return lines.filter((line) => line.includes(pattern)).length;
+}

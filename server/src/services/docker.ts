@@ -1,19 +1,27 @@
 import Docker from "dockerode";
 import type { HostConfig } from "../config/hosts";
 import { parseContainerInstant, type RawDockerStats } from "../lib/parseDockerStats";
+import { mapWithConcurrency } from "../lib/concurrency";
 import { HttpError, errorInfo } from "../lib/httpError";
 import { DockerLogDemuxer, demuxDockerLogs } from "../lib/dockerDemux";
 import { statsCache } from "../lib/ttlCache";
+import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import type { ContainerAction } from "@shared/schema";
-import type {
-  ContainerDetail,
-  ContainerEnvVar,
-  ContainerMount,
-  ContainerStats,
-  ContainerSummary,
-  NormalizedNetwork,
-  NormalizedPort,
+import { log } from "../../vite";
+import {
+  parseContainerStatus,
+  parseUpStart,
+  type ContainerDetail,
+  type ContainerEnvVar,
+  type ContainerMount,
+  type ContainerStats,
+  type ContainerSummary,
+  type NormalizedNetwork,
+  type NormalizedPort,
 } from "../models/containers";
+
+/** At most this many container stats calls in flight at the Docker socket. */
+const STATS_CONCURRENCY = 5;
 
 type DockerClient = InstanceType<typeof Docker>;
 
@@ -142,6 +150,8 @@ function toContainerSummary(info: Docker.ContainerInfo, host: HostConfig): Conta
     networks: normalizeNetworks(info.NetworkSettings),
     ports: normalizePorts(info.Ports),
     composeProject: labels["com.docker.compose.project"] ?? null,
+    health: parseContainerStatus(info.Status).health,
+    startedAt: parseUpStart(info.Status, Date.now()),
   };
 }
 
@@ -226,6 +236,7 @@ export async function getContainerDetail(host: HostConfig, containerId: string):
       networks: normalizeNetworks(inspect.NetworkSettings),
       ports,
       composeProject: labels["com.docker.compose.project"] ?? null,
+      health: inspect.State?.Health?.Status ?? null,
     };
 
     return {
@@ -421,7 +432,7 @@ export async function performBulkAction(host: HostConfig, containerIds: string[]
       try {
         await performAction(host, containerId, action);
       } catch (error) {
-        console.error(`Failed to ${action} container ${containerId}:`, error);
+        log(`Failed to ${action} container ${containerId}`, "error", error);
         throw error;
       }
     })
@@ -455,7 +466,7 @@ export async function performAction(host: HostConfig, containerId: string, actio
 }
 
 /** Drop cached stats/summary for a host (and its socket). */
-export function invalidateHostStatsCache(host: HostConfig): void {
+function invalidateHostStatsCache(host: HostConfig): void {
   statsCache.invalidate(`ctr:${host.id}:`);
   statsCache.invalidate(`hoststats:${host.id}`);
   if (host.docker?.socketPath) statsCache.invalidate(`summary:${host.docker.socketPath}`);
@@ -552,39 +563,36 @@ export async function dockerHostSummary(socketPath: string) {
 
 export async function summarizeDockerClient(d: SummaryDockerClient) {
   const infos = await d.listContainers({ all: false });
-  const samples = await Promise.all(infos.map(async (i): Promise<ContainerStatSample | null> => {
+  const samples: Array<ContainerStatSample | null> = new Array(infos.length).fill(null);
+  // One stats path for every caller: parseContainerInstant (working-set
+  // memory, same formula as the per-container detail), with bounded
+  // concurrency so a host with many containers cannot fan out unbounded
+  // parallel stats calls at the Docker socket.
+  await mapWithConcurrency(infos, STATS_CONCURRENCY, async (i, idx) => {
     try {
       const s = await d.getContainer(i.Id).stats({ stream: false });
-      const cpuDelta = (s?.cpu_stats?.cpu_usage?.total_usage ?? 0) - (s?.precpu_stats?.cpu_usage?.total_usage ?? 0);
-      const sysDelta = (s?.cpu_stats?.system_cpu_usage ?? 0) - (s?.precpu_stats?.system_cpu_usage ?? 0);
-      const online = s?.cpu_stats?.online_cpus || (s?.cpu_stats?.cpu_usage?.percpu_usage?.length || 1);
-      const cpuPct = (sysDelta > 0 && cpuDelta > 0 && online > 0) ? (cpuDelta / sysDelta) * online * 100 : 0;
-      const memBytes: number = s?.memory_stats?.usage || 0;
-      const memLimit: number = s?.memory_stats?.limit || 0;
-      return { name: i.Names?.[0]?.replace(/^\//, '') ?? i.Id, id: i.Id, state: i.State, cpuPct, memBytes, memLimit };
+      const parsed = parseContainerInstant(s);
+      samples[idx] = {
+        name: i.Names?.[0]?.replace(/^\//, "") ?? i.Id,
+        id: i.Id,
+        state: i.State,
+        cpuPct: parsed.cpuPct,
+        memBytes: parsed.memBytes,
+        memLimit: s?.memory_stats?.limit ?? 0,
+      };
     } catch {
       // A container that exits between the list and the stats call (restart,
       // image update) must not turn the whole host summary into an error.
-      return null;
+      samples[idx] = null;
     }
-  }));
+  });
   const stats = samples.filter((s): s is ContainerStatSample => s !== null);
-
-  const topCpu = stats.slice().sort((a, b) => b.cpuPct - a.cpuPct).slice(0, 5);
-  const topMem = stats.slice().sort((a, b) => b.memBytes - a.memBytes).slice(0, 5);
-  const memUsed = stats.reduce((sum, s) => sum + s.memBytes, 0);
-  const avgCpu = stats.length ? stats.reduce((sum, s) => sum + s.cpuPct, 0) / stats.length : 0;
-  const byContainer: Record<
-    string,
-    { cpuPct: number; memPct: number; memBytes: number; memLimitBytes: number }
-  > = {};
-  for (const s of stats) {
-    byContainer[s.id] = {
-      cpuPct: s.cpuPct,
-      memPct: s.memLimit > 0 ? (s.memBytes / s.memLimit) * 100 : 0,
-      memBytes: s.memBytes,
-      memLimitBytes: s.memLimit,
-    };
-  }
-  return { totalCpu: avgCpu, memUsed, topCpu, topMem, byContainer, containers: stats.length };
+  const entries: Array<HostSummaryEntry<ContainerStatSample>> = stats.map((s) => ({
+    sample: s,
+    keys: [s.id],
+    cpuPct: s.cpuPct,
+    memBytes: s.memBytes,
+    memLimitBytes: s.memLimit,
+  }));
+  return aggregateHostSummary(entries);
 }

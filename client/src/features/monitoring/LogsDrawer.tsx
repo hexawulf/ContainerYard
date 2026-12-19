@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Sheet,
   SheetContent,
@@ -14,12 +13,14 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { ArrowDown, Download, Play, Pause, ExternalLink, Search } from "lucide-react";
+import { Download, Play, Pause, ExternalLink, Search, Settings } from "lucide-react";
 import { API_BASE } from "@/lib/api";
-import { appendLogLines, createLogBatcher, MAX_LOG_BUFFER_LINES } from "@/lib/logBuffer";
 import { useAuth } from "@/components/AuthGate";
 import { SavedSearches } from "@/components/SavedSearches";
 import { LogBookmarks } from "@/components/LogBookmarks";
+import { LogView, type SeverityFilter } from "@/components/LogView";
+import { useLogStream } from "@/hooks/useLogStream";
+import { useIsPhone } from "@/hooks/useIsPhone";
 
 type LogsResponse =
   | { mode: "docker"; content: string; truncated: boolean }
@@ -35,11 +36,25 @@ interface LogsDrawerProps {
   initialJumpTimestamp?: string | null;
   initialJumpMetric?: "cpu" | "mem" | "net" | null;
   initialGrep?: string | null;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 const GREP_DEBOUNCE_MS = 300;
-const BOTTOM_THRESHOLD_PX = 48;
 
+/**
+ * Container log drawer (B3/F3): snapshot + live tail through the shared
+ * LogView and the reconnecting useLogStream. One viewer component renders
+ * both this drawer and the host logs page; the old inline renderer and
+ * LogsViewer are gone.
+ *
+ * - ANSI colours render as classes, log text is always escaped (lib/ansi.ts).
+ * - Severity filter (client-side) and expandable JSON lines (LogView).
+ * - Live tail reconnects with growing backoff and a visible state
+ *   ("Reconnecting in Ns…", "Session ended"), resuming without doubled lines.
+ * - Deep links / log-moment jumps, bookmarks, saved searches, downloads and
+ *   keyboard shortcuts (Cmd/Ctrl+F grep, Cmd/Ctrl+L clear) are unchanged.
+ * - Below sm the controls collapse behind a Settings toggle (phone budget).
+ */
 export function LogsDrawer({
   open,
   onOpenChange,
@@ -49,9 +64,11 @@ export function LogsDrawer({
   initialJumpTimestamp,
   initialJumpMetric,
   initialGrep,
+  onCloseAutoFocus,
 }: LogsDrawerProps) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
+  const isPhone = useIsPhone();
   const [grep, setGrep] = useState("");
   const [debouncedGrep, setDebouncedGrep] = useState("");
   const [tail, setTail] = useState("500");
@@ -60,21 +77,14 @@ export function LogsDrawer({
   const [stderr, setStderr] = useState(true);
   const [isLive, setIsLive] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
-  const [isAtBottom, setIsAtBottom] = useState(true);
-  const [liveLines, setLiveLines] = useState<string[]>([]);
+  const [severityFilter, setSeverityFilter] = useState<SeverityFilter>("all");
   const [showSavedSearches, setShowSavedSearches] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [currentTimestamp, setCurrentTimestamp] = useState<string>();
   const [highlightActive, setHighlightActive] = useState(false);
   const [jumpTimestamp, setJumpTimestamp] = useState<string | null>(null);
 
-  const scrollRef = useRef<HTMLDivElement>(null);
   const grepInputRef = useRef<HTMLInputElement>(null);
-  const eventSourceRef = useRef<EventSource | null>(null);
-  // Read the pause state through a ref so toggling pause doesn't reconnect the stream.
-  const isPausedRef = useRef(isPaused);
-  useEffect(() => {
-    isPausedRef.current = isPaused;
-  }, [isPaused]);
 
   // Debounce server-side grep so typing doesn't trigger per-keystroke requests or SSE reconnects.
   useEffect(() => {
@@ -95,7 +105,7 @@ export function LogsDrawer({
       } else if (key === "l") {
         event.preventDefault();
         if (isLive) {
-          setLiveLines([]);
+          stream.reset();
         } else {
           setGrep("");
           setDebouncedGrep("");
@@ -104,6 +114,7 @@ export function LogsDrawer({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stream.reset is stable; isLive gates the branch
   }, [open, isLive]);
 
   // Handle initial jump (metric spike or Log Moment deep link)
@@ -124,6 +135,8 @@ export function LogsDrawer({
     }
   }, [open, initialJumpTimestamp, initialGrep]);
 
+  const snapshotUrl = `${API_BASE}/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(containerId)}/logs`;
+
   const { data, isLoading, error, refetch } = useQuery<LogsResponse>({
     queryKey: ["/api/hosts", hostId, "containers", containerId, "logs", { tail, since, grep: debouncedGrep, stdout, stderr }],
     queryFn: async () => {
@@ -142,7 +155,7 @@ export function LogsDrawer({
       });
       if (debouncedGrep) params.set("grep", debouncedGrep);
 
-      const res = await fetch(`${API_BASE}/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(containerId)}/logs?${params}`, {
+      const res = await fetch(`${snapshotUrl}?${params}`, {
         credentials: "include",
       });
 
@@ -162,105 +175,43 @@ export function LogsDrawer({
     [data],
   );
 
-  const displayContent = useMemo(
-    () => (isLive ? liveLines : snapshotLines),
-    [isLive, liveLines, snapshotLines],
-  );
+  // Live tail through the reconnecting stream hook (B3: backoff + visible
+  // state + session-end stop + replay dedupe).
+  const streamUrl = useMemo(() => {
+    if (!isLive || !open) return null;
+    const params = new URLSearchParams({
+      stdout: String(stdout),
+      stderr: String(stderr),
+    });
+    if (debouncedGrep) params.set("grep", debouncedGrep);
+    return `${snapshotUrl}/stream?${params}`;
+  }, [isLive, open, snapshotUrl, stdout, stderr, debouncedGrep]);
 
-  const rowVirtualizer = useVirtualizer({
-    count: displayContent.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 22,
-    overscan: 20,
+  const stream = useLogStream({
+    url: streamUrl,
+    active: isLive && open,
+    paused: isPaused,
+    sessionProbeUrl: `${API_BASE}/auth/me`,
   });
+
+  const displayContent = useMemo(
+    () => (isLive ? stream.lines : snapshotLines),
+    [isLive, stream.lines, snapshotLines],
+  );
 
   useEffect(() => {
     if (!open) {
       setIsLive(false);
-      setLiveLines([]);
-      setIsAtBottom(true);
       setJumpTimestamp(null);
       setHighlightActive(false);
+      setSettingsOpen(false);
     } else {
       // Set current timestamp when drawer opens
       setCurrentTimestamp(new Date().toISOString());
     }
   }, [open]);
 
-  useEffect(() => {
-    if (highlightActive && scrollRef.current && data && data.mode === "docker") {
-      // Scroll to top of the log area when jumping to a timestamp
-      scrollRef.current.scrollTop = 0;
-    }
-  }, [highlightActive, data]);
-
-  useEffect(() => {
-    if (!isLive) {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
-      return;
-    }
-
-    const params = new URLSearchParams({
-      stdout: String(stdout),
-      stderr: String(stderr),
-    });
-    if (debouncedGrep) params.set("grep", debouncedGrep);
-
-    // SSE lives on /logs/stream; /logs only returns a JSON snapshot.
-    const url = `${API_BASE}/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(containerId)}/logs/stream?${params}`;
-    setLiveLines([]);
-    setIsAtBottom(true);
-
-    const batcher = createLogBatcher((batch) => {
-      setLiveLines((prev) => appendLogLines(prev, batch, MAX_LOG_BUFFER_LINES));
-    });
-
-    const es = new EventSource(url, { withCredentials: true });
-
-    es.addEventListener("line", (event) => {
-      if (!isPausedRef.current) {
-        batcher.push((event as MessageEvent<string>).data);
-      }
-    });
-
-    es.addEventListener("error", (event) => {
-      console.error("SSE error:", event);
-      setIsLive(false);
-    });
-
-    eventSourceRef.current = es;
-
-    return () => {
-      batcher.dispose();
-      es.close();
-    };
-  }, [isLive, hostId, containerId, debouncedGrep, stdout, stderr]);
-
-  useEffect(() => {
-    if (isLive && !isPaused && isAtBottom && liveLines.length > 0) {
-      rowVirtualizer.scrollToIndex(liveLines.length - 1, { align: "end" });
-    }
-  }, [liveLines.length, isLive, isPaused, isAtBottom, rowVirtualizer]);
-
-  const handleScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setIsAtBottom(distanceFromBottom < BOTTOM_THRESHOLD_PX);
-  }, []);
-
-  const scrollToBottom = useCallback(() => {
-    setIsAtBottom(true);
-    if (displayContent.length > 0) {
-      rowVirtualizer.scrollToIndex(displayContent.length - 1, { align: "end" });
-    }
-  }, [displayContent.length, rowVirtualizer]);
-
   const handleDownload = (format: "log" | "ndjson" = "log") => {
-    // Use server download endpoint for admin users
     const params = new URLSearchParams({
       scope: "container",
       hostId,
@@ -272,8 +223,6 @@ export function LogsDrawer({
     if (grep) params.set("grep", grep);
 
     const downloadUrl = `${API_BASE}/logs/download?${params}`;
-
-    // Create a temporary anchor element to trigger download
     const a = document.createElement("a");
     a.href = downloadUrl;
     a.download = `${containerName}-logs-${Date.now()}.${format}`;
@@ -301,6 +250,36 @@ export function LogsDrawer({
     refetch();
   };
 
+  const streamStateBadge = () => {
+    if (!isLive) return null;
+    if (stream.state === "reconnecting" && stream.reconnectInMs !== null) {
+      return (
+        <Badge variant="outline" className="text-status-warning border-status-warning/40" data-testid="stream-state">
+          Reconnecting in {Math.ceil(stream.reconnectInMs / 1000)}s…
+        </Badge>
+      );
+    }
+    if (stream.state === "ended") {
+      return (
+        <Badge variant="outline" className="text-status-danger border-status-danger/40" data-testid="stream-state">
+          Session ended — log in again
+        </Badge>
+      );
+    }
+    if (stream.state === "live") {
+      return (
+        <Badge variant="outline" className="text-status-running border-status-running/40" data-testid="stream-state">
+          Live · {stream.lines.length} lines
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="outline" data-testid="stream-state">
+        Connecting…
+      </Badge>
+    );
+  };
+
   const renderContent = () => {
     if (error && !isLive) {
       return (
@@ -321,9 +300,7 @@ export function LogsDrawer({
     if (!isLive && data?.mode === "dozzle") {
       return (
         <div className="p-4 space-y-3">
-          <p className="text-sm text-muted-foreground">
-            {data.message}
-          </p>
+          <p className="text-sm text-muted-foreground">{data.message}</p>
           <Button variant="outline" size="sm" asChild>
             <a href={data.dozzleUrl} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="mr-2 h-4 w-4" />
@@ -337,9 +314,7 @@ export function LogsDrawer({
     if (!isLive && data?.mode === "unsupported") {
       return (
         <div className="p-4 space-y-3">
-          <p className="text-sm text-muted-foreground">
-            {data.message}
-          </p>
+          <p className="text-sm text-muted-foreground">{data.message}</p>
         </div>
       );
     }
@@ -354,73 +329,107 @@ export function LogsDrawer({
       }
 
       return (
-        <div className="relative h-full w-full">
-          <div
-            ref={scrollRef}
-            onScroll={handleScroll}
-            data-testid="logs-scroll-container"
-            className="h-full w-full overflow-auto font-mono text-xs p-3"
-          >
-            <div
-              style={{
-                height: `${rowVirtualizer.getTotalSize()}px`,
-                width: "100%",
-                position: "relative",
-              }}
-            >
-              {rowVirtualizer.getVirtualItems().map((virtualRow) => {
-                const line = displayContent[virtualRow.index];
-                const isFirstLineOfJump = !isLive && virtualRow.index === 0 && jumpTimestamp;
-                return (
-                  <div
-                    key={virtualRow.key}
-                    data-index={virtualRow.index}
-                    data-testid="log-line"
-                    ref={rowVirtualizer.measureElement}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      width: "100%",
-                      transform: `translateY(${virtualRow.start}px)`,
-                    }}
-                    className={`whitespace-pre-wrap break-words py-0.5 px-1 rounded transition-colors duration-1000 ${
-                      isFirstLineOfJump && highlightActive
-                        ? "bg-status-warning/20 ring-1 ring-status-warning/50"
-                        : ""
-                    }`}
-                  >
-                    {line}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {isLive && !isAtBottom && (
-            <div className="absolute bottom-3 right-3 z-10">
-              <Button
-                size="sm"
-                variant="default"
-                onClick={scrollToBottom}
-                className="shadow-md gap-1.5 h-8 text-xs"
-                data-testid="button-jump-to-bottom"
-              >
-                <ArrowDown className="h-3.5 w-3.5" />
-                Jump to bottom
-              </Button>
-            </div>
-          )}
-        </div>
+        <LogView
+          lines={displayContent}
+          severityFilter={severityFilter}
+          follow={isLive && !isPaused}
+          highlightFirstLine={!isLive && Boolean(jumpTimestamp) && highlightActive}
+        />
       );
     }
 
     return <div className="text-sm text-muted-foreground p-4">Unknown logs format</div>;
   };
 
+  const controls = (
+    <>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="tail">Tail</Label>
+          <Select value={tail} onValueChange={setTail} disabled={isLive}>
+            <SelectTrigger id="tail">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="100">100 lines</SelectItem>
+              <SelectItem value="500">500 lines</SelectItem>
+              <SelectItem value="1000">1000 lines</SelectItem>
+              <SelectItem value="5000">5000 lines</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="since">Since</Label>
+          <Select
+            value={/^\d+$/.test(since) ? since : "custom"}
+            onValueChange={(val) => {
+              if (val !== "custom") {
+                setSince(val);
+                setJumpTimestamp(null);
+              }
+            }}
+            disabled={isLive}
+          >
+            <SelectTrigger id="since">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="3600">Last hour</SelectItem>
+              <SelectItem value="21600">Last 6 hours</SelectItem>
+              <SelectItem value="86400">Last 24 hours</SelectItem>
+              <SelectItem value="0">All time</SelectItem>
+              {!/^\d+$/.test(since) && (
+                <SelectItem value="custom">Custom moment</SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="grep">Search (grep)</Label>
+        <Input
+          ref={grepInputRef}
+          id="grep"
+          placeholder="Filter logs..."
+          value={grep}
+          onChange={(e) => setGrep(e.target.value)}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex items-center gap-2">
+          <Switch id="stdout" checked={stdout} onCheckedChange={setStdout} />
+          <Label htmlFor="stdout" className="cursor-pointer">stdout</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch id="stderr" checked={stderr} onCheckedChange={setStderr} />
+          <Label htmlFor="stderr" className="cursor-pointer">stderr</Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Label htmlFor="severity" className="cursor-pointer">Severity</Label>
+          <Select value={severityFilter} onValueChange={(v) => setSeverityFilter(v as SeverityFilter)}>
+            <SelectTrigger id="severity" className="w-[7.5rem] h-8 text-xs" aria-label="Filter by severity">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="fatal">Fatal+</SelectItem>
+              <SelectItem value="error">Error+</SelectItem>
+              <SelectItem value="warn">Warn+</SelectItem>
+              <SelectItem value="info">Info+</SelectItem>
+              <SelectItem value="debug">Debug+</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex flex-col w-full sm:max-w-3xl overflow-hidden">
+      <SheetContent side="right" className="flex flex-col w-full sm:max-w-3xl overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
         <SheetHeader className="shrink-0">
           <SheetTitle>Container Logs</SheetTitle>
           <SheetDescription>{containerName}</SheetDescription>
@@ -454,71 +463,25 @@ export function LogsDrawer({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="tail">Tail</Label>
-              <Select value={tail} onValueChange={setTail} disabled={isLive}>
-                <SelectTrigger id="tail">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="100">100 lines</SelectItem>
-                  <SelectItem value="500">500 lines</SelectItem>
-                  <SelectItem value="1000">1000 lines</SelectItem>
-                  <SelectItem value="5000">5000 lines</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="since">Since</Label>
-              <Select
-                value={/^\d+$/.test(since) ? since : "custom"}
-                onValueChange={(val) => {
-                  if (val !== "custom") {
-                    setSince(val);
-                    setJumpTimestamp(null);
-                  }
-                }}
-                disabled={isLive}
+          {/* Phone: controls collapse behind a Settings toggle (B3 phone budget). */}
+          {isPhone ? (
+            <div className="shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full gap-2"
+                aria-expanded={settingsOpen}
+                data-testid="button-log-settings"
+                onClick={() => setSettingsOpen((o) => !o)}
               >
-                <SelectTrigger id="since">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="3600">Last hour</SelectItem>
-                  <SelectItem value="21600">Last 6 hours</SelectItem>
-                  <SelectItem value="86400">Last 24 hours</SelectItem>
-                  <SelectItem value="0">All time</SelectItem>
-                  {!/^\d+$/.test(since) && (
-                    <SelectItem value="custom">Custom moment</SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
+                <Settings className="h-4 w-4" />
+                Settings
+              </Button>
+              {settingsOpen && <div className="mt-2 flex flex-col gap-3" data-testid="log-settings-panel">{controls}</div>}
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="grep">Search (grep)</Label>
-            <Input
-              ref={grepInputRef}
-              id="grep"
-              placeholder="Filter logs..."
-              value={grep}
-              onChange={(e) => setGrep(e.target.value)}
-            />
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <Switch id="stdout" checked={stdout} onCheckedChange={setStdout} />
-              <Label htmlFor="stdout" className="cursor-pointer">stdout</Label>
-            </div>
-            <div className="flex items-center gap-2">
-              <Switch id="stderr" checked={stderr} onCheckedChange={setStderr} />
-              <Label htmlFor="stderr" className="cursor-pointer">stderr</Label>
-            </div>
-          </div>
+          ) : (
+            <div className="flex flex-col gap-3 shrink-0">{controls}</div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -542,7 +505,7 @@ export function LogsDrawer({
                   {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
                 </Button>
               )}
-              {isLive && <Badge variant="secondary">{liveLines.length} lines</Badge>}
+              {streamStateBadge()}
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <LogBookmarks

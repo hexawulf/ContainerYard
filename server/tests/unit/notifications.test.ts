@@ -22,8 +22,9 @@ before(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      hits.push({ path: req.url ?? "", headers: req.headers, body: raw ? JSON.parse(raw) : {} });
-      if (req.url === "/fail") res.writeHead(500).end();
+      const body = raw ? JSON.parse(raw) : {};
+      hits.push({ path: req.url ?? "", headers: req.headers, body });
+      if (req.url === "/fail" || body.topic === "fail") res.writeHead(500).end();
       else if (req.url === "/moved") res.writeHead(302, { Location: "http://169.254.169.254/" }).end();
       else res.writeHead(204).end();
     });
@@ -77,9 +78,57 @@ test("webhook: a missing url is rejected", async () => {
   await assert.rejects(sendNotification(channel("webhook", {}), "m"));
 });
 
-test("email and browser channels only log (delivery not implemented)", async () => {
-  await sendNotification(channel("email", { to: "ops@example.invalid" }), "m");
-  await sendNotification(channel("browser", {}), "m");
+test("email and browser channels are rejected (7.0: no longer accepted)", async () => {
+  // Changed assertion (was: "only log, delivery not implemented"): 7.0
+  // rejects these types outright instead of pretending to deliver. The old
+  // test proved they did not throw; the new one proves they fail loudly so
+  // the worker can skip old rows without crashing. Documented in
+  // evidence/b5-assertions.md.
+  await assert.rejects(sendNotification(channel("email", { to: "ops@example.invalid" }), "m"), /Unsupported notification type: email/);
+  await assert.rejects(sendNotification(channel("browser", {}), "m"), /Unsupported notification type: browser/);
+});
+
+test("ntfy: posts JSON to the server root with topic, title, priority, tags and custom headers", async () => {
+  const before = hits.length;
+  await sendNotification(
+    channel("ntfy", {
+      url: `${base}/`,
+      topic: "ops alerts",
+      title: "ContainerYard",
+      priority: "high",
+      tags: "warning,container",
+      headers: { Authorization: "Bearer tk" },
+    }),
+    "CPU high on web",
+  );
+  assert.equal(hits.length, before + 1);
+  const hit = hits.at(-1)!;
+  // ntfy reads JSON only at the root URL; at /{topic} it would show the JSON as text.
+  assert.equal(hit.path, "/");
+  assert.deepEqual(hit.body, {
+    topic: "ops alerts",
+    message: "CPU high on web",
+    title: "ContainerYard",
+    priority: 4,
+    tags: ["warning", "container"],
+  });
+  assert.equal(hit.headers["authorization"], "Bearer tk");
+});
+
+test("ntfy: a missing topic or url is a clear error", async () => {
+  await assert.rejects(sendNotification(channel("ntfy", { url: base }), "m"), /needs a url and a topic/);
+  await assert.rejects(sendNotification(channel("ntfy", { topic: "ops" }), "m"), /needs a url and a topic/);
+});
+
+test("ntfy: goes through the SSRF guard like a webhook", async () => {
+  await assert.rejects(
+    sendNotification(channel("ntfy", { url: "http://169.254.169.254/latest", topic: "ops" }), "m"),
+    (e: unknown) => e instanceof Error && e.name === "WebhookBlockedError",
+  );
+});
+
+test("ntfy: a non-2xx answer is an error", async () => {
+  await assert.rejects(sendNotification(channel("ntfy", { url: base, topic: "fail" }), "m"), /status 500/);
 });
 
 test("broken JSON config and unknown types are clear errors", async () => {

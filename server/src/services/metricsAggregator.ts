@@ -2,8 +2,10 @@ import { prisma } from "../db/client";
 import { listContainers as listDockerContainers, getContainerStats as getDockerContainerStats } from "./docker";
 import { getCadvisorService } from "./cadvisor";
 import { getHost, listHosts, type HostConfig } from "../config/hosts";
+import { mapWithConcurrency } from "../lib/concurrency";
 import type { ContainerSummary, ContainerStats } from "../models/containers";
 import type { HostSummary } from "@shared/monitoring";
+import { log } from "../../vite";
 
 const DEFAULT_DOCKER_CONCURRENCY = 5;
 
@@ -11,6 +13,8 @@ interface MetricsAccumulator {
   hostId: string;
   containerId: string;
   containerName: string;
+  /** UTC hour start of the window these samples belong to (D11: rows carry the hour they measured). */
+  windowStart: Date;
   cpuSamples: number[];
   memorySamples: number[];
   memoryBytesSamples: number[];
@@ -46,7 +50,103 @@ export interface HourlyMetricsRow {
   sampleCount: number;
 }
 
-export interface CadvisorMetricsSource {
+/** Row shape as read back from the database: the counter totals are nullable. */
+type StoredHourlyRow = Omit<HourlyMetricsRow, "totalNetworkRx" | "totalNetworkTx" | "totalBlockRead" | "totalBlockWrite"> & {
+  totalNetworkRx: string | null;
+  totalNetworkTx: string | null;
+  totalBlockRead: string | null;
+  totalBlockWrite: string | null;
+};
+
+/**
+ * Merge a freshly aggregated row into the row already stored for the same
+ * container and hour (B0: a restart inside an hour must not write a second
+ * row). Averages are weighted by sampleCount, maxima are kept, counter
+ * totals are added, sampleCount is added. No schema change: the merge only
+ * rewrites the existing columns.
+ */
+export function mergeHourlyRows(existing: StoredHourlyRow, incoming: HourlyMetricsRow): HourlyMetricsRow {
+  const oldCount = existing.sampleCount;
+  const newCount = incoming.sampleCount;
+  const total = oldCount + newCount;
+
+  const weighted = (oldValue: string, newValue: string, digits: number): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    if (total <= 0 || !Number.isFinite(oldN) || !Number.isFinite(newN)) return newValue;
+    return ((oldN * oldCount + newN * newCount) / total).toFixed(digits);
+  };
+  const weightedInt = (oldValue: string, newValue: string): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    if (total <= 0 || !Number.isFinite(oldN) || !Number.isFinite(newN)) return newValue;
+    return Math.round((oldN * oldCount + newN * newCount) / total).toString();
+  };
+  const maxOf = (oldValue: string, newValue: string, digits: number): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    const best = Math.max(Number.isFinite(oldN) ? oldN : -Infinity, Number.isFinite(newN) ? newN : -Infinity);
+    return best.toFixed(digits);
+  };
+  const maxOfInt = (oldValue: string, newValue: string): string => {
+    const oldN = Number(oldValue);
+    const newN = Number(newValue);
+    const best = Math.max(Number.isFinite(oldN) ? oldN : -Infinity, Number.isFinite(newN) ? newN : -Infinity);
+    return Math.round(best).toString();
+  };
+  const add = (oldValue: string | null, newValue: string | null): string => {
+    const oldN = Number(oldValue ?? 0);
+    const newN = Number(newValue ?? 0);
+    return Math.round((Number.isFinite(oldN) ? oldN : 0) + (Number.isFinite(newN) ? newN : 0)).toString();
+  };
+
+  return {
+    hostId: incoming.hostId,
+    containerId: incoming.containerId,
+    containerName: incoming.containerName,
+    aggregatedAt: incoming.aggregatedAt,
+    avgCpuPercent: weighted(existing.avgCpuPercent, incoming.avgCpuPercent, 2),
+    maxCpuPercent: maxOf(existing.maxCpuPercent, incoming.maxCpuPercent, 2),
+    avgMemoryPercent: weighted(existing.avgMemoryPercent, incoming.avgMemoryPercent, 2),
+    maxMemoryPercent: maxOf(existing.maxMemoryPercent, incoming.maxMemoryPercent, 2),
+    avgMemoryBytes: weightedInt(existing.avgMemoryBytes, incoming.avgMemoryBytes),
+    maxMemoryBytes: maxOfInt(existing.maxMemoryBytes, incoming.maxMemoryBytes),
+    totalNetworkRx: add(existing.totalNetworkRx, incoming.totalNetworkRx),
+    totalNetworkTx: add(existing.totalNetworkTx, incoming.totalNetworkTx),
+    totalBlockRead: add(existing.totalBlockRead, incoming.totalBlockRead),
+    totalBlockWrite: add(existing.totalBlockWrite, incoming.totalBlockWrite),
+    sampleCount: total,
+  };
+}
+
+type MetricsTable = {
+  findFirst: (args: {
+    where: { hostId: string; containerId: string; aggregatedAt: Date };
+  }) => Promise<(StoredHourlyRow & { id: number }) | null>;
+  create: (args: { data: HourlyMetricsRow }) => Promise<unknown>;
+  update: (args: { where: { id: number }; data: HourlyMetricsRow }) => Promise<unknown>;
+};
+
+/**
+ * Save one hourly row, merging into the stored row when one already exists
+ * for the same host, container and hour (the restart-inside-an-hour case).
+ * Exported so tests can drive it against a stubbed table.
+ */
+export async function upsertHourlyRow(client: { containerMetricsHourly: MetricsTable }, row: HourlyMetricsRow): Promise<void> {
+  const existing = await client.containerMetricsHourly.findFirst({
+    where: { hostId: row.hostId, containerId: row.containerId, aggregatedAt: row.aggregatedAt },
+  });
+  if (existing) {
+    await client.containerMetricsHourly.update({
+      where: { id: existing.id },
+      data: mergeHourlyRows(existing, row),
+    });
+  } else {
+    await client.containerMetricsHourly.create({ data: row });
+  }
+}
+
+interface CadvisorMetricsSource {
   listContainers(host: HostConfig): Promise<ContainerSummary[]>;
   getStats(host: HostConfig, containerId: string): Promise<ContainerStats>;
   listContainerStats(host: HostConfig): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>>;
@@ -78,24 +178,6 @@ export function computeCounterDelta(previous: number | undefined, current: numbe
   return current;
 }
 
-async function mapWithConcurrency<T>(
-  items: T[],
-  limit: number,
-  worker: (item: T) => Promise<void>,
-): Promise<void> {
-  if (items.length === 0) return;
-  const maxWorkers = Math.max(1, Math.min(limit, items.length));
-  let cursor = 0;
-
-  const runners = Array.from({ length: maxWorkers }, async () => {
-    while (cursor < items.length) {
-      const idx = cursor++;
-      await worker(items[idx]);
-    }
-  });
-  await Promise.all(runners);
-}
-
 const defaultDeps: MetricsAggregatorDeps = {
   listHosts,
   getHost,
@@ -104,50 +186,59 @@ const defaultDeps: MetricsAggregatorDeps = {
   getCadvisorService,
   saveHourlyRow: async (row) => {
     if (!prisma) return;
-    await prisma.containerMetricsHourly.create({ data: row });
+    await upsertHourlyRow(prisma, row);
   },
 };
+
+/** UTC hour start of the instant `d` — hour buckets are stored timezone-independent. */
+function startOfUtcHour(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours()));
+}
 
 export class MetricsAggregatorService {
   private interval: NodeJS.Timeout | null = null;
   private collectionInterval: NodeJS.Timeout | null = null;
   private aggregationIntervalMs = 60 * 60 * 1000; // 1 hour
   private metricsAccumulators = new Map<string, MetricsAccumulator>();
+  /** Windows whose hour ended while their container kept running; saved by the next aggregation. */
+  private closedAccumulators: MetricsAccumulator[] = [];
   private lastCounters = new Map<string, CounterSnapshot>();
   private isCollecting = false;
   private readonly deps: MetricsAggregatorDeps;
   private readonly dockerConcurrency: number;
+  private readonly now: () => Date;
 
   constructor(
     deps: MetricsAggregatorDeps = defaultDeps,
-    options: { dockerConcurrency?: number } = {},
+    options: { dockerConcurrency?: number; now?: () => Date } = {},
   ) {
     this.deps = deps;
     this.dockerConcurrency = options.dockerConcurrency ?? DEFAULT_DOCKER_CONCURRENCY;
+    this.now = options.now ?? (() => new Date());
   }
 
   async start() {
     if (this.interval) {
-      console.log("Metrics aggregator already running");
+      log("Metrics aggregator already running");
       return;
     }
 
     if (this.deps === defaultDeps && !prisma) {
-      console.log("Metrics aggregator not started - DATABASE_URL not configured");
+      log("Metrics aggregator not started - DATABASE_URL not configured");
       return;
     }
 
-    console.log("Starting metrics aggregator service...");
+    log("Starting metrics aggregator service...");
 
     this.startMetricsCollection();
 
     this.interval = setInterval(() => {
-      this.aggregateAndSave().catch((error) => {
-        console.error("Error aggregating metrics:", error);
+      this.saveCompletedHours().catch((error) => {
+        log("Error aggregating metrics", "error", error);
       });
     }, this.aggregationIntervalMs);
 
-    console.log("Metrics aggregator started");
+    log("Metrics aggregator started");
   }
 
   stop() {
@@ -159,18 +250,31 @@ export class MetricsAggregatorService {
       clearInterval(this.interval);
       this.interval = null;
     }
-    console.log("Metrics aggregator stopped");
+    log("Metrics aggregator stopped");
+  }
+
+  /**
+   * Saves the accumulated partial hour before a shutdown, so a restart does
+   * not lose the metrics collected so far (D10). No-op when nothing was
+   * collected since the last aggregation.
+   */
+  async flush(): Promise<void> {
+    const hasSamples = [...this.closedAccumulators, ...Array.from(this.metricsAccumulators.values())].some(
+      (a) => a.sampleCount > 0,
+    );
+    if (!hasSamples) return;
+    await this.aggregateAndSave();
   }
 
   private startMetricsCollection() {
     this.collectionInterval = setInterval(() => {
       this.collectMetrics().catch((error) => {
-        console.error("Error collecting metrics:", error);
+        log("Error collecting metrics", "error", error);
       });
     }, 60 * 1000);
 
     this.collectMetrics().catch((error) => {
-      console.error("Error in initial metrics collection:", error);
+      log("Error in initial metrics collection", "error", error);
     });
   }
 
@@ -201,7 +305,7 @@ export class MetricsAggregatorService {
                       this.accumulateMetrics(container, stats);
                     }
                   } catch (error) {
-                    console.error(`Error collecting stats for container ${container.id}:`, error);
+                    log(`Error collecting stats for container ${container.id}`, "error", error);
                   }
                 },
               );
@@ -211,7 +315,7 @@ export class MetricsAggregatorService {
             // CADVISOR_ONLY: single /subcontainers fetch returns every container + stats.
             const service = this.deps.getCadvisorService(host);
             if (!service) {
-              console.warn(`cAdvisor service unavailable for host ${host.id}`);
+              log(`cAdvisor service unavailable for host ${host.id}`, "warn");
               return;
             }
             const entries = await service.listContainerStats(host);
@@ -221,12 +325,12 @@ export class MetricsAggregatorService {
               }
             }
           } catch (error) {
-            console.error(`Error collecting metrics from host ${hostSummary.id}:`, error);
+            log(`Error collecting metrics from host ${hostSummary.id}`, "error", error);
           }
         }),
       );
     } catch (error) {
-      console.error("Error in collectMetrics:", error);
+      log("Error in collectMetrics", "error", error);
     } finally {
       this.isCollecting = false;
     }
@@ -234,12 +338,20 @@ export class MetricsAggregatorService {
 
   private accumulateMetrics(container: ContainerSummary, stats: ContainerStats) {
     const key = `${container.hostId}:${container.id}`;
+    const windowStart = startOfUtcHour(this.now());
+
+    const open = this.metricsAccumulators.get(key);
+    if (open && open.windowStart.getTime() !== windowStart.getTime()) {
+      this.closedAccumulators.push(open);
+      this.metricsAccumulators.delete(key);
+    }
 
     if (!this.metricsAccumulators.has(key)) {
       this.metricsAccumulators.set(key, {
         hostId: container.hostId,
         containerId: container.id,
         containerName: container.name,
+        windowStart,
         cpuSamples: [],
         memorySamples: [],
         memoryBytesSamples: [],
@@ -276,21 +388,35 @@ export class MetricsAggregatorService {
     });
   }
 
-  async aggregateAndSave() {
+  /**
+   * The hourly timer: saves every hour that has ended and leaves the running
+   * one open, so an app started at 10:40 does not write two rows per hour.
+   */
+  async saveCompletedHours(): Promise<void> {
+    await this.aggregateAndSave(startOfUtcHour(this.now()));
+  }
+
+  /** Saves the collected windows; with `before`, only those that started earlier. */
+  async aggregateAndSave(before?: Date) {
     if (this.deps === defaultDeps && !prisma) return;
     try {
-      const now = new Date();
-      const aggregatedAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
+      // Taken out before the first await, so samples collected meanwhile are kept.
+      const due = this.closedAccumulators;
+      this.closedAccumulators = [];
+      for (const [key, accumulator] of Array.from(this.metricsAccumulators)) {
+        if (before && accumulator.windowStart.getTime() >= before.getTime()) continue;
+        due.push(accumulator);
+        this.metricsAccumulators.delete(key);
+      }
+      log(`Aggregating ${due.length} hourly metric windows...`);
 
-      console.log(`Aggregating metrics for ${this.metricsAccumulators.size} containers...`);
+      const activeKeys = new Set<string>(this.metricsAccumulators.keys());
 
-      const entries = Array.from(this.metricsAccumulators.entries());
-      const activeKeys = new Set<string>();
-
-      for (const [key, accumulator] of entries) {
+      for (const accumulator of due) {
         if (accumulator.sampleCount === 0) {
           continue;
         }
+        const key = `${accumulator.hostId}:${accumulator.containerId}`;
         activeKeys.add(key);
 
         try {
@@ -305,7 +431,9 @@ export class MetricsAggregatorService {
             hostId: accumulator.hostId,
             containerId: accumulator.containerId,
             containerName: accumulator.containerName,
-            aggregatedAt,
+            // D11: the row carries the hour the samples were measured in,
+            // not the hour this aggregation happened to run in.
+            aggregatedAt: accumulator.windowStart,
             avgCpuPercent: avgCpu.toFixed(2),
             maxCpuPercent: maxCpu.toFixed(2),
             avgMemoryPercent: avgMemory.toFixed(2),
@@ -319,23 +447,22 @@ export class MetricsAggregatorService {
             sampleCount: accumulator.sampleCount,
           });
 
-          console.log(`Saved hourly metrics for ${accumulator.containerName}`);
+          log(`Saved hourly metrics for ${accumulator.containerName}`);
         } catch (error) {
-          console.error(`Error saving metrics for container ${key}:`, error);
+          log(`Error saving metrics for container ${key}`, "error", error);
         }
       }
 
-      // Drop baselines for containers that produced no samples in this hour.
+      // Drop baselines for containers that produced no samples since the last run.
       for (const key of Array.from(this.lastCounters.keys())) {
         if (!activeKeys.has(key)) {
           this.lastCounters.delete(key);
         }
       }
 
-      this.metricsAccumulators.clear();
-      console.log("Metrics aggregation completed");
+      log("Metrics aggregation completed");
     } catch (error) {
-      console.error("Error in aggregateAndSave:", error);
+      log("Error in aggregateAndSave", "error", error);
     }
   }
 

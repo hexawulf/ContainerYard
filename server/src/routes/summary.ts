@@ -8,8 +8,8 @@ import { requireAuth } from "../middleware/auth";
 const r = Router();
 r.get("/:hostId/summary", requireAuth, async (req, res) => {
   try {
-    // Inside the try: getHost throws for an unknown id, and Express 4 does not
-    // catch a rejected async handler, so the request used to hang.
+    // Inside the try: getHost throws for an unknown id, and a rejected async
+    // handler is not caught automatically, so the request used to hang.
     const host = getHost(String(req.params.hostId));
     if (host.provider === "DOCKER") {
       if (!host.docker?.socketPath) {

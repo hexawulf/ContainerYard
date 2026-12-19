@@ -107,6 +107,35 @@ test.describe("Host Logs host switcher", () => {
     await context.close();
   });
 
+  test("the live tail shows every line, also equal ones and those that arrive just before a cut", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await mockApi(page);
+    // Host log lines have no timestamp of their own, so equal lines are normal.
+    const sent = ["same", "same", "same", "other", "same"];
+    let streams = 0;
+    await page.route(/\/api\/hosts\/host-a\/logs\/nginx_access\?/, (route) => {
+      if (!route.request().url().includes("follow=1")) return route.fulfill(json({ content: "" }));
+      streams += 1;
+      // The first stream ends right after its lines; every later one is refused.
+      return streams === 1
+        ? route.fulfill({
+            status: 200,
+            contentType: "text/event-stream",
+            body: sent.map((line) => `event: line\ndata: ${line}\n\n`).join(""),
+          })
+        : route.abort();
+    });
+
+    await page.goto("/hosts/host-a/logs");
+    await page.getByRole("button", { name: "View Logs" }).first().click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Paused" }).click();
+    await expect(dialog.getByTestId("log-line")).toHaveText(sent);
+    await expect(dialog.getByTestId("stream-state")).toContainText("Reconnecting");
+    await context.close();
+  });
+
   test("an unknown host id shows the placeholder and no crash", async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();

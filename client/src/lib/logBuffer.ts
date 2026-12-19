@@ -28,6 +28,8 @@ export function appendLogLines(
 
 export interface LogBatcher {
   push: (line: string) => void;
+  /** Deliver what is waiting now, without waiting for the next frame. */
+  flush: () => void;
   clear: () => void;
   dispose: () => void;
 }
@@ -91,10 +93,53 @@ export function createLogBatcher(
         frameId = schedule(flush);
       }
     },
+    flush() {
+      if (frameId !== null) cancel(frameId);
+      flush();
+    },
     clear,
     dispose() {
       disposed = true;
       clear();
+    },
+  };
+}
+
+const REPLAY_MEMORY_LINES = 500;
+const REPLAY_WINDOW_MS = 2000;
+
+/**
+ * After a reconnect the server sends the end of the log again. This filter drops
+ * that repeated block and nothing else: equal lines are normal in a log without
+ * timestamps, so a line is only skipped directly after a reconnect, only as often
+ * as it was received before, and only until the first line that is new.
+ */
+export function createReplayFilter(now: () => number = Date.now) {
+  let received: string[] = [];
+  let replay: { counts: Map<string, number>; until: number | null } | null = null;
+
+  return {
+    /** Call when a connection is opened again after a failure. */
+    reconnected(): void {
+      received = received.slice(-REPLAY_MEMORY_LINES);
+      const counts = new Map<string, number>();
+      for (const line of received) counts.set(line, (counts.get(line) ?? 0) + 1);
+      replay = { counts, until: null };
+    },
+    /** True when the line is new and should be shown. */
+    accept(line: string): boolean {
+      if (replay) {
+        replay.until ??= now() + REPLAY_WINDOW_MS;
+        const left = now() <= replay.until ? (replay.counts.get(line) ?? 0) : 0;
+        if (left > 0) {
+          replay.counts.set(line, left - 1);
+          return false;
+        }
+        replay = null;
+      }
+      received.push(line);
+      if (received.length > 2 * REPLAY_MEMORY_LINES) received = received.slice(-REPLAY_MEMORY_LINES);
+      return true;
     },
   };
 }

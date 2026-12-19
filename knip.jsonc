@@ -1,0 +1,30 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema-jsonc.json",
+  // Test and spec files are entry points of the test runners: an export used
+  // only by a test is not dead code.
+  "entry": [
+    "server/tests/**/*.test.ts",
+    "client/tests/**/*.test.ts",
+    "e2e/**/*.spec.ts"
+  ],
+  "ignore": [
+    // PM2 process file, kept by choice (documented deploy option); PM2 reads
+    // it outside the module graph.
+    "ecosystem.config.cjs",
+    // Maintainer script run by hand when the favicons change; not imported.
+    "scripts/generate-favicons.mjs",
+    // Visual test runner: started by scripts/test-visual.sh (bash), which
+    // knip cannot follow; the config is passed with `playwright test -c`.
+    "scripts/visual-server.mjs",
+    "playwright.visual.config.ts"
+  ],
+  "ignoreIssues": {
+    // shadcn/ui kit files are copied in whole from the generator; their
+    // unused re-exports are intentional kit surface, not dead code.
+    // Everything else was cleaned up in the slop-refactor package: the raw
+    // knip list went from 69 unused exports and 36 unused types at the 6.2.5
+    // baseline to only the kit files below, so any NEW unused export fails
+    // this gate.
+    "client/src/components/ui/**": ["exports", "types"]
+  }
+}

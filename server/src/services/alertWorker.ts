@@ -1,29 +1,174 @@
 import { relate, type AlertValue } from "../lib/alertCompare";
 import { log } from "../../vite";
 import { prisma } from "../db/client";
-import type { AlertRule } from "@shared/schema";
-import { listContainers as listDockerContainers, getContainerStats as getDockerContainerStats } from "./docker";
+import { parseContainerFilter, type AlertRule } from "@shared/schema";
+import { listContainers as listDockerContainers, getContainerStats as getDockerContainerStats, getContainerLogs } from "./docker";
 import { getCadvisorService } from "./cadvisor";
-import { getHost, listHosts } from "../config/hosts";
+import { getHost, listHosts, type HostConfig } from "../config/hosts";
 import { restartTracker } from "./restartTracker";
 import type { ContainerSummary, ContainerStats } from "../models/containers";
-import { sendNotification } from "./notifications";
+import { sendNotification, type ChannelLike } from "./notifications";
+import {
+  HoldTimer,
+  LogReadCursor,
+  LOG_PATTERN_MAX_LINES,
+  countMatches,
+  matchesContainerFilter,
+} from "../lib/alertEval";
+
+/**
+ * "unknown" means the value could not be read in this check (Docker error,
+ * timeout). It changes nothing: an alert neither fires nor resolves on it.
+ */
+type Outcome = "triggered" | "clear" | "unknown";
 
 interface AlertEvaluation {
-  rule: AlertRule;
-  container: ContainerSummary;
-  triggered: boolean;
+  outcome: Outcome;
   message: string;
   severity: "info" | "warning" | "critical";
 }
 
-// Store recent metrics to calculate durations
-const metricsHistory = new Map<string, { stats: ContainerStats[]; timestamps: number[] }>();
+/** An alert that fired and is not resolved yet. */
+interface ActiveAlert {
+  historyId: number;
+  ruleId: number;
+  ruleName: string | null;
+  channelId: number | null;
+  hostId: string;
+  containerId: string;
+  containerName: string;
+}
 
-class AlertWorkerService {
+interface PendingNotification {
+  channelId: number;
+  message: string;
+  phase: "firing" | "resolved";
+  historyId: number;
+  attempts: number;
+}
+
+interface StoredChannel extends ChannelLike {
+  name: string;
+  enabled: string;
+}
+
+interface HistoryRow {
+  id: number;
+  ruleId: number;
+  containerId: string;
+  containerName: string;
+  hostId: string | null;
+}
+
+/** The database calls of the worker, so tests can run it without a database. */
+export interface AlertStore {
+  enabledRules(): Promise<AlertRule[]>;
+  channel(id: number): Promise<StoredChannel | null>;
+  /** Unresolved history rows, newest first. */
+  unresolved(): Promise<HistoryRow[]>;
+  createHistory(row: {
+    ruleId: number;
+    hostId: string;
+    containerId: string;
+    containerName: string;
+    message: string;
+    severity: string;
+  }): Promise<number>;
+  resolveHistory(ids: number[]): Promise<void>;
+}
+
+export interface AlertWorkerDeps {
+  store: AlertStore | null;
+  hosts(): HostConfig[];
+  listContainers(host: HostConfig): Promise<ContainerSummary[]>;
+  getStats(host: HostConfig, containerId: string): Promise<ContainerStats>;
+  getLogs(host: HostConfig, containerId: string, since: Date): Promise<string>;
+  getRestartCount(hostId: string, containerId: string, minutes: number): Promise<number>;
+  trackRestarts(containers: ContainerSummary[]): Promise<unknown>;
+  send(channel: ChannelLike, message: string): Promise<void>;
+  now(): number;
+}
+
+const CHECK_INTERVAL_MS = 30_000;
+const KNOWN_CONTAINERS_MAX = 500;
+const LOG_CURSORS_MAX = 500;
+
+// A failed delivery is tried again in the next checks: an alert is sent only
+// once, so one lost request must not lose it for good.
+const DELIVERY_ATTEMPTS = 10;
+const PENDING_MAX = 200;
+
+// Channel types the worker can deliver to. Rows of any other type (the old
+// email/browser channels) are skipped with a warning, never crash the worker.
+const SUPPORTED_CHANNEL_TYPES = new Set(["webhook", "ntfy"]);
+
+function prismaStore(): AlertStore | null {
+  if (!prisma) return null;
+  const db = prisma;
+  return {
+    enabledRules: () => db.alertRule.findMany({ where: { enabled: "true" } }),
+    channel: (id) => db.notificationChannel.findUnique({ where: { id } }),
+    unresolved: () =>
+      db.alertHistory.findMany({
+        where: { resolvedAt: null },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, ruleId: true, containerId: true, containerName: true, hostId: true },
+      }),
+    createHistory: async (data) => (await db.alertHistory.create({ data })).id,
+    resolveHistory: async (ids) => {
+      // In steps: SQLite limits the number of values in one statement.
+      for (let i = 0; i < ids.length; i += 500) {
+        await db.alertHistory.updateMany({
+          where: { id: { in: ids.slice(i, i + 500) }, resolvedAt: null },
+          data: { resolvedAt: new Date() },
+        });
+      }
+    },
+  };
+}
+
+function cadvisor(host: HostConfig) {
+  const service = getCadvisorService(host);
+  if (!service) throw new Error(`cAdvisor service unavailable for host ${host.id}`);
+  return service;
+}
+
+const defaultDeps: AlertWorkerDeps = {
+  store: prismaStore(),
+  hosts: () => listHosts().map((h) => getHost(h.id)),
+  listContainers: async (host) =>
+    host.provider === "DOCKER" ? listDockerContainers(host) : cadvisor(host).listContainers(host),
+  getStats: async (host, id) =>
+    host.provider === "DOCKER" ? getDockerContainerStats(host, id) : cadvisor(host).getStats(host, id),
+  getLogs: (host, id, since) =>
+    getContainerLogs(host, id, { tail: LOG_PATTERN_MAX_LINES, since: since.toISOString() }),
+  getRestartCount: (hostId, id, minutes) => restartTracker.getRestartCount(hostId, id, minutes),
+  trackRestarts: (containers) => restartTracker.trackContainers(containers),
+  send: sendNotification,
+  now: () => Date.now(),
+};
+
+/** What one check has read so far; rules share it, so nothing is read twice. */
+interface CheckContext {
+  hosts: Map<string, HostConfig>;
+  logLines: Map<string, Promise<string[]>>;
+}
+
+export class AlertWorkerService {
   private interval: NodeJS.Timeout | null = null;
-  private checkIntervalMs = 30000; // 30 seconds
   private isRunning = false;
+  private isChecking = false;
+
+  /** Firing alerts by rule, host and container. */
+  private readonly active = new Map<string, ActiveAlert>();
+  private readonly pending: PendingNotification[] = [];
+  private readonly holds = new HoldTimer(3 * CHECK_INTERVAL_MS);
+  private readonly logCursors = new Map<string, LogReadCursor>();
+  // Containers seen on each cAdvisor host. A stopped container disappears from
+  // its list; rules still evaluate it with the state "missing".
+  private readonly knownContainers = new Map<string, Map<string, ContainerSummary>>();
+
+  constructor(private readonly deps: AlertWorkerDeps = defaultDeps) {}
 
   async start() {
     if (this.isRunning) {
@@ -31,7 +176,7 @@ class AlertWorkerService {
       return;
     }
 
-    if (!prisma) {
+    if (!this.deps.store) {
       log("Alert worker disabled - DATABASE_URL not configured", "info");
       return;
     }
@@ -39,239 +184,209 @@ class AlertWorkerService {
     log("Starting alert worker service...", "info");
     this.isRunning = true;
 
-    this.interval = setInterval(() => {
-      this.checkAlerts().catch((error) => {
-        log(`Error checking alerts: ${error}`, "error");
-      });
-    }, this.checkIntervalMs);
+    await this.loadActiveAlerts().catch((error) => log("Error loading active alerts", "error", error));
+    if (!this.isRunning) return; // stopped while loading
 
+    this.interval = setInterval(() => void this.checkAlerts(), CHECK_INTERVAL_MS);
     await this.checkAlerts();
   }
 
   stop() {
-    if (this.interval) {
-      clearInterval(this.interval);
-      this.interval = null;
-      this.isRunning = false;
-      log("Alert worker stopped", "info");
-    }
+    if (!this.isRunning) return;
+    if (this.interval) clearInterval(this.interval);
+    this.interval = null;
+    this.isRunning = false;
+    log("Alert worker stopped", "info");
   }
 
-  private async checkAlerts() {
-    if (!prisma) return;
-    try {
-      const rules = await prisma.alertRule.findMany({
-        where: { enabled: "true" },
+  /**
+   * Alerts that were firing when the process last ran stay active: a restart
+   * does not send them again, and they can still resolve. Rows from before 7.0
+   * have no host and never had a resolved state; they are closed without a
+   * notification. A condition that still holds then fires as a new alert.
+   */
+  async loadActiveAlerts(): Promise<void> {
+    const { store } = this.deps;
+    if (!store) return;
+    const close: number[] = [];
+    for (const row of await store.unresolved()) {
+      const key = row.hostId === null ? null : `${row.ruleId}:${row.hostId}:${row.containerId}`;
+      if (key === null || row.hostId === null || this.active.has(key)) {
+        close.push(row.id);
+        continue;
+      }
+      this.active.set(key, {
+        historyId: row.id,
+        ruleId: row.ruleId,
+        ruleName: null,
+        channelId: null,
+        hostId: row.hostId,
+        containerId: row.containerId,
+        containerName: row.containerName,
       });
+    }
+    if (close.length > 0) {
+      await store.resolveHistory(close);
+      log(`Alert worker: closed ${close.length} old alert(s) without a resolved state`, "info");
+    }
+    if (this.active.size > 0) log(`Alert worker: ${this.active.size} alert(s) still active`, "info");
+  }
 
-      if (rules.length === 0) {
-        return;
-      }
-
-      const hostSummaries = listHosts();
-      const allContainers: ContainerSummary[] = [];
-
-      for (const hostSummary of hostSummaries) {
-        try {
-          const host = getHost(hostSummary.id);
-          let containers: ContainerSummary[] = [];
-          if (host.provider === "DOCKER") {
-            containers = await listDockerContainers(host);
-          } else {
-            const service = getCadvisorService(host);
-            if (!service) {
-              console.warn(`cAdvisor service unavailable for host ${host.id}`);
-              containers = [];
-            } else {
-              containers = await service.listContainers(host);
-            }
-          }
-          allContainers.push(...containers);
-        } catch (error) {
-          console.error(`Error fetching containers from host ${hostSummary.id}:`, error);
-        }
-      }
-
-      await restartTracker.trackContainers(allContainers);
-
-      const evaluations: AlertEvaluation[] = [];
-      for (const rule of rules) {
-        const containersToCheck = this.filterContainersByRule(allContainers, rule);
-
-        for (const container of containersToCheck) {
-          try {
-            const evaluation = await this.evaluateRule(rule, container);
-            if (evaluation.triggered) {
-              evaluations.push(evaluation);
-            }
-          } catch (error) {
-            console.error(`Error evaluating rule ${rule.id} for container ${container.id}:`, error);
-          }
-        }
-      }
-
-      for (const evaluation of evaluations) {
-        await this.handleTriggeredAlert(evaluation);
-      }
+  /** One check of every rule. Never throws; a check that is still running is not started twice. */
+  async checkAlerts(): Promise<void> {
+    const { store } = this.deps;
+    if (!store || this.isChecking) return;
+    this.isChecking = true;
+    try {
+      const rules = await store.enabledRules();
+      if (rules.length > 0 || this.active.size > 0) await this.checkRules(store, rules);
+      await this.deliverPending(store);
     } catch (error) {
-      console.error("Error in checkAlerts:", error);
+      log("Error in checkAlerts", "error", error);
+    } finally {
+      this.isChecking = false;
     }
   }
 
-  private filterContainersByRule(containers: ContainerSummary[], rule: AlertRule): ContainerSummary[] {
-    if (!rule.containerFilter) {
-      return containers;
-    }
+  private async checkRules(store: AlertStore, rules: AlertRule[]): Promise<void> {
+    const context: CheckContext = { hosts: new Map(), logLines: new Map() };
+    const containers: ContainerSummary[] = [];
+    // B4: restarts on Docker hosts come from the Docker events stream (see
+    // dockerEvents.ts). Polling covers hosts without a Docker socket.
+    const withoutEvents: ContainerSummary[] = [];
 
-    try {
-      const filter = JSON.parse(rule.containerFilter);
-      return containers.filter((container) => {
-        if (filter.names && !filter.names.includes(container.name)) {
-          return false;
+    for (const host of this.deps.hosts()) {
+      try {
+        const listed = await this.deps.listContainers(host);
+        context.hosts.set(host.id, host);
+        containers.push(...listed);
+        if (!host.docker?.socketPath) {
+          withoutEvents.push(...listed);
+          containers.push(...this.missingContainers(host.id, listed));
         }
-        if (filter.images && !filter.images.some((img: string) => container.image.includes(img))) {
-          return false;
-        }
-        if (filter.labels) {
-          for (const [key, value] of Object.entries(filter.labels)) {
-            if (container.labels[key] !== value) {
-              return false;
-            }
-          }
-        }
-        return true;
-      });
-    } catch {
-      return containers;
+      } catch (error) {
+        log(`Error fetching containers from host ${host.id}`, "error", error);
+      }
     }
+    await this.deps.trackRestarts(withoutEvents);
+
+    const checked = new Set<string>();
+    for (const rule of rules) {
+      for (const container of containers) {
+        if (!matchesContainerFilter(container, rule.containerFilter)) continue;
+        const key = `${rule.id}:${container.hostId}:${container.id}`;
+        checked.add(key);
+        await this.apply(store, key, rule, container, await this.evaluateRule(rule, container, context));
+      }
+    }
+    await this.closeUnchecked(store, rules, checked, context);
+    this.holds.prune(this.deps.now());
   }
 
-  private async evaluateRule(rule: AlertRule, container: ContainerSummary): Promise<AlertEvaluation> {
-    const defaultEval: AlertEvaluation = {
-      rule,
-      container,
-      triggered: false,
-      message: "",
-      severity: "warning",
-    };
+  /**
+   * On cAdvisor hosts a container that was known but is not listed now is
+   * returned with the state "missing". One that was replaced (same name, new
+   * id) is forgotten instead.
+   */
+  private missingContainers(hostId: string, listed: ContainerSummary[]): ContainerSummary[] {
+    const known = this.knownContainers.get(hostId) ?? new Map<string, ContainerSummary>();
+    this.knownContainers.set(hostId, known);
+    const names = new Set(listed.map((c) => c.name));
+    for (const c of listed) known.delete(c.id);
+    for (const [id, c] of Array.from(known)) if (names.has(c.name)) known.delete(id);
+    const missing = Array.from(known.values(), (c) => ({ ...c, state: "missing", status: "missing" }));
+    // Listed containers go to the end, so the limit drops the longest missing ones first.
+    for (const c of listed) known.set(c.id, c);
+    for (const id of Array.from(known.keys()).slice(0, Math.max(0, known.size - KNOWN_CONTAINERS_MAX))) known.delete(id);
+    return missing;
+  }
 
+  private async evaluateRule(rule: AlertRule, container: ContainerSummary, context: CheckContext): Promise<AlertEvaluation> {
+    const clear: AlertEvaluation = { outcome: "clear", message: "", severity: "warning" };
     try {
-      const host = getHost(container.hostId);
-      let stats: ContainerStats | null = null;
-
-      if (host.provider === "DOCKER") {
-        stats = await getDockerContainerStats(host, container.id);
-      } else {
-        const service = getCadvisorService(host);
-        if (!service) {
-          console.warn(`cAdvisor service unavailable for host ${host.id}`);
-          stats = null;
-        } else {
-          stats = await service.getStats(host, container.id);
-        }
-      }
-
-      if (!stats) {
-        return defaultEval;
-      }
-
-      const historyKey = `${container.hostId}:${container.id}`;
-      if (!metricsHistory.has(historyKey)) {
-        metricsHistory.set(historyKey, { stats: [], timestamps: [] });
-      }
-      const history = metricsHistory.get(historyKey)!;
-      history.stats.push(stats);
-      history.timestamps.push(Date.now());
-
-      const tenMinutesAgo = Date.now() - 10 * 60 * 1000;
-      while (history.timestamps.length > 0 && history.timestamps[0] < tenMinutesAgo) {
-        history.timestamps.shift();
-        history.stats.shift();
-      }
-
+      const host = context.hosts.get(container.hostId);
+      if (!host) return { ...clear, outcome: "unknown" };
       const threshold = parseFloat(rule.threshold);
-      let currentValue: number | string | null = null;
-      let triggered = false;
+      let value: AlertValue;
+      let triggered: boolean;
 
       switch (rule.conditionType) {
         case "cpu_percent":
-          currentValue = stats.cpuPercent;
-          triggered = this.compareValues(currentValue, rule.operator, threshold);
+        case "memory_percent": {
+          // A container that is gone uses nothing: its alert resolves.
+          if (container.state === "missing") return clear;
+          const stats = await this.deps.getStats(host, container.id);
+          value = rule.conditionType === "cpu_percent" ? stats.cpuPercent : stats.memoryPercent;
+          triggered = this.holds.held(
+            // An edited rule starts its window again.
+            `${rule.id}:${new Date(rule.updatedAt ?? 0).getTime()}:${container.hostId}:${container.id}`,
+            this.compareValues(value, rule.operator, threshold),
+            this.deps.now(),
+            rule.durationMinutes * 60 * 1000,
+          );
           break;
-
-        case "memory_percent":
-          currentValue = stats.memoryPercent;
-          triggered = this.compareValues(currentValue, rule.operator, threshold);
-          break;
+        }
 
         case "container_status":
-          currentValue = container.state;
-          triggered = this.compareValues(container.state, rule.operator, rule.threshold);
+          value = container.state;
+          triggered = this.compareValues(value, rule.operator, rule.threshold);
+          break;
+
+        case "unhealthy":
+          value = container.health ?? "unknown";
+          triggered = this.compareValues(value, rule.operator, rule.threshold);
           break;
 
         case "restart_count":
-          currentValue = await restartTracker.getRestartCount(container.hostId, container.id, rule.durationMinutes || 60);
-          triggered = this.compareValues(currentValue, rule.operator, threshold);
+          value = await this.deps.getRestartCount(container.hostId, container.id, rule.durationMinutes || 60);
+          triggered = this.compareValues(value, rule.operator, threshold);
           break;
 
         case "log_pattern":
-          currentValue = await this.checkLogPattern(container, rule.threshold);
-          triggered = this.compareValues(currentValue, rule.operator, 1);
+          value = countMatches(await this.newLogLines(host, container, context), rule.threshold);
+          triggered = value > 0;
           break;
 
         default:
-          return defaultEval;
+          // Unknown condition types stored by older versions never trigger.
+          return clear;
       }
 
-      if (triggered && rule.durationMinutes > 0 && ["cpu_percent", "memory_percent"].includes(rule.conditionType)) {
-        const durationMs = rule.durationMinutes * 60 * 1000;
-        const relevantHistory = history.stats.filter((_, index) => {
-          return Date.now() - history.timestamps[index] <= durationMs;
-        });
-
-        triggered = relevantHistory.length > 0 && relevantHistory.every((s) => {
-          switch (rule.conditionType) {
-            case "cpu_percent":
-              return this.compareValues(s.cpuPercent, rule.operator, threshold);
-            case "memory_percent":
-              return this.compareValues(s.memoryPercent, rule.operator, threshold);
-            default:
-              return true;
-          }
-        });
-      }
-
-      if (triggered) {
-        const message = this.buildAlertMessage(rule, container, currentValue);
-        return {
-          rule,
-          container,
-          triggered: true,
-          message,
-          severity: this.determineSeverity(rule, currentValue),
-        };
-      }
-
-      return defaultEval;
+      if (!triggered) return clear;
+      return {
+        outcome: "triggered",
+        message: this.buildAlertMessage(rule, container, value),
+        severity: this.determineSeverity(rule, value),
+      };
     } catch (error) {
-      console.error(`Error evaluating rule ${rule.id}:`, error);
-      return defaultEval;
+      log(`Error evaluating rule ${rule.id} for container ${container.id}`, "error", error);
+      return { ...clear, outcome: "unknown" };
     }
   }
 
-  private async checkLogPattern(container: ContainerSummary, _pattern: string): Promise<number> {
-    try {
-      const host = getHost(container.hostId);
-
-      if (host.provider === "DOCKER") {
-        return 0;
-      } else {
-        return 0;
+  /**
+   * Log-text rules see only NEW lines (one cursor per container), never more
+   * than LOG_PATTERN_MAX_LINES per check. The lines are read once per check and
+   * shared by all rules. cAdvisor hosts have no container logs.
+   */
+  private newLogLines(host: HostConfig, container: ContainerSummary, context: CheckContext): Promise<string[]> {
+    if (host.provider !== "DOCKER") return Promise.resolve([]);
+    const key = `${container.hostId}:${container.id}`;
+    let lines = context.logLines.get(key);
+    if (!lines) {
+      let cursor = this.logCursors.get(key);
+      if (!cursor) {
+        if (this.logCursors.size >= LOG_CURSORS_MAX) this.logCursors.clear();
+        cursor = new LogReadCursor();
+        this.logCursors.set(key, cursor);
       }
-    } catch (error) {
-      console.error(`Error checking log pattern for container ${container.id}:`, error);
-      return 0;
+      const reader = cursor;
+      lines = this.deps
+        .getLogs(host, container.id, new Date(reader.sinceMs(this.deps.now())))
+        .then((text) => reader.takeNew(text));
+      context.logLines.set(key, lines);
     }
+    return lines;
   }
 
   private compareValues(actual: AlertValue, operator: string, expected: AlertValue): boolean {
@@ -330,57 +445,146 @@ class AlertWorkerService {
     return "warning";
   }
 
-  private async handleTriggeredAlert(evaluation: AlertEvaluation) {
-    if (!prisma) return;
+  /**
+   * Fires once and resolves once (D12): a rule that starts to trigger writes one
+   * history row and sends one notification; when it stops, the row is marked
+   * resolved and one "resolved" notification follows. Nothing in between.
+   */
+  private async apply(
+    store: AlertStore,
+    key: string,
+    rule: AlertRule,
+    container: ContainerSummary,
+    evaluation: AlertEvaluation,
+  ): Promise<void> {
+    const alert = this.active.get(key);
+    if (alert) {
+      // After a restart only the history row is known.
+      alert.ruleName = rule.name;
+      alert.channelId = rule.channelId;
+    }
     try {
-      const lastAlert = await prisma.alertHistory.findFirst({
-        where: {
-          ruleId: evaluation.rule.id,
-          containerId: evaluation.container.id,
-        },
-        orderBy: { createdAt: "desc" },
-      });
-
-      if (lastAlert) {
-        const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-        if (lastAlert.createdAt > fiveMinutesAgo) {
-          return;
-        }
-      }
-
-      await prisma.alertHistory.create({
-        data: {
-          ruleId: evaluation.rule.id,
-          containerId: evaluation.container.id,
-          containerName: evaluation.container.name,
+      if (evaluation.outcome === "triggered" && !alert) {
+        const historyId = await store.createHistory({
+          ruleId: rule.id,
+          hostId: container.hostId,
+          containerId: container.id,
+          containerName: container.name,
           message: evaluation.message,
           severity: evaluation.severity,
-        },
-      });
-
-      await this.sendNotification(evaluation);
-    } catch (error) {
-      console.error("Error handling triggered alert:", error);
-    }
-  }
-
-  private async sendNotification(evaluation: AlertEvaluation) {
-    if (!prisma) return;
-    try {
-      const channel = await prisma.notificationChannel.findUnique({
-        where: { id: evaluation.rule.channelId },
-      });
-
-      if (!channel || channel.enabled !== "true") {
-        return;
+        });
+        // Active only once the row exists: a failed write is tried again.
+        this.active.set(key, {
+          historyId,
+          ruleId: rule.id,
+          ruleName: rule.name,
+          channelId: rule.channelId,
+          hostId: container.hostId,
+          containerId: container.id,
+          containerName: container.name,
+        });
+        this.notify(rule.channelId, evaluation.message, "firing", historyId);
+      } else if (evaluation.outcome === "clear" && alert) {
+        await this.resolve(store, key, alert, "is back to normal");
       }
-
-      await sendNotification(channel, evaluation.message);
-      console.log(`[ALERT] ${evaluation.message} (Channel: ${channel.name})`);
     } catch (error) {
-      console.error("Error sending notification:", error);
+      log("Error applying alert evaluation", "error", error);
     }
   }
+
+  private async resolve(store: AlertStore, key: string, alert: ActiveAlert, reason: string | null): Promise<void> {
+    await store.resolveHistory([alert.historyId]);
+    this.active.delete(key);
+    if (reason !== null && alert.channelId !== null) {
+      this.notify(
+        alert.channelId,
+        `Resolved: ${alert.ruleName} - Container ${alert.containerName} ${reason}`,
+        "resolved",
+        alert.historyId,
+      );
+    }
+  }
+
+  /**
+   * Active alerts that no rule looked at in this check would stay "firing" for
+   * good. The container was removed: resolve and say so. The rule was deleted,
+   * switched off or no longer covers the container: close without a message.
+   * A host that did not answer proves nothing, so its alerts stay.
+   */
+  private async closeUnchecked(
+    store: AlertStore,
+    rules: AlertRule[],
+    checked: Set<string>,
+    context: CheckContext,
+  ): Promise<void> {
+    const hostIds = new Set(this.deps.hosts().map((h) => h.id));
+    for (const [key, alert] of Array.from(this.active)) {
+      if (checked.has(key)) continue;
+      const rule = rules.find((r) => r.id === alert.ruleId);
+      const hostIsSilent = hostIds.has(alert.hostId) && !context.hosts.has(alert.hostId);
+      if (rule && hostIsSilent) continue;
+      if (rule) {
+        alert.ruleName = rule.name;
+        alert.channelId = rule.channelId;
+      }
+      const stillCovered =
+        rule !== undefined && matchesContainerName(rule.containerFilter, alert.containerName);
+      try {
+        await this.resolve(store, key, alert, stillCovered ? "no longer exists" : null);
+      } catch (error) {
+        log("Error closing an alert", "error", error);
+      }
+    }
+  }
+
+  private notify(channelId: number, message: string, phase: "firing" | "resolved", historyId: number): void {
+    if (this.pending.length >= PENDING_MAX) this.pending.shift();
+    this.pending.push({ channelId, message, phase, historyId, attempts: 0 });
+  }
+
+  /** Send what is queued, oldest first. A failed delivery stays queued for the next check. */
+  private async deliverPending(store: AlertStore): Promise<void> {
+    const failedChannels = new Set<number>();
+    for (const item of this.pending.splice(0)) {
+      // Keep the order within a channel, and do not wait for a dead receiver twice.
+      if (failedChannels.has(item.channelId)) {
+        this.pending.push(item);
+        continue;
+      }
+      try {
+        await this.deliver(store, item);
+      } catch (error) {
+        failedChannels.add(item.channelId);
+        item.attempts += 1;
+        if (item.attempts < DELIVERY_ATTEMPTS) this.pending.push(item);
+        log(
+          `Error sending ${item.phase} notification (history ${item.historyId}), attempt ${item.attempts} of ${DELIVERY_ATTEMPTS}`,
+          "error",
+          error,
+        );
+      }
+    }
+  }
+
+  private async deliver(store: AlertStore, item: PendingNotification): Promise<void> {
+    const channel = await store.channel(item.channelId);
+    if (!channel || channel.enabled !== "true") return;
+    if (!SUPPORTED_CHANNEL_TYPES.has(channel.type)) {
+      // Old email/browser rows (and anything unknown) are skipped, never
+      // crashed on. The UI shows them as unsupported.
+      log(`[ALERT] channel ${channel.id} ("${channel.name}") has unsupported type "${channel.type}"; skipping ${item.phase} notification`, "warn");
+      return;
+    }
+    await this.deps.send(channel, item.message);
+    // The channel's config (which holds credentials) is never logged.
+    log(`[ALERT] ${item.phase} (history ${item.historyId}): ${item.message} (channel: ${channel.name})`);
+  }
+}
+
+/** Whether a rule's name filter still covers a container that is gone (its image and labels are unknown). */
+function matchesContainerName(filter: string | null | undefined, name: string): boolean {
+  const names = parseContainerFilter(filter)?.names;
+  return !names || names.includes(name);
 }
 
 export const alertWorker = new AlertWorkerService();
