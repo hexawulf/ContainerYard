@@ -71,8 +71,8 @@ Screenshots show 7.0.1 with synthetic demo data.
 
 | Tag | Meaning |
 | --- | --- |
-| `7.0.1` | Exact release (recommended for production; pin it) |
-| `7.0` | Latest patch of the 7.0 line |
+| `7.1.0` | Exact release (recommended for production; pin it) |
+| `7.1` | Latest patch of the 7.1 line |
 | `latest` | Most recent stable release |
 
 Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub Actions from signed `vX.Y.Z` tags with Trivy scanning, SBOM, and SLSA provenance attestations. See the [changelog](https://github.com/hexawulf/ContainerYard/blob/main/CHANGELOG.md), [architecture guide](https://github.com/hexawulf/ContainerYard/blob/main/docs/ARCHITECTURE.md), and [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md).
