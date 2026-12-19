@@ -65,7 +65,7 @@ export function HistoricalMetricsChart({
 
   const exportMutation = useMutation({
     mutationFn: async (format: "csv" | "json") => {
-      const response = await fetch(
+      const response = await apiFetch(
         buildMetricsExportPath(hostId, containerId, timeRange, format),
         { credentials: "include" },
       );

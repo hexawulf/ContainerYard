@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Play, Pause, Download, Copy } from "lucide-react";
 import { LogView } from "@/components/LogView";
 import { useLogStream } from "@/hooks/useLogStream";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, apiFetchRaw } from "@/lib/api";
 import { errorMessage } from "@/lib/errors";
 import { hostLogReasonMessage } from "@/lib/hostLogErrors";
 
@@ -50,7 +50,7 @@ export function HostLogView({ endpoint, downloadName }: HostLogViewProps) {
     try {
       const params = new URLSearchParams({ tail: String(tail) });
       if (debouncedGrep) params.set("grep", debouncedGrep);
-      const response = await fetch(`${endpoint}?${params}`, { credentials: "include" });
+      const response = await apiFetchRaw(`${endpoint}?${params}`, { credentials: "include" });
 
       const contentType = response.headers.get("content-type") || "";
       if (contentType.includes("application/json")) {

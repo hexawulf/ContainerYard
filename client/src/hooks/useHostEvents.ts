@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, openEventStream } from "@/lib/api";
 
 /**
  * B4/F2: container events for one host, from the server's shared per-host
@@ -86,10 +86,9 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
 
   const fetchRecent = useCallback(async (id: string) => {
     try {
-      const res = await fetch(`${API_BASE}/hosts/${encodeURIComponent(id)}/events?limit=${INITIAL_LIMIT}`, {
+      const res = await apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id)}/events?limit=${INITIAL_LIMIT}`, {
         credentials: "include",
       });
-      if (!res.ok) return;
       const data = (await res.json()) as HostEventItem[];
       if (Array.isArray(data) && hostIdRef.current === id) setRecent(data.slice(0, RECENT_MAX));
     } catch {
@@ -111,7 +110,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
     closeSource();
     setState(attemptRef.current === 0 ? "connecting" : "reconnecting");
 
-    const es = new EventSource(`${API_BASE}/hosts/${encodeURIComponent(id)}/events/stream`, {
+    const es = openEventStream(`${API_BASE}/hosts/${encodeURIComponent(id)}/events/stream`, {
       withCredentials: true,
     });
 
@@ -151,9 +150,8 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
       if (!id2) return;
       // Probe before retrying: 401/403 = session ended; 400 = this host cannot
       // do events (no Docker socket); anything else = retry with backoff.
-      void fetch(`${API_BASE}/hosts/${encodeURIComponent(id2)}/events?limit=1`, { credentials: "include" })
-        .then((r) => r.status)
-        .catch(() => 0)
+      void apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id2)}/events?limit=1`, { credentials: "include" })
+        .then(() => 200, (err: unknown) => (err instanceof ApiError && typeof err.status === "number" ? err.status : 0))
         .then((status) => {
           if (disposedRef.current || !activeRef.current) return;
           if (status === 401 || status === 403) {
