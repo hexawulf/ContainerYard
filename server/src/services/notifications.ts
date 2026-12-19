@@ -63,10 +63,25 @@ async function sendWebhookNotification(config: ChannelConfig, message: string): 
   }
 }
 
+const NTFY_PRIORITIES: Record<string, number> = { min: 1, low: 2, default: 3, high: 4, max: 5, urgent: 5 };
+
+/** ntfy wants a number from 1 to 5 in a JSON message; its names are accepted too. */
+function ntfyPriority(v: unknown): number | undefined {
+  const n = typeof v === "string" ? (NTFY_PRIORITIES[v.trim().toLowerCase()] ?? Number(v)) : v;
+  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 5 ? n : undefined;
+}
+
+function ntfyTags(v: unknown): string[] | undefined {
+  const raw = typeof v === "string" ? v.split(",") : Array.isArray(v) ? v.map(String) : [];
+  const tags = raw.map((t) => t.trim()).filter(Boolean);
+  return tags.length > 0 ? tags : undefined;
+}
+
 /**
- * Native ntfy delivery: POST the message to {url}/{topic} with ntfy headers.
- * Goes through the same SSRF-safe postWebhook as generic webhooks, so a
- * user-supplied ntfy server URL cannot reach internal services.
+ * Native ntfy delivery. ntfy reads JSON only at the server's root URL, with the
+ * topic in the body; JSON sent to {url}/{topic} arrives as raw text. Goes
+ * through the same SSRF-safe postWebhook as generic webhooks, so a user-supplied
+ * ntfy server URL cannot reach internal services.
  */
 async function sendNtfyNotification(config: ChannelConfig, message: string): Promise<void> {
   const base = typeof config.url === "string" ? config.url.replace(/\/+$/, "") : "";
@@ -74,17 +89,17 @@ async function sendNtfyNotification(config: ChannelConfig, message: string): Pro
   if (!base || !topic) {
     throw new Error("ntfy channel config needs a url and a topic");
   }
-  const headers: Record<string, string> = {
-    Title: typeof config.title === "string" && config.title ? config.title : "ContainerYard Alert",
-    ...stringHeaders(config.headers),
-  };
-  if (typeof config.priority === "string" && config.priority) headers.Priority = config.priority;
-  if (typeof config.tags === "string" && config.tags) headers.Tags = config.tags;
-  const { status } = await postWebhook(`${base}/${encodeURIComponent(topic)}`, {
-    text: message,
-    message,
-    timestamp: new Date().toISOString(),
-  }, headers);
+  const { status } = await postWebhook(
+    `${base}/`,
+    {
+      topic,
+      message,
+      title: typeof config.title === "string" && config.title ? config.title : "ContainerYard Alert",
+      priority: ntfyPriority(config.priority),
+      tags: ntfyTags(config.tags),
+    },
+    stringHeaders(config.headers),
+  );
   if (status < 200 || status >= 300) {
     throw new Error(
       status >= 300 && status < 400

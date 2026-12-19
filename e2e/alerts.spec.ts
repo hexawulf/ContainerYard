@@ -54,8 +54,14 @@ test.describe("alerts page (ADMIN)", () => {
 
     // Delete both again (cleanup, and proves the delete path).
     await page.getByLabel("Delete rule ci-e2e-rule").click();
+    const confirm = page.getByTestId("dialog-delete-alert-item");
+    await confirm.getByRole("button", { name: "Cancel" }).click();
+    await expect(ruleRow).toBeVisible();
+    await page.getByLabel("Delete rule ci-e2e-rule").click();
+    await page.getByTestId("button-confirm-delete").click();
     await expect(ruleRow).toBeHidden();
     await page.getByLabel("Delete channel ci-e2e-channel").click();
+    await page.getByTestId("button-confirm-delete").click();
     await expect(channelRow).toBeHidden();
   });
 
