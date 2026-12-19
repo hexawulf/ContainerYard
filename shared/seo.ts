@@ -31,6 +31,6 @@ export function demoRouteStatus(pathname: string): 200 | 404 {
   const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (normalized === DEMO_BASE) return 200;
   if (["/demo/dashboard", "/demo/alerts", "/demo/system"].includes(normalized)) return 200;
-  if (/^\/demo\/hosts\/[^/]+\/logs$/.test(normalized)) return 200;
+  if (/^\/demo\/hosts\/[A-Za-z0-9][A-Za-z0-9_.-]*\/logs$/.test(normalized)) return 200;
   return 404;
 }
