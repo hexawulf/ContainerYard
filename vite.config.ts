@@ -15,7 +15,8 @@ export default defineConfig(async () => {
 
   return {
     define: {
-      __APP_VERSION__: JSON.stringify(pkg.version),
+      // VISUAL_TEST_VERSION is set by scripts/test-visual.sh only.
+      __APP_VERSION__: JSON.stringify(process.env.VISUAL_TEST_VERSION || pkg.version),
       __BUILD_DATE__: JSON.stringify(buildDate),
     },
     plugins: [

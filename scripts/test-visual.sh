@@ -31,6 +31,9 @@ fi
 # Fixed build date so the embedded __BUILD_DATE__ is identical on every run
 # (2026-01-15T12:00:00Z, the same instant the spec's fixed clock uses).
 export SOURCE_DATE_EPOCH=1768478400
+# Fixed version for the same reason: the footer shows it, and a release must not
+# change the reference images. e2e/header-actions.spec.ts checks the real one.
+export VISUAL_TEST_VERSION=6.2.5
 
 echo "==> Building client with SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
 npm run build:client
