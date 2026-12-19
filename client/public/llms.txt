@@ -6,6 +6,7 @@ It ships as a hardened multi-arch Docker image (amd64 and arm64) on Docker Hub, 
 
 ## Docs
 - [Home](https://containeryard.org/): overview and the project's own instance
+- [Live demo](https://containeryard.org/demo): the real dashboard in the browser, no login, made-up data
 - [Architecture](https://github.com/hexawulf/ContainerYard/blob/main/docs/ARCHITECTURE.md): trust boundaries, runtime layers and security controls
 - [API](https://github.com/hexawulf/ContainerYard/blob/main/docs/API.md): HTTP and SSE endpoints
 - [Docker Hub image](https://hub.docker.com/r/0xwulf/containeryard): multi-arch release images

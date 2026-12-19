@@ -5,11 +5,14 @@
  * The server already sends noindex routes marked (server/src/spaFallback.ts);
  * this keeps the tags right when the user navigates inside the app.
  */
-import { isNoindexPath } from "@shared/seo";
+import { isNoindexPath, isDemoPath, DEMO_CANONICAL } from "@shared/seo";
 
 export { isNoindexPath };
 
 export function canonicalHref(origin: string, pathname: string): string {
+  // Every demo page names /demo as its canonical address, so there is one
+  // good search result instead of five.
+  if (isDemoPath(pathname)) return DEMO_CANONICAL;
   return origin + pathname;
 }
 

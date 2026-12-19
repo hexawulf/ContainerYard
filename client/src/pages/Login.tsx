@@ -269,6 +269,12 @@ export default function Login() {
               {isSubmitting ? "Signing in…" : "Sign in"}
             </Button>
           </form>
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            No account?{" "}
+            <a href="/demo" className="font-medium text-primary underline-offset-2 hover:underline">
+              Try the live demo
+            </a>
+          </p>
         </CardContent>
       </Card>
     </div>

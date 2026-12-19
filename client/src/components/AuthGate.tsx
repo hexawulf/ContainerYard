@@ -6,7 +6,7 @@ import type { SessionUser } from "@shared/monitoring";
 
 const AUTH_DISABLED = import.meta.env.VITE_AUTH_DISABLED === 'true';
 
-interface AuthContextValue {
+export interface AuthContextValue {
   user: SessionUser | null;
   /** True until the first /api/auth/me check has finished. */
   loading: boolean;
@@ -14,7 +14,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextValue | null>(null);
+export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function useAuth() {
   const ctx = useContext(AuthContext);

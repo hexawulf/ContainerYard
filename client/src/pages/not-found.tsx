@@ -18,10 +18,16 @@ export default function NotFound() {
           <p className="text-sm text-muted-foreground">
             The page you are looking for doesn't exist or has been moved.
           </p>
-          <div className="pt-2">
+          <div className="pt-2 space-y-2">
             <Link href="/dashboard">
               <Button className="w-full">Return to Dashboard</Button>
             </Link>
+            <p className="text-center text-sm text-muted-foreground">
+              or{" "}
+              <a href="/demo" className="font-medium text-primary underline-offset-2 hover:underline">
+                try the live demo
+              </a>
+            </p>
           </div>
         </CardContent>
       </Card>
