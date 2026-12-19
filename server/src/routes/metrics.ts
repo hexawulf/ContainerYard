@@ -54,16 +54,37 @@ router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
 
+    // Pull the first chunk before writing anything: a database error on the
+    // very first day must answer 500 like the old single-query code did, not
+    // a 200 with a truncated body.
+    const chunks = hourlyRows({ hostId, containerId }, cutoffDate);
+    let firstChunk: IteratorResult<ContainerMetricsHourly[]>;
+    try {
+      firstChunk = await chunks.next();
+    } catch (error) {
+      next(error);
+      return;
+    }
     res.status(200);
     res.setHeader("content-type", "application/json; charset=utf-8");
     res.write("[");
     let first = true;
-    for await (const rows of hourlyRows({ hostId, containerId }, cutoffDate)) {
+    const writeRows = (rows: ContainerMetricsHourly[]) => {
       for (const row of rows) {
         if (!first) res.write(",");
         first = false;
         res.write(JSON.stringify(row));
       }
+    };
+    if (!firstChunk.done) writeRows(firstChunk.value);
+    try {
+      for await (const rows of { [Symbol.asyncIterator]: () => chunks }) {
+        writeRows(rows);
+      }
+    } catch (error) {
+      if (res.headersSent) res.end();
+      else next(error);
+      return;
     }
     res.end("]");
   } catch (error) {
