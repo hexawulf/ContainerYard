@@ -353,6 +353,11 @@ export default function Dashboard() {
               </Button>
             </Link>
           )}
+          {user?.role === "ADMIN" && (
+            <Button asChild variant="outline" size="sm">
+              <Link href="/system" data-testid="link-system">System</Link>
+            </Button>
+          )}
         </div>
       </div>
 

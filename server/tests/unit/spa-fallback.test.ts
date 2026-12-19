@@ -58,6 +58,13 @@ describe("createSpaFallback", () => {
     return { status: res.status, type: res.headers.get("content-type"), robots: res.headers.get("x-robots-tag"), body: await res.text() };
   }
 
+  test("every route of the client answers 200 when it is opened directly", async () => {
+    const app = fs.readFileSync(path.resolve(__dirname, "../../../client/src/App.tsx"), "utf8");
+    const routes = Array.from(app.matchAll(/<Route path="([^"]+)"/g), (m) => m[1].replace(/:\w+/g, "local"));
+    assert.ok(routes.length >= 7, "the routes were found in App.tsx");
+    for (const route of routes) assert.equal((await get(route)).status, 200, route);
+  });
+
   for (const p of ["/login", "/styleguide"]) {
     test(`${p}: 200, noindex in the HTML and the header, no canonical`, async () => {
       const r = await get(p);

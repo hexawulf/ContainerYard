@@ -33,6 +33,18 @@ export interface FakeContainer {
   logs?: Array<[1 | 2, string]>;
 }
 
+export interface FakeImage {
+  id: string;
+  tags?: string[];
+  created?: number; // unix seconds
+  size?: number;
+  sharedSize?: number;
+  /** Untagged parent. Docker deletes it with the child unless noprune is set. */
+  parentId?: string;
+  /** Answer to DELETE, for error cases. */
+  removeStatus?: number;
+}
+
 interface RecordedRequest {
   method: string;
   path: string;
@@ -44,6 +56,9 @@ export interface FakeEngine {
   dir: string;
   requests: RecordedRequest[];
   containers: Map<string, FakeContainer>;
+  images: Map<string, FakeImage>;
+  /** GET /system/df */
+  diskUsage: unknown;
   /** Open follow-mode log responses, so a test can push frames or see them close. */
   followers: Set<http.ServerResponse>;
   close(): Promise<void>;
@@ -73,6 +88,7 @@ function listView(c: FakeContainer) {
     Id: c.id,
     Names: [`/${c.name}`],
     Image: c.image,
+    ImageID: c.image,
     State: c.state,
     Status: c.state === "running" ? "Up 5 minutes" : c.state === "paused" ? "Up 5 minutes (Paused)" : "Exited (0) 1 minute ago",
     Created: c.created ?? 1_700_000_000,
@@ -94,10 +110,11 @@ function inspectView(c: FakeContainer) {
   };
 }
 
-export async function startFakeDockerEngine(initial: FakeContainer[]): Promise<FakeEngine> {
+export async function startFakeDockerEngine(initial: FakeContainer[], initialImages: FakeImage[] = []): Promise<FakeEngine> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-fake-docker-"));
   const socketPath = path.join(dir, "docker.sock");
   const containers = new Map(initial.map((c) => [c.id, { ...c }]));
+  const images = new Map(initialImages.map((i) => [i.id, { ...i }]));
   const requests: RecordedRequest[] = [];
   const followers = new Set<http.ServerResponse>();
 
@@ -115,6 +132,33 @@ export async function startFakeDockerEngine(initial: FakeContainer[]): Promise<F
       const all = url.searchParams.get("all") === "true" || url.searchParams.get("all") === "1";
       const list = Array.from(containers.values()).filter((c) => all || c.state === "running");
       return send(res, 200, list.map(listView));
+    }
+
+    if (method === "GET" && p === "/system/df") return send(res, 200, engine.diskUsage);
+    if (method === "GET" && p === "/images/json") {
+      const filters = JSON.parse(url.searchParams.get("filters") ?? "{}") as { dangling?: string[] };
+      const onlyDangling = filters.dangling?.[0] === "true";
+      const list = Array.from(images.values()).filter((i) => !onlyDangling || !i.tags?.length);
+      return send(res, 200, list.map((i) => ({
+        Id: i.id,
+        RepoTags: i.tags ?? [],
+        Created: i.created ?? 1_700_000_000,
+        Size: i.size ?? 0,
+        SharedSize: url.searchParams.has("shared-size") ? (i.sharedSize ?? 0) : -1,
+        Containers: -1,
+      })));
+    }
+    const im = /^\/images\/(sha256:[a-f0-9]+)(\/json)?$/.exec(decodeURIComponent(p));
+    if (im) {
+      const image = images.get(im[1]);
+      if (!image) return send(res, 404, { message: `No such image: ${im[1]}` });
+      if (method === "GET" && im[2]) return send(res, 200, { Id: image.id, RepoTags: image.tags ?? [] });
+      if (method === "DELETE" && !im[2]) {
+        if (image.removeStatus) return send(res, image.removeStatus, { message: `conflict: ${image.id} is in use` });
+        images.delete(image.id);
+        if (url.searchParams.get("noprune") !== "true" && url.searchParams.get("noprune") !== "1" && image.parentId) images.delete(image.parentId);
+        return send(res, 200, [{ Deleted: image.id }]);
+      }
     }
 
     const m = /^\/containers\/([^/]+)(?:\/([a-z]+))?$/.exec(p);
@@ -170,11 +214,13 @@ export async function startFakeDockerEngine(initial: FakeContainer[]): Promise<F
 
   await new Promise<void>((resolve) => server.listen(socketPath, resolve));
 
-  return {
+  const engine: FakeEngine = {
     socketPath,
     dir,
     requests,
     containers,
+    images,
+    diskUsage: {},
     followers,
     async close() {
       for (const f of Array.from(followers)) f.destroy();
@@ -182,4 +228,5 @@ export async function startFakeDockerEngine(initial: FakeContainer[]): Promise<F
       fs.rmSync(dir, { recursive: true, force: true });
     },
   };
+  return engine;
 }

@@ -99,9 +99,19 @@ Reading alerts is open to any signed-in user; changing them requires `ADMIN`. Ev
 
 All per-user; one user cannot read or delete another user's rows.
 
+## Disk Usage & Image Clean-up
+
+`ADMIN` only, and only for hosts with a Docker socket (`501` for cAdvisor-only hosts).
+
+- `GET /api/hosts/:hostId/disk` — What Docker keeps on disk, computed on request (rate-limited, 30/min). Response `{ images, containers, volumes, buildCache }`, each `{ total, active, size, reclaimable }` in bytes; `active` is null when Docker does not report it.
+- `GET /api/hosts/:hostId/images/dangling` — Preview of a clean-up: images without a name that no container uses, oldest first. Response `{ total, images: [{ id, createdAt, size, uniqueSize }] }` with at most 100 images; `uniqueSize` is the part that no other image shares.
+- `POST /api/hosts/:hostId/images/cleanup` — CSRF-protected, rate-limited (10/min), audited per image as `image.remove`. Body `{ "ids": ["sha256:…"] }` with 1 to 100 full image ids. Removes exactly these images, never their untagged parents. Each one is checked again first: an image that got a name or a container since the preview stays. Response `{ results: [{ id, outcome, reason }] }` with `outcome` `removed`, `skipped` or `failed`.
+
+No endpoint deletes volumes or the build cache, and ContainerYard never calls a Docker `prune` endpoint.
+
 ## Audit Log
 
-- `GET /api/audit?limit=100&before=<id>&action=container.` — `ADMIN` only. Cursor-paginated (`nextBefore`), newest first. Records `action` (`container.*`, `stack.*`, `auth.*`, `user.*`, `alert.*`, `hostlogs.*`), `outcome` (`success` | `failure` | `denied`), `userEmail`, `hostId`, `target`, `detail`, `ip`, `createdAt`.
+- `GET /api/audit?limit=100&before=<id>&action=container.` — `ADMIN` only. Cursor-paginated (`nextBefore`), newest first. Records `action` (`container.*`, `stack.*`, `image.*`, `auth.*`, `user.*`, `alert.*`, `hostlogs.*`), `outcome` (`success` | `failure` | `denied`), `userEmail`, `hostId`, `target`, `detail`, `ip`, `createdAt`.
 
 ## User Management
 

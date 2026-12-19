@@ -189,7 +189,7 @@ test("CSRF: mutating request without a token is rejected", { skip: skipAll }, as
 
 test("protected routes need a session", { skip: skipAll }, async () => {
   const anon = new Client();
-  for (const p of ["/api/hosts", `/api/hosts/${HOST}/containers`, "/api/bookmarks", "/api/saved-searches", "/api/audit", `/api/hosts/${HOST}/logs`]) {
+  for (const p of ["/api/hosts", `/api/hosts/${HOST}/containers`, "/api/bookmarks", "/api/saved-searches", "/api/audit", `/api/hosts/${HOST}/logs`, `/api/hosts/${HOST}/disk`, `/api/hosts/${HOST}/images/dangling`]) {
     assert.equal((await anon.req(p)).status, 401, p);
   }
 });
@@ -310,6 +310,24 @@ test("audit log is readable by ADMIN", { skip: skipAll }, async () => {
   assert.equal(res.status, 200);
   const { entries } = (await res.json()) as { entries: Array<{ action: string }> };
   assert.ok(entries.some((e) => e.action === "auth.login"));
+});
+
+// Read-only, or refused before Docker is asked: this server uses the Docker of the
+// machine it runs on. The removal itself is tested in unit/disk-route.test.ts.
+test("disk usage and the dangling image preview answer; a clean-up needs full image ids", { skip: skipContainer }, async () => {
+  const usage = (await (await admin.req(`/api/hosts/${HOST}/disk`)).json()) as Record<string, { total: number; size: number; reclaimable: number }>;
+  assert.deepEqual(Object.keys(usage), ["images", "containers", "volumes", "buildCache"]);
+  assert.ok(usage.images.total > 0 && usage.images.size > 0);
+  assert.ok(usage.containers.total > 0);
+  for (const entry of Object.values(usage)) assert.ok(entry.reclaimable <= entry.size);
+
+  const preview = (await (await admin.req(`/api/hosts/${HOST}/images/dangling`)).json()) as { total: number; images: Array<{ id: string }> };
+  assert.equal(preview.images.length, Math.min(preview.total, 100));
+  for (const image of preview.images) assert.match(image.id, /^sha256:[a-f0-9]{64}$/);
+
+  for (const ids of [undefined, [], ["busybox:latest"], ["sha256:abc"]]) {
+    assert.equal((await admin.mutate(`/api/hosts/${HOST}/images/cleanup`, "POST", { ids })).status, 400);
+  }
 });
 
 // ---------- user admin, password change & session revocation ----------

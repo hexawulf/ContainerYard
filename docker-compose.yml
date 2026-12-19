@@ -122,6 +122,8 @@ services:
   #   environment:
   #     CONTAINERS: 1
   #     INFO: 1
+  #     IMAGES: 1     # System page: list and remove dangling images
+  #     SYSTEM: 1     # System page: disk usage
   #     POST: 1       # set to 0 for strictly read-only monitoring (disables start/stop/restart)
   #     EXEC: 0
   #   volumes:
