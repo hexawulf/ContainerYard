@@ -13,7 +13,7 @@ const router = Router();
 /**
  * Largest metrics window a request may ask for. Matches the 90-day trend
  * history the schema documents and the UI offers; a request reads the window
- * one day at a time, so a 365-day window was a memory/CPU sink.
+ * one day at a time, and a 365-day window would still be a CPU sink.
  */
 export const MAX_METRICS_DAYS = 90;
 
@@ -54,42 +54,13 @@ router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, 
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - days);
 
-    // Pull the first chunk before writing anything: a database error on the
-    // very first day must answer 500 like the old single-query code did, not
-    // a 200 with a truncated body.
-    const chunks = hourlyRows({ hostId, containerId }, cutoffDate);
-    let firstChunk: IteratorResult<ContainerMetricsHourly[]>;
-    try {
-      firstChunk = await chunks.next();
-    } catch (error) {
-      next(error);
-      return;
-    }
-    res.status(200);
-    res.setHeader("content-type", "application/json; charset=utf-8");
-    res.write("[");
-    let first = true;
-    const writeRows = (rows: ContainerMetricsHourly[]) => {
-      for (const row of rows) {
-        if (!first) res.write(",");
-        first = false;
-        res.write(JSON.stringify(row));
-      }
-    };
-    if (!firstChunk.done) writeRows(firstChunk.value);
-    try {
-      for await (const rows of { [Symbol.asyncIterator]: () => chunks }) {
-        writeRows(rows);
-      }
-    } catch (error) {
-      if (res.headersSent) res.end();
-      else next(error);
-      return;
-    }
-    res.end("]");
+    const rows = await startedRows({ hostId, containerId }, cutoffDate);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    await pipeline(Readable.from(jsonChunks(rows), { highWaterMark: 1 }), res);
   } catch (error) {
-    if (res.headersSent) res.end();
-    else next(error);
+    if (!res.headersSent) return next(error);
+    // The client left, or the database failed half way: the answer is cut off.
+    if (errorInfo(error).code !== "ERR_STREAM_PREMATURE_CLOSE") log("Metrics history failed", "error", error);
   }
 });
 
@@ -136,6 +107,19 @@ async function* hourlyRows(
     });
     if (rows.length > 0) yield rows;
   }
+}
+
+/** hourlyRows with the first step already read, so a broken database still answers 500 instead of a cut-off 200. */
+async function startedRows(
+  where: { hostId: string; containerId?: string },
+  since: Date,
+): Promise<AsyncGenerator<ContainerMetricsHourly[]>> {
+  const steps = hourlyRows(where, since);
+  const first = await steps.next();
+  return (async function* () {
+    if (!first.done) yield first.value;
+    yield* steps;
+  })();
 }
 
 interface ExportFormat {
@@ -202,13 +186,7 @@ async function sendExport(
   try {
     const since = new Date();
     since.setDate(since.getDate() - safeParseInt(request.days as string, 7, MAX_METRICS_DAYS));
-    const steps = hourlyRows(request.where, since);
-    // The first step runs before the headers go out, so a broken database still answers 500.
-    const first = await steps.next();
-    const rows = (async function* () {
-      if (!first.done) yield first.value;
-      yield* steps;
-    })();
+    const rows = await startedRows(request.where, since);
 
     res.setHeader('Content-Type', request.json ? 'application/json; charset=utf-8' : 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${request.name}-${Date.now()}.${request.json ? 'json' : 'csv'}"`);

@@ -119,3 +119,47 @@ test("a database error on the first chunk answers 500, not a 200 with a truncate
     Object.assign(prisma!.containerMetricsHourly, { findMany: original });
   }
 });
+
+test("a database error half way cuts the answer off instead of ending it as if it were complete", async () => {
+  const { prisma } = await import("../../src/db/client");
+  const original = prisma!.containerMetricsHourly.findMany;
+  let n = 0;
+  Object.assign(prisma!.containerMetricsHourly, {
+    findMany: async (args: Parameters<typeof original>[0]) => {
+      n += 1;
+      if (n === 3) throw new Error("database is gone");
+      return original(args);
+    },
+  });
+  try {
+    const res = await fetch(`${base}/api/hosts/local/containers/c1/metrics/history?days=7`);
+    await assert.rejects(res.text(), "the connection breaks, so the client sees a failed request");
+  } finally {
+    Object.assign(prisma!.containerMetricsHourly, { findMany: original });
+  }
+});
+
+test("the reading stops when the client leaves", async () => {
+  calls.length = 0;
+  const { prisma } = await import("../../src/db/client");
+  const original = prisma!.containerMetricsHourly.findMany;
+  Object.assign(prisma!.containerMetricsHourly, {
+    findMany: async (args: Parameters<typeof original>[0]) => {
+      await new Promise((r) => setTimeout(r, 20));
+      return original(args);
+    },
+  });
+  try {
+    const gone = new AbortController();
+    const res = await fetch(`${base}/api/hosts/local/containers/c1/metrics/history?days=90`, { signal: gone.signal });
+    assert.equal(res.status, 200);
+    gone.abort();
+    await new Promise((r) => setTimeout(r, 300));
+    const seen = calls.length;
+    assert.ok(seen < 60, `stopped early, saw ${seen} of about 91 queries`);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(calls.length, seen, "no query after the client left");
+  } finally {
+    Object.assign(prisma!.containerMetricsHourly, { findMany: original });
+  }
+});
