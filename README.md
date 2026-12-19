@@ -49,22 +49,25 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 
 | Dashboard (light) | Dashboard (dark) |
 |---|---|
-| ![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png) | ![ContainerYard Dashboard dark](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-dark.png) |
+| ![Dashboard (light)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png) | ![Dashboard (dark)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-dark.png) |
 
-| Log viewer | Alerts |
+| Live log viewer | Alerts |
 |---|---|
-| ![Log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
+| ![Live log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
 
-| System page | Dashboard on phone |
+| Compose stacks | Historical metrics |
 |---|---|
-| ![System page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/system-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-phone-light.png) |
+| ![Compose stacks](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/stacks-light.png) | ![Historical metrics](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/historical-metrics-light.png) |
 
-| Landing page | Host logs |
+| System page | Host logs |
 |---|---|
-| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Host logs](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/host-logs-light.png) |
+| ![System page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/system-light.png) | ![Host logs](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/host-logs-light.png) |
 
-Screenshots show the synthetic demo workload from `e2e/demo-compose.yml`; the
-System page and alert data use fixed synthetic answers. Older 6.2 screenshots
+| Landing page | Dashboard on phone |
+|---|---|
+| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-phone-light.png) |
+
+Screenshots show 7.0.1 with synthetic demo data. Older 6.2 screenshots
 remain under `docs/screenshots/v6.2/`.
 
 ---
@@ -158,8 +161,7 @@ See [.env.example](./.env.example) for the complete list. Core variables:
 - **[Architecture](./docs/ARCHITECTURE.md)** — Topology, trust boundaries, and security controls
 - **[API Reference](./docs/API.md)** — REST, SSE streaming, log export, stack/container actions, RBAC, audit, and Prometheus endpoints
 - **[Deployment Guide](./DEPLOYMENT.md)** — Production Docker Compose, reverse proxy, volumes, and operations
-- **[Docker Image Guide](./docker/README.md)** — Multi-arch tags, hardening flags, and environment overlays
-- **[Docker Hub text](./docs/DOCKERHUB.md)** — Draft of the Hub description (not published)
+- **[Docker Image Guide](./docker/README.md)** — Multi-arch tags, hardening flags, and environment overlays (also the Docker Hub page)
 - **[Security Policy](./SECURITY.md)** — Threat model and vulnerability reporting
 - **[Contributing](./CONTRIBUTING.md)** — Dev setup, tests, and PR guidelines
 - **[Changelog](./CHANGELOG.md)** — Full release history

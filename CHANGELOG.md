@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **The README and the Docker Hub page show 7.0 with new screenshots.** The Hub page text is `docker/README.md`; the weekly image refresh and a republish of an older version no longer change it.
+
 ## [7.0.1] - 2026-12-19
 
 ### Fixed
