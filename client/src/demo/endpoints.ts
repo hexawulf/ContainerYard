@@ -136,10 +136,10 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
   if (m === "GET" && seg[0] === "hosts" && seg.length === 3 && seg[2] === "disk") {
     return json(200, diskFor(world));
   }
-  if (m === "GET" && seg[0] === "hosts" && seg.length === 3 && seg[2] === "images/dangling") {
+  if (m === "GET" && seg[0] === "hosts" && seg.length === 4 && seg[2] === "images" && seg[3] === "dangling") {
     return json(200, danglingFor(world));
   }
-  if (m === "POST" && seg[0] === "hosts" && seg.length === 3 && seg[2] === "images/cleanup") {
+  if (m === "POST" && seg[0] === "hosts" && seg.length === 4 && seg[2] === "images" && seg[3] === "cleanup") {
     return json(200, applyImageCleanup(world, now, seg[1]).json);
   }
 
@@ -210,7 +210,7 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     const first = historyFor(world, now, decodeURIComponent(seg[3]), 90)[0];
     return json(200, { firstAggregatedAt: first?.aggregatedAt ?? null });
   }
-  if (m === "GET" && seg[0] === "hosts" && seg.length === 6 && seg[2] === "containers" && seg[4] === "metrics" && seg[5] === "export") {
+  if (m === "GET" && seg[0] === "hosts" && seg.length === 7 && seg[2] === "containers" && seg[4] === "metrics" && seg[5] === "export") {
     const c = findContainer(world, seg[1], decodeURIComponent(seg[3]));
     if (!c) return json(404, { error: "Container not found" });
     const days = Number(q.get("days")) || 7;
@@ -223,7 +223,7 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     const csv = rows.map((r) => [r.aggregatedAt, r.avgCpuPercent, r.maxCpuPercent, r.avgMemoryPercent, r.maxMemoryPercent, r.avgMemoryBytes, r.maxMemoryBytes, r.totalNetworkRx ?? "", r.totalNetworkTx ?? "", r.totalBlockRead ?? "", r.totalBlockWrite ?? ""].join(",")).join("\n");
     return { status: 200, text: head + "\n" + csv + "\n", contentType: "text/csv; charset=utf-8" };
   }
-  if (m === "GET" && seg[0] === "hosts" && seg.length === 5 && seg[2] === "metrics" && seg[4] === "export") {
+  if (m === "GET" && seg[0] === "hosts" && seg.length === 5 && seg[2] === "metrics" && seg[3] === "export") {
     return { status: 200, text: "aggregatedAt,cpu\n", contentType: "text/csv; charset=utf-8" };
   }
 
