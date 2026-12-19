@@ -4,7 +4,7 @@ import { getHost } from "../config/hosts";
 import { prisma } from "../db/client";
 import { errorInfo } from "../lib/httpError";
 import { labelsForRole } from "../lib/redact";
-import { acquireSseStreamSlot, isSseSessionValid } from "../lib/sseGuard";
+import { acquireSseStreamSlot, isClientGone, isSseSessionValid, writeSse } from "../lib/sseGuard";
 import { dockerEventsHub, type ContainerEventRow } from "../services/dockerEvents";
 
 /**
@@ -100,6 +100,7 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
   }
 
   const userKey = req.session?.user?.id || req.ip || "anon";
+  if (isClientGone(req, res)) return;
   const releaseSlot = acquireSseStreamSlot(userKey);
   if (!releaseSlot) {
     return res.status(429).json({ message: "Too many concurrent event streams" });
@@ -130,13 +131,13 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
         closeStream();
         return;
       }
-      if (!res.writableEnded) res.write(":heartbeat\n\n");
+      if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, DEFAULT_HEARTBEAT_MS);
   req.on("close", closeStream);
 
   const writeConnection = (connected: boolean) => {
-    res.write(`event: connection\ndata: ${JSON.stringify({ connected })}\n\n`);
+    writeSse(res, `event: connection\ndata: ${JSON.stringify({ connected })}\n\n`);
   };
 
   unsubscribe = dockerEventsHub.subscribe(host.id, (notice) => {
@@ -155,11 +156,11 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
       attributes: attributesForRole(row.attributes, role),
       createdAt: row.createdAt.toISOString(),
     };
-    res.write(`event: event\ndata: ${JSON.stringify(json)}\n\n`);
+    writeSse(res, `event: event\ndata: ${JSON.stringify(json)}\n\n`);
   });
   if (!unsubscribe) {
     // Host lost its socket between the check and subscribe.
-    res.write(`event: error\ndata: ${JSON.stringify({ message: "Docker events unavailable" })}\n\n`);
+    writeSse(res, `event: error\ndata: ${JSON.stringify({ message: "Docker events unavailable" })}\n\n`);
     closeStream();
     return;
   }

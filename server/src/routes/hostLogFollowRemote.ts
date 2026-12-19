@@ -1,4 +1,4 @@
-import { acquireSseStreamSlot } from "../lib/sseGuard";
+import { acquireSseStreamSlot, isClientGone, writeSse } from "../lib/sseGuard";
 import { HostLogSourceError, type HostLogProvider } from "../services/hostLogs";
 import {
   REMOTE_POLL_LINES,
@@ -15,6 +15,7 @@ export async function followRemoteAgent(
 ): Promise<void> {
   const { req, res, name, options, heartbeatMs, checkSseSession } = ctx;
   const userKey = req.session?.user?.id || req.ip || "anon";
+  if (isClientGone(req, res)) return;
   const releaseSlot = acquireSseStreamSlot(userKey);
   if (!releaseSlot) {
     res.status(429).json({ message: "Too many concurrent log streams" });
@@ -52,7 +53,7 @@ export async function followRemoteAgent(
         closeStream();
         return;
       }
-      if (!res.writableEnded) res.write(":heartbeat\n\n");
+      if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, heartbeatMs);
 
@@ -82,20 +83,20 @@ export async function followRemoteAgent(
       // only the last ?tail= lines of it, like the local `tail -n N -F`.
       const newLines = isFirstPoll ? diff.newLines.slice(-Math.min(options.tail, 500)) : diff.newLines;
       if (gap) {
-        res.write(
+        writeSse(res, 
           `event: gap\ndata: ${JSON.stringify({ message: "Some log lines were skipped between polls" })}\n\n`,
         );
       }
       for (const line of newLines) {
         if (closed || res.writableEnded) break;
-        res.write(`event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
+        writeSse(res, `event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
       }
       scheduleNext();
     } catch (err) {
       if (!closed && !res.writableEnded) {
         const msg = err instanceof HostLogSourceError ? err.message : "Failed to poll remote log agent";
         const reason = err instanceof HostLogSourceError ? err.reason : "agent_unreachable";
-        res.write(`event: error\ndata: ${JSON.stringify({ message: msg, reason })}\n\n`);
+        writeSse(res, `event: error\ndata: ${JSON.stringify({ message: msg, reason })}\n\n`);
       }
       closeStream();
     }

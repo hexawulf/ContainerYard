@@ -133,8 +133,34 @@ log "ContainerYard Docker deploy starting (tag=${TAG}, project=${PROJECT}, dry_r
 log "Compose files: ${COMPOSE_FILES[*]}"
 log "Log file: ${LOG}"
 
+# 0. A rollback to another minor line needs CY_SKIP_DB_PUSH=1. Without it the
+#    older entrypoint pushes its own, smaller schema: Prisma refuses once the
+#    newer tables hold data, and the container never starts. The flag must be in
+#    the env file, not only in this shell, so a later `docker compose up` has it.
+ENV_FILE="${CY_ENV_FILE:-.env}"
+SKIP_DB_PUSH="$(grep -E '^CY_SKIP_DB_PUSH=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\r\"' " || true)"
+RUNNING_CID="$(docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" ps -a -q app 2>/dev/null | head -n 1 || true)"
+RUNNING_VER=""
+if [ -n "$RUNNING_CID" ]; then
+  RUNNING_VER="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$RUNNING_CID" 2>/dev/null || true)"
+fi
+minor_line() { printf '%s' "$1" | grep -oE '^[0-9]+\.[0-9]+' || true; }
+FROM_LINE="$(minor_line "$RUNNING_VER")"
+TO_LINE="$(minor_line "$TAG")"
+if [ -n "$FROM_LINE" ] && [ -n "$TO_LINE" ] && [ "$FROM_LINE" != "$TO_LINE" ]; then
+  if [ "$(printf '%s\n%s\n' "$FROM_LINE" "$TO_LINE" | sort -V | head -n 1)" = "$TO_LINE" ]; then
+    if [ "$SKIP_DB_PUSH" != "1" ]; then
+      err "Rollback from ${RUNNING_VER} to ${TAG}: set CY_SKIP_DB_PUSH=1 in ${ENV_FILE} first, or ${TAG} will not start on the newer database. Nothing was changed. See DEPLOYMENT.md."
+    fi
+    warn "Rollback from ${RUNNING_VER} to ${TAG} with CY_SKIP_DB_PUSH=1. Remove the flag from ${ENV_FILE} when you roll forward again."
+  elif [ "$SKIP_DB_PUSH" = "1" ]; then
+    err "Upgrade from ${RUNNING_VER} to ${TAG}: remove CY_SKIP_DB_PUSH=1 from ${ENV_FILE} first, or the new version runs without its database changes. Nothing was changed."
+  fi
+fi
+
 # 1. Pull image and inspect digest / arch / version label
 run docker pull "$IMAGE"
+VER_LABEL=""
 
 if docker image inspect "$IMAGE" >/dev/null 2>&1; then
   DIGEST="$(docker image inspect -f '{{index .RepoDigests 0}}' "$IMAGE" 2>/dev/null || echo "local")"
@@ -142,6 +168,10 @@ if docker image inspect "$IMAGE" >/dev/null 2>&1; then
   VER_LABEL="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")"
   REV_LABEL="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$IMAGE")"
   log "Image metadata: digest=${DIGEST} arch=${ARCH} version=${VER_LABEL} revision=${REV_LABEL}"
+  # The attestation proves who built the image, not which version it is.
+  if [ "$DRY_RUN" -eq 0 ] && [ "$VER_LABEL" != "$TAG" ]; then
+    err "The image behind ${IMAGE} says it is version '${VER_LABEL:-unknown}', not ${TAG}; refusing to deploy."
+  fi
 else
   warn "Image ${IMAGE} not present locally yet (expected in --dry-run before pull)."
 fi

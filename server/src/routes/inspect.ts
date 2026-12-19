@@ -74,6 +74,7 @@ r.get("/api/hosts/:hostId/containers/:id/inspect", requireAuth, async (req, res)
       }
       const base = host.cadvisor.baseUrl.replace(/\/+$/, "");
       const resp = await fetch(`${base}/api/v1.3/containers${id}`, {
+        redirect: "error",
         signal: AbortSignal.timeout(CADVISOR_TIMEOUT_MS),
       });
       if (!resp.ok) return res.status(404).json({ error: "not_found" });
@@ -95,7 +96,8 @@ r.get("/api/hosts/:hostId/containers/:id/inspect", requireAuth, async (req, res)
     if (name === "TimeoutError" || name === "AbortError") {
       return res.status(504).json({ error: "inspect_timeout", message: "cAdvisor did not answer in time" });
     }
-    res.status(502).json({ error: "inspect_failed", message: message || "inspect failed" });
+    // Never the error text: fetch puts the whole URL into it, with any credentials.
+    res.status(502).json({ error: "inspect_failed", message: "The host did not return usable container data" });
   }
 });
 

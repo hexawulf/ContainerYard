@@ -371,7 +371,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
             <div className="flex-1 min-h-0">
               <HostLogView
                 key={`${hostId}/${selectedLog.name}`}
-                endpoint={`${API_BASE}/hosts/${encodeURIComponent(hostId)}/logs/${selectedLog.name}`}
+                endpoint={`${API_BASE}/hosts/${encodeURIComponent(hostId)}/logs/${encodeURIComponent(selectedLog.name)}`}
                 downloadName={selectedLog.name}
               />
             </div>

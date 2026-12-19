@@ -64,24 +64,24 @@ services:
 
   redis:
     image: redis:7-alpine@sha256:c5d34a98396a4775e223c74e929162c35c5a2182901ba26b50ade939941ce14b
+    # The password goes in through stdin ("-"): as an argument, every local user
+    # could read it in the process list.
+    # maxmemory stays under mem_limit: evict expiring keys (sessions) before the kernel kills redis.
     command:
-      - redis-server
-      - --requirepass
-      - ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}
-      - --appendonly
-      - "yes"
-      - --save
-      - "60"
-      - "100"
-      # Stay under mem_limit: evict expiring keys (sessions) before the kernel kills redis.
-      - --maxmemory
-      - ${CY_REDIS_MAXMEMORY:-200mb}
-      - --maxmemory-policy
-      - volatile-lru
+      - sh
+      - -c
+      - |
+        password=$$(printf '%s' "$$REDISCLI_AUTH" | sed 's/[\\"]/\\&/g')
+        exec docker-entrypoint.sh redis-server - \
+          --appendonly yes --save 60 100 \
+          --maxmemory "$$CY_REDIS_MAXMEMORY" --maxmemory-policy volatile-lru <<EOF
+        requirepass "$$password"
+        EOF
     volumes:
       - cy-redis:/data
     environment:
-      REDISCLI_AUTH: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}
+      CY_REDIS_MAXMEMORY: ${CY_REDIS_MAXMEMORY:-200mb}
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s

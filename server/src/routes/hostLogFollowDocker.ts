@@ -1,4 +1,4 @@
-import { acquireSseStreamSlot } from "../lib/sseGuard";
+import { acquireSseStreamSlot, isClientGone, writeSse } from "../lib/sseGuard";
 import { streamContainerLogs } from "../services/docker";
 import type { LocalDockerTarget } from "../services/hostLogs";
 import { sanitizeSseLine, type FollowContext } from "./hostLogShared";
@@ -7,6 +7,7 @@ import { sanitizeSseLine, type FollowContext } from "./hostLogShared";
 export async function followLocalDocker(ctx: FollowContext, dockerTarget: LocalDockerTarget): Promise<void> {
   const { req, res, hostId, options, heartbeatMs, checkSseSession } = ctx;
   const userKey = req.session?.user?.id || req.ip || "anon";
+  if (isClientGone(req, res)) return;
   const releaseSlot = acquireSseStreamSlot(userKey);
   if (!releaseSlot) {
     res.status(429).json({ message: "Too many concurrent log streams" });
@@ -39,7 +40,7 @@ export async function followLocalDocker(ctx: FollowContext, dockerTarget: LocalD
         closeStream();
         return;
       }
-      if (!res.writableEnded) res.write(":heartbeat\n\n");
+      if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, heartbeatMs);
   req.on("close", closeStream);
@@ -57,12 +58,12 @@ export async function followLocalDocker(ctx: FollowContext, dockerTarget: LocalD
       { tail: Math.min(options.tail, 500), grep: options.grep, stdout: true, stderr: true },
       (line) => {
         if (!closed && !res.writableEnded) {
-          res.write(`event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
+          writeSse(res, `event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
         }
       },
       (err) => {
         if (!closed && !res.writableEnded) {
-          res.write(`event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
+          writeSse(res, `event: error\ndata: ${JSON.stringify({ message: err.message })}\n\n`);
         }
         closeStream();
       },
@@ -73,7 +74,7 @@ export async function followLocalDocker(ctx: FollowContext, dockerTarget: LocalD
   } catch (err) {
     if (!closed && !res.writableEnded) {
       const msg = err instanceof Error ? err.message : "Stream error";
-      res.write(`event: error\ndata: ${JSON.stringify({ message: msg })}\n\n`);
+      writeSse(res, `event: error\ndata: ${JSON.stringify({ message: msg })}\n\n`);
     }
     closeStream();
   }

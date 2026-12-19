@@ -150,7 +150,7 @@ function StackCard({
 
   const viewStackLogs = () => {
     // Open stack logs in a new window/tab
-    window.open(`/api/hosts/${hostId}/stacks/${stack.name}/logs?tail=1000`, '_blank');
+    window.open(`/api/hosts/${hostId}/stacks/${encodeURIComponent(stack.name)}/logs?tail=1000`, '_blank');
   };
 
   const handleBulkAction = (action: "start" | "stop" | "restart") => {

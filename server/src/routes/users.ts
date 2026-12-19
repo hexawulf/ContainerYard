@@ -27,6 +27,19 @@ import { invalidateUserSessionCache } from "../middleware/auth";
 const router = Router();
 const BCRYPT_COST = 12;
 
+/**
+ * Role changes and deletions run one after the other. The last-admin check
+ * counts first and changes later; two admins who remove each other at the same
+ * moment would both pass it. One process owns the SQLite file, so a queue in
+ * memory is enough.
+ */
+let lastMutation: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  const run = lastMutation.then(task);
+  lastMutation = run.catch(() => undefined);
+  return run;
+}
+
 const USER_PUBLIC_SELECT = {
   id: true,
   email: true,
@@ -131,7 +144,7 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-router.patch("/:id", async (req, res, next) => {
+router.patch("/:id", (req, res, next) => oneAtATime(async () => {
   try {
     const { id } = req.params;
     const target = await prisma!.user.findUnique({
@@ -202,7 +215,7 @@ router.patch("/:id", async (req, res, next) => {
   } catch (error) {
     return next(error);
   }
-});
+}));
 
 router.post("/:id/reset-password", async (req, res, next) => {
   try {
@@ -267,7 +280,7 @@ router.post("/:id/reset-password", async (req, res, next) => {
   }
 });
 
-router.delete("/:id", async (req, res, next) => {
+router.delete("/:id", (req, res, next) => oneAtATime(async () => {
   try {
     const { id } = req.params;
     const target = await prisma!.user.findUnique({
@@ -314,6 +327,6 @@ router.delete("/:id", async (req, res, next) => {
   } catch (error) {
     return next(error);
   }
-});
+}));
 
 export { router as usersRouter };

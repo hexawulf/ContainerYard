@@ -48,7 +48,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event_name == 'schedule' && 'weekly-refresh' || github.ref_name }}
+  # One at a time, whatever started it: two runs at once could finish in the
+  # wrong order and leave :latest on the older version.
+  group: release
   cancel-in-progress: false
 
 jobs:
@@ -60,6 +62,8 @@ jobs:
     outputs:
       tag: ${{ steps.check.outputs.tag }}
       ref: ${{ steps.check.outputs.ref }}
+      newest: ${{ steps.newest.outputs.newest }}
+      newest_minor: ${{ steps.newest.outputs.newest_minor }}
     steps:
       - name: Validate the tag name
         id: check
@@ -79,6 +83,26 @@ jobs:
           fi
           echo "tag=$TAG" >>"$GITHUB_OUTPUT"
           echo "ref=refs/tags/$TAG" >>"$GITHUB_OUTPUT"
+
+      # :latest and :X.Y only ever move forward. Republishing 6.2.5 after 7.0.0
+      # pushes :6.2.5 and :6.2, and leaves :latest alone.
+      - name: Is it the newest version?
+        id: newest
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          stable=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref | sub("^refs/tags/"; "")' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
+          minor="${TAG%.*}."
+          top=$(tail -n 1 <<<"$stable")
+          top_minor=$(awk -v p="$minor" 'index($0, p) == 1' <<<"$stable" | tail -n 1)
+          echo "tag $TAG, newest $top, newest in its minor line ${top_minor:-none}"
+          {
+            echo "newest=$([ "$TAG" = "$top" ] && echo true || echo false)"
+            echo "newest_minor=$([ "$TAG" = "$top_minor" ] && echo true || echo false)"
+          } >>"$GITHUB_OUTPUT"
 
       - name: Tagged commit is on main
         # Only reviewed code may be published: the tag must point at a commit
@@ -185,12 +209,12 @@ jobs:
           # pre-releases (vX.Y.Z-rc.1) get only their own tag, never :X.Y or :latest
           tags: |
             type=semver,pattern={{version}},value=${{ needs.tag.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.tag }},enable=${{ needs.tag.outputs.newest_minor == 'true' }}
           flavor: |
-            latest=${{ (github.event_name == 'workflow_dispatch' && !inputs.latest) && 'false' || 'auto' }}
+            latest=${{ (needs.tag.outputs.newest != 'true' || (github.event_name == 'workflow_dispatch' && !inputs.latest)) && 'false' || 'auto' }}
 
-      # Same Dockerfile, args and cache as the real build, amd64 only, loaded
-      # into the runner's Docker so Trivy can read it. No registry credentials yet.
+      # Same Dockerfile, args and cache as the real build, one platform at a
+      # time, loaded into the runner's Docker so Trivy can read it. No registry credentials yet.
       - name: Build amd64 for the scan
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -198,7 +222,24 @@ jobs:
           platforms: linux/amd64
           load: true
           push: false
-          tags: containeryard:scan
+          tags: containeryard:scan-amd64
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            REVISION=${{ steps.rev.outputs.sha }}
+            SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
+            CREATED=${{ steps.rev.outputs.created }}
+          no-cache: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.no_cache) }}
+          pull: true
+          cache-from: type=gha
+
+      - name: Build arm64 for the scan
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: containeryard:scan-arm64
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
@@ -223,24 +264,29 @@ jobs:
               -v /var/run/docker.sock:/var/run/docker.sock:ro \
               -v "$PWD:/src" -w /src \
               -v "$out:/out" -v "$out/cache:/root/.cache/trivy" \
-              "$TRIVY_IMAGE" image --quiet --scanners vuln "$@" containeryard:scan
+              "$TRIVY_IMAGE" image --quiet --scanners vuln "$@"
           }
-          trivy --format sarif --output /out/trivy.sarif
-          trivy --severity CRITICAL,HIGH --ignore-unfixed --format json --output /out/fixable.json
-          crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$out/fixable.json")
-          high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$out/fixable.json")
-          echo "critical=$crit" >>"$GITHUB_OUTPUT"
-          {
-            echo "### Trivy: ${TAG} (linux/amd64)"
-            echo
-            echo "Fixable: **$crit CRITICAL**, **$high HIGH**. All severities, fixed or not, are in the Security tab."
-            if [ "$((crit + high))" -gt 0 ]; then
+          trivy --format sarif --output /out/trivy.sarif containeryard:scan-amd64
+          critical=0
+          for arch in amd64 arm64; do
+            file="$out/fixable-$arch.json"
+            trivy --severity CRITICAL,HIGH --ignore-unfixed --format json --output "/out/fixable-$arch.json" "containeryard:scan-$arch"
+            crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$file")
+            high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$file")
+            critical=$((critical + crit))
+            {
+              echo "### Trivy: ${TAG} (linux/$arch)"
               echo
-              echo "| Severity | Package | Installed | Fixed in | ID |"
-              echo "|---|---|---|---|---|"
-              jq -r '.Results[]? | .Vulnerabilities[]? | "| \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) | \(.VulnerabilityID) |"' "$out/fixable.json" | sort -u
-            fi
-          } >>"$GITHUB_STEP_SUMMARY"
+              echo "Fixable: **$crit CRITICAL**, **$high HIGH**. All amd64 severities, fixed or not, are in the Security tab."
+              if [ "$((crit + high))" -gt 0 ]; then
+                echo
+                echo "| Severity | Package | Installed | Fixed in | ID |"
+                echo "|---|---|---|---|---|"
+                jq -r '.Results[]? | .Vulnerabilities[]? | "| \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) | \(.VulnerabilityID) |"' "$file" | sort -u
+              fi
+            } >>"$GITHUB_STEP_SUMMARY"
+          done
+          echo "critical=$critical" >>"$GITHUB_OUTPUT"
 
       - name: Upload Trivy results to the Security tab
         if: always() && steps.trivy.outcome == 'success'
@@ -377,8 +423,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.tag.outputs.tag }}
           VERSION: ${{ needs.publish.outputs.version }}
-          # true for a tag push; a manual republish follows its `latest` input
-          LATEST: ${{ github.event_name != 'workflow_dispatch' || inputs.latest }}
+          # only the newest version; a manual republish also follows its `latest` input
+          LATEST: ${{ needs.tag.outputs.newest == 'true' && (github.event_name != 'workflow_dispatch' || inputs.latest) }}
         run: |
           create_flags=()
           edit_flags=()

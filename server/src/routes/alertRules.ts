@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../db/client";
 import { alertConditionTypeSchema, insertAlertRuleSchema } from "@shared/schema";
+import { alertRuleForRole } from "../lib/redact";
 import { isNotFoundError, parseIntParam } from "./alertShared";
 
 const router = Router();
@@ -8,13 +9,13 @@ const patchAlertRuleSchema = insertAlertRuleSchema.partial();
 
 // ==================== Alert Rules ====================
 
-router.get("/rules", async (_req, res, next) => {
+router.get("/rules", async (req, res, next) => {
   if (!prisma) return res.json([]);
   try {
     const rules = await prisma.alertRule.findMany({
       orderBy: { createdAt: "desc" },
     });
-    res.json(rules);
+    res.json(rules.map((rule) => alertRuleForRole(rule, req.session.user?.role)));
   } catch (error) {
     next(error);
   }
@@ -30,7 +31,7 @@ router.get("/rules/:id", async (req, res, next) => {
     if (!rule) {
       return res.status(404).json({ error: "Rule not found" });
     }
-    res.json(rule);
+    res.json(alertRuleForRole(rule, req.session.user?.role));
   } catch (error) {
     next(error);
   }

@@ -7,6 +7,7 @@ import { getCadvisorService } from "./cadvisor";
 import { getHost, listHosts, type HostConfig } from "../config/hosts";
 import { restartTracker } from "./restartTracker";
 import type { ContainerSummary, ContainerStats } from "../models/containers";
+import { mapWithConcurrency } from "../lib/concurrency";
 import { sendNotification, type ChannelLike } from "./notifications";
 import {
   HoldTimer,
@@ -91,12 +92,13 @@ export interface AlertWorkerDeps {
 
 const CHECK_INTERVAL_MS = 30_000;
 const KNOWN_CONTAINERS_MAX = 500;
-const LOG_CURSORS_MAX = 500;
 
 // A failed delivery is tried again in the next checks: an alert is sent only
 // once, so one lost request must not lose it for good.
 const DELIVERY_ATTEMPTS = 10;
 const PENDING_MAX = 200;
+/** Channels served at the same time. */
+const DELIVERY_CHANNELS = 5;
 
 // Channel types the worker can deliver to. Rows of any other type (the old
 // email/browser channels) are skipped with a warning, never crash the worker.
@@ -158,12 +160,13 @@ export class AlertWorkerService {
   private interval: NodeJS.Timeout | null = null;
   private isRunning = false;
   private isChecking = false;
+  private isDelivering = false;
 
   /** Firing alerts by rule, host and container. */
   private readonly active = new Map<string, ActiveAlert>();
   private readonly pending: PendingNotification[] = [];
   private readonly holds = new HoldTimer(3 * CHECK_INTERVAL_MS);
-  private readonly logCursors = new Map<string, LogReadCursor>();
+  private readonly logCursors = new Map<string, { hostId: string; cursor: LogReadCursor }>();
   // Containers seen on each cAdvisor host. A stopped container disappears from
   // its list; rules still evaluate it with the state "missing".
   private readonly knownContainers = new Map<string, Map<string, ContainerSummary>>();
@@ -232,7 +235,11 @@ export class AlertWorkerService {
     if (this.active.size > 0) log(`Alert worker: ${this.active.size} alert(s) still active`, "info");
   }
 
-  /** One check of every rule. Never throws; a check that is still running is not started twice. */
+  /**
+   * One check of every rule, then the delivery of what it queued. Never throws;
+   * a check that is still running is not started twice. A slow receiver does
+   * not hold up the next check: only the delivery is still busy then.
+   */
   async checkAlerts(): Promise<void> {
     const { store } = this.deps;
     if (!store || this.isChecking) return;
@@ -240,12 +247,12 @@ export class AlertWorkerService {
     try {
       const rules = await store.enabledRules();
       if (rules.length > 0 || this.active.size > 0) await this.checkRules(store, rules);
-      await this.deliverPending(store);
     } catch (error) {
       log("Error in checkAlerts", "error", error);
     } finally {
       this.isChecking = false;
     }
+    await this.deliverPending(store);
   }
 
   private async checkRules(store: AlertStore, rules: AlertRule[]): Promise<void> {
@@ -281,6 +288,12 @@ export class AlertWorkerService {
     }
     await this.closeUnchecked(store, rules, checked, context);
     this.holds.prune(this.deps.now());
+    // Forget the log position of containers that are gone. A host that did not
+    // answer proves nothing, so its positions stay.
+    const listed = new Set(containers.map((c) => `${c.hostId}:${c.id}`));
+    for (const [key, { hostId }] of Array.from(this.logCursors)) {
+      if (context.hosts.has(hostId) && !listed.has(key)) this.logCursors.delete(key);
+    }
   }
 
   /**
@@ -374,13 +387,9 @@ export class AlertWorkerService {
     const key = `${container.hostId}:${container.id}`;
     let lines = context.logLines.get(key);
     if (!lines) {
-      let cursor = this.logCursors.get(key);
-      if (!cursor) {
-        if (this.logCursors.size >= LOG_CURSORS_MAX) this.logCursors.clear();
-        cursor = new LogReadCursor();
-        this.logCursors.set(key, cursor);
-      }
-      const reader = cursor;
+      const known = this.logCursors.get(key) ?? { hostId: container.hostId, cursor: new LogReadCursor() };
+      this.logCursors.set(key, known);
+      const reader = known.cursor;
       lines = this.deps
         .getLogs(host, container.id, new Date(reader.sinceMs(this.deps.now())))
         .then((text) => reader.takeNew(text));
@@ -542,28 +551,50 @@ export class AlertWorkerService {
     this.pending.push({ channelId, message, phase, historyId, attempts: 0 });
   }
 
-  /** Send what is queued, oldest first. A failed delivery stays queued for the next check. */
+  /**
+   * Send what is queued: the channels at the same time, oldest first within a
+   * channel, so one slow receiver does not hold up the others. A failed
+   * delivery stays queued for the next check.
+   */
   private async deliverPending(store: AlertStore): Promise<void> {
-    const failedChannels = new Set<number>();
-    for (const item of this.pending.splice(0)) {
-      // Keep the order within a channel, and do not wait for a dead receiver twice.
-      if (failedChannels.has(item.channelId)) {
-        this.pending.push(item);
-        continue;
+    if (this.isDelivering) return; // what was queued since then goes out below or with the next check
+    this.isDelivering = true;
+    try {
+      const byChannel = new Map<number, PendingNotification[]>();
+      for (const item of this.pending.splice(0)) {
+        const queue = byChannel.get(item.channelId);
+        if (queue) queue.push(item);
+        else byChannel.set(item.channelId, [item]);
       }
+      const unsent: PendingNotification[] = [];
+      await mapWithConcurrency(Array.from(byChannel.values()), DELIVERY_CHANNELS, async (queue) => {
+        unsent.push(...(await this.deliverQueue(store, queue)));
+      });
+      // Before anything a check queued in the meantime, so the order stays.
+      this.pending.unshift(...unsent);
+      if (this.pending.length > PENDING_MAX) this.pending.splice(0, this.pending.length - PENDING_MAX);
+    } finally {
+      this.isDelivering = false;
+    }
+  }
+
+  /** One channel's notifications in order. Returns what is still to be sent after the first failure. */
+  private async deliverQueue(store: AlertStore, queue: PendingNotification[]): Promise<PendingNotification[]> {
+    for (let i = 0; i < queue.length; i++) {
+      const item = queue[i];
       try {
         await this.deliver(store, item);
       } catch (error) {
-        failedChannels.add(item.channelId);
         item.attempts += 1;
-        if (item.attempts < DELIVERY_ATTEMPTS) this.pending.push(item);
         log(
           `Error sending ${item.phase} notification (history ${item.historyId}), attempt ${item.attempts} of ${DELIVERY_ATTEMPTS}`,
           "error",
           error,
         );
+        return queue.slice(item.attempts < DELIVERY_ATTEMPTS ? i : i + 1);
       }
     }
+    return [];
   }
 
   private async deliver(store: AlertStore, item: PendingNotification): Promise<void> {
