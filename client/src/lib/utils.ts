@@ -62,7 +62,8 @@ export function startedLabel(detail: {
 }): string {
   const start = detail.startedAt ?? detail.createdAt;
   if (!start) return "unknown";
-  return formatRelativeTime(start);
+  // Short on purpose: the longer wordings wrap on phone, and the page jumps when the text changes.
+  return formatRelativeTime(start).replace("less than a minute ago", "just now").replace("about ", "");
 }
 
 /** One byte formatter for the whole client (was three slightly different copies). */

@@ -192,8 +192,8 @@ test.describe("dashboard layout contract (7.0)", () => {
     // Wait for the summary cards to leave the skeleton state.
     await expect(page.getByTestId("summary-tiles")).toBeVisible();
 
-    const firstRow = page.locator("tbody tr").first();
-    await expect(firstRow).toBeVisible();
+    await waitForRows(page);
+    const firstRow = page.getByTestId("container-list-scroll").locator("tbody tr").first();
     const box = await firstRow.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.y + box!.height, `first row must sit inside the first 844px, ends at ${box!.y + box!.height}`).toBeLessThanOrEqual(844);
