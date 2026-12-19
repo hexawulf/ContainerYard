@@ -7,7 +7,8 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import express from "express";
-import { createSpaFallback, noindexShell } from "../../src/spaFallback";
+import { createSpaFallback, noindexShell, demoShell } from "../../src/spaFallback";
+import { DEMO_CANONICAL } from "../../../shared/seo";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const realIndexHtml = fs.readFileSync(path.resolve(__dirname, "../../../client/index.html"), "utf8");
@@ -98,6 +99,59 @@ describe("createSpaFallback", () => {
       const r = await get(p);
       assert.equal(r.status, 404);
       assert.equal(r.body, "Not Found");
+    });
+  }
+});
+
+describe("demoShell", () => {
+  test("the real index.html gets the demo title, description and canonical, and stays indexable", () => {
+    const html = demoShell(realIndexHtml);
+    assert.match(html, /<title>ContainerYard demo/);
+    assert.match(html, /<meta name="description" content="[^"]*made-up[^"]*"/);
+    assert.match(html, new RegExp(`<link rel="canonical" href="${DEMO_CANONICAL.replace(/[/.]/g, "\\$&")}" />`));
+    assert.match(html, /<meta property="og:url" content="https:\/\/containeryard\.org\/demo" \/>/);
+    assert.doesNotMatch(html, /<meta name="robots"/);
+  });
+});
+
+describe("createSpaFallback demo routes", () => {
+  let dir: string;
+  let server: http.Server;
+  let base: string;
+
+  before(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-spa-demo-"));
+    fs.writeFileSync(path.join(dir, "index.html"), realIndexHtml);
+    const app = express();
+    app.use(express.static(dir));
+    app.get(/^\/(?!api\/).*/, createSpaFallback(dir));
+    server = http.createServer(app);
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  after(async () => {
+    await new Promise<void>((r) => server.close(() => r()));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function get(p: string) {
+    const res = await fetch(base + p);
+    return { status: res.status, body: await res.text() };
+  }
+
+  for (const p of ["/demo", "/demo/", "/demo/dashboard", "/demo/alerts", "/demo/system", "/demo/hosts/local/logs"]) {
+    test(`${p}: 200 with the demo title and the canonical ${DEMO_CANONICAL}`, async () => {
+      const r = await get(p);
+      assert.equal(r.status, 200);
+      assert.match(r.body, /<title>ContainerYard demo/);
+      assert.match(r.body, /rel="canonical" href="https:\/\/containeryard\.org\/demo"/);
+    });
+  }
+
+  for (const p of ["/demo/no-such-page", "/demo/hosts/local/other", "/demonstration", "/demoX"]) {
+    test(`${p}: 404`, async () => {
+      assert.equal((await get(p)).status, 404);
     });
   }
 });

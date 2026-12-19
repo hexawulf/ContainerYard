@@ -1,4 +1,5 @@
 import type { HostSummary } from "@shared/monitoring";
+import { storageKey } from "./storageKeys";
 
 /** localStorage key the Dashboard and Host Logs page share for the last host. */
 export const HOST_STORAGE_KEY = "cy.selectedHost";
@@ -11,7 +12,7 @@ export function hostLogsPath(hostId: string): string {
 /** Read the stored host id; never throws (storage may be unavailable). */
 export function readStoredHostId(): string | null {
   try {
-    return globalThis.localStorage?.getItem(HOST_STORAGE_KEY) ?? null;
+    return globalThis.localStorage?.getItem(storageKey("selectedHost")) ?? null;
   } catch {
     return null;
   }
@@ -20,7 +21,7 @@ export function readStoredHostId(): string | null {
 /** Persist the selected host id; never throws. */
 export function storeHostId(hostId: string): void {
   try {
-    globalThis.localStorage?.setItem(HOST_STORAGE_KEY, hostId);
+    globalThis.localStorage?.setItem(storageKey("selectedHost"), hostId);
   } catch {
     /* storage unavailable (private mode, quota) — ignore */
   }

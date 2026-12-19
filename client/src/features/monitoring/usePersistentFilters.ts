@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ContainerFilterState, ContainerSortState } from "@/features/monitoring/dashboardFilters";
-
-const FILTERS_STORAGE_KEY = "cy.containerFilters";
-const SORT_STORAGE_KEY = "cy.containerSort";
+import { storageKey } from "@/lib/storageKeys";
 
 /**
  * Filter and sort state for the container list, persisted to localStorage so
@@ -12,7 +10,7 @@ const SORT_STORAGE_KEY = "cy.containerSort";
 export function usePersistentFilters() {
   const [filters, setFilters] = useState<ContainerFilterState>(() => {
     try {
-      const saved = localStorage.getItem(FILTERS_STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey("containerFilters"));
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<ContainerFilterState>;
         return {
@@ -29,7 +27,7 @@ export function usePersistentFilters() {
   });
   const [sort, setSort] = useState<ContainerSortState>(() => {
     try {
-      const saved = localStorage.getItem(SORT_STORAGE_KEY);
+      const saved = localStorage.getItem(storageKey("containerSort"));
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<ContainerSortState>;
         return {
@@ -45,7 +43,7 @@ export function usePersistentFilters() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(filters));
+      localStorage.setItem(storageKey("containerFilters"), JSON.stringify(filters));
     } catch {
       // Storage unavailable
     }
@@ -53,7 +51,7 @@ export function usePersistentFilters() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify(sort));
+      localStorage.setItem(storageKey("containerSort"), JSON.stringify(sort));
     } catch {
       // Storage unavailable
     }
