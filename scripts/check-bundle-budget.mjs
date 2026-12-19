@@ -133,12 +133,24 @@ if (!appEntryKey) {
   process.exit(1);
 }
 const appAllFiles = new Set([...closureWithDynamic(appEntryKey)].map((k) => manifest[k].file));
-const demoOnly = [...demoClosure].map((k) => manifest[k].file).filter((f) => !appAllFiles.has(f));
+const demoFiles = [...demoClosure].map((k) => manifest[k].file);
+const demoOnly = demoFiles.filter((f) => !appAllFiles.has(f));
+// A leak is demo code in the normal app's bundles: the demo entry chunk itself
+// in the app closure, or demo content markers in any file the entry or the app
+// loads (content-based, like the recharts markers above — a rename cannot hide
+// it, and inlined modules are caught too).
+const DEMO_MARKERS = ["shop-worker-1", "cy.demo."];
+const normalFiles = [...new Set([...initial, ...[...appAllFiles]].map((k) => manifest[k]?.file ?? k).filter(Boolean))];
+const demoInApp = [
+  ...(appAllFiles.has(manifest[demoEntryKey].file) ? [manifest[demoEntryKey].file] : []),
+  ...normalFiles.filter((f) => DEMO_MARKERS.some((m) => fs.readFileSync(path.join(distDir, f), "utf-8").includes(m))),
+];
 const demoGzip = demoOnly.reduce((n, f) => n + gzip(f), 0);
 
 const metrics = [
   { name: "entry chunk raw JS (demo may add at most 2 kB over the 476.5 kB 7.0 entry)", value: raw(indexFile), budget: 478.5 * KB, unit: "kB" },
   { name: "demo-only chunks gzip (everything the demo entry loads that the normal entry does not)", value: demoGzip, budget: 25 * KB, unit: "kB", note: demoOnly.join(", ") },
+  { name: "demo chunks reachable from the normal app entry", value: demoInApp.length, budget: 0, unit: "count", note: demoInApp.join(", ") || "none (normal pages load no demo chunk)" },
   { name: "initial raw JS", value: sumRaw(initial), budget: BUDGETS.initialRaw, unit: "kB" },
   { name: "dashboard open raw JS", value: sumRaw(dashboardOpen), budget: BUDGETS.dashboardOpenRaw, unit: "kB" },
   { name: "index chunk gzip", value: gzip(indexFile), budget: BUDGETS.indexGzip, unit: "kB" },

@@ -177,8 +177,9 @@ export default function AlertsPage() {
     setBusy(true);
     try {
       const res = await apiRequest("POST", `/api/alerts/channels/${channel.id}/test`);
-      const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string; success?: boolean };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      if (body.success === false) throw new Error(body.message ?? "Nothing was sent");
       toast({ title: "Test notification sent", description: body.message });
     } catch (e) {
       toast({ title: "Test failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });

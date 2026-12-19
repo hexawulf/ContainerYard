@@ -137,9 +137,10 @@ test.describe("demo pages, banner, a11y and network", () => {
     await page.waitForLoadState("networkidle");
     await ctx.close();
 
-    const demoOnly = collectedDemoJs.filter((u) => !normalJs.has(u));
-    expect(demoOnly.length, "the demo loads its own chunk(s)").toBeGreaterThan(0);
-    for (const u of demoOnly) {
+    // Assert over every demo chunk the /demo pages requested: any of them
+    // appearing in the normal pages' request list is a leak.
+    expect(collectedDemoJs.length, "the demo loaded its own chunk(s) on /demo pages").toBeGreaterThan(0);
+    for (const u of collectedDemoJs) {
       expect(normalJs.has(u), `normal pages must not load the demo chunk ${u}`).toBe(false);
     }
   });
