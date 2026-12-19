@@ -106,26 +106,34 @@ export default function Dashboard() {
   // polling fallback applies, so a paused container still shows within seconds.
   const selectedHostSummary = hosts.find((h) => h.id === selectedHostId) ?? null;
   // Events arrive in bursts (a restart is die+start ~200ms apart; a
-  // crash-looping container repeats that every few seconds). A short trailing
-  // debounce coalesces a burst into one refetch, so the request budget stays
-  // flat no matter how noisy the host is, while an event still reaches the
-  // list well inside the 3s budget. Only exact keys are invalidated: the
-  // stats query keeps its own interval (a prefix invalidation would refetch
-  // it on every event too), and the detail panel refetches only when the
-  // event is about the selected container.
+  // crash-looping container repeats that every few seconds). One refetch runs
+  // 750 ms after the first event of a burst, so the request budget stays flat
+  // and a host that never goes quiet still refreshes. Only exact keys are
+  // invalidated: the stats query keeps its own interval (a prefix invalidation
+  // would refetch it on every event too), and the detail panel refetches only when an event
+  // of the burst is about the selected container.
   const eventRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => {
-    if (eventRefetchTimer.current) clearTimeout(eventRefetchTimer.current);
-  }, []);
+  const burstContainerIds = useRef(new Set<string>());
+  useEffect(() => {
+    const ids = burstContainerIds.current;
+    return () => {
+      if (eventRefetchTimer.current) clearTimeout(eventRefetchTimer.current);
+      eventRefetchTimer.current = null;
+      ids.clear();
+    };
+  }, [selectedHostId, selectedContainerId]);
   const refreshOnEvents = useCallback(
     (event: HostEventItem) => {
       if (!selectedHostId) return;
-      if (eventRefetchTimer.current) clearTimeout(eventRefetchTimer.current);
+      burstContainerIds.current.add(event.containerId);
+      if (eventRefetchTimer.current) return;
       eventRefetchTimer.current = setTimeout(() => {
         eventRefetchTimer.current = null;
+        const ids = new Set(burstContainerIds.current);
+        burstContainerIds.current.clear();
         void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"], exact: true });
         void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"], exact: true });
-        if (selectedContainerId && event.containerId === selectedContainerId) {
+        if (selectedContainerId && ids.has(selectedContainerId)) {
           void queryClient.invalidateQueries({
             queryKey: ["/api/hosts", selectedHostId, "containers", selectedContainerId],
             exact: true,
@@ -135,8 +143,8 @@ export default function Dashboard() {
     },
     [selectedHostId, selectedContainerId],
   );
-  // A resync frame means the stream had a gap: refetch immediately and
-  // broadly (prefix) once, because anything may have been missed.
+  // The stream is back after a gap: refetch immediately and broadly (prefix)
+  // once, because anything may have been missed.
   const refreshOnResync = useCallback(() => {
     if (!selectedHostId) return;
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"] });

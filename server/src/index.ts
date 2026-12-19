@@ -31,6 +31,7 @@ import { usersRouter } from "./routes/users";
 import { pruneAudit } from "./services/audit";
 import { pruneMonitoring } from "./services/retention";
 import { dockerEventsHub } from "./services/dockerEvents";
+import { listHosts } from "./config/hosts";
 import { log, setupVite } from "../vite";
 import { registerMetrics } from "./metrics";
 import { alertWorker } from "./services/alertWorker";
@@ -175,6 +176,7 @@ export async function createApp() {
         warn: (m) => log(m, "warn"),
       });
       // Start background services after server is ready
+      for (const host of listHosts()) dockerEventsHub.start(host.id);
       alertWorker.start().catch((error) => {
         log("Failed to start alert worker", "error", error);
       });
@@ -213,6 +215,7 @@ export async function createApp() {
     if (auditPruneTimer) clearInterval(auditPruneTimer);
     alertWorker.stop();
     metricsAggregator.stop();
+    dockerEventsHub.stop();
     redisClient.destroy();
   });
 
@@ -232,6 +235,7 @@ export async function createApp() {
       }
       alertWorker.stop();
       metricsAggregator.stop();
+      dockerEventsHub.stop();
       if (restartPruneTimer) clearInterval(restartPruneTimer);
       if (auditPruneTimer) clearInterval(auditPruneTimer);
       httpServer.close(() => process.exit(0));

@@ -7,8 +7,8 @@ import { eventLabel, eventTone, type EventTone } from "@/lib/eventKind";
 /**
  * B4/F2: the recent-events list in the dashboard overview. Live events arrive
  * through the shared server-side Docker events stream (useHostEvents); when
- * the stream is not live the dashboard polls again and this list refetches on
- * the resync notice.
+ * the stream is not live the dashboard polls again, and this list refetches
+ * when the stream is back.
  */
 
 const TONE_BADGE: Record<EventTone, string> = {

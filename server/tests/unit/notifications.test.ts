@@ -22,8 +22,9 @@ before(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      hits.push({ path: req.url ?? "", headers: req.headers, body: raw ? JSON.parse(raw) : {} });
-      if (req.url === "/fail") res.writeHead(500).end();
+      const body = raw ? JSON.parse(raw) : {};
+      hits.push({ path: req.url ?? "", headers: req.headers, body });
+      if (req.url === "/fail" || body.topic === "fail") res.writeHead(500).end();
       else if (req.url === "/moved") res.writeHead(302, { Location: "http://169.254.169.254/" }).end();
       else res.writeHead(204).end();
     });
@@ -87,7 +88,7 @@ test("email and browser channels are rejected (7.0: no longer accepted)", async 
   await assert.rejects(sendNotification(channel("browser", {}), "m"), /Unsupported notification type: browser/);
 });
 
-test("ntfy: posts to {url}/{topic} with title, priority, tags and custom headers", async () => {
+test("ntfy: posts JSON to the server root with topic, title, priority, tags and custom headers", async () => {
   const before = hits.length;
   await sendNotification(
     channel("ntfy", {
@@ -102,11 +103,15 @@ test("ntfy: posts to {url}/{topic} with title, priority, tags and custom headers
   );
   assert.equal(hits.length, before + 1);
   const hit = hits.at(-1)!;
-  assert.equal(hit.path, "/ops%20alerts");
-  assert.equal(hit.body.text, "CPU high on web");
-  assert.equal(hit.headers["title"], "ContainerYard");
-  assert.equal(hit.headers["priority"], "high");
-  assert.equal(hit.headers["tags"], "warning,container");
+  // ntfy reads JSON only at the root URL; at /{topic} it would show the JSON as text.
+  assert.equal(hit.path, "/");
+  assert.deepEqual(hit.body, {
+    topic: "ops alerts",
+    message: "CPU high on web",
+    title: "ContainerYard",
+    priority: 4,
+    tags: ["warning", "container"],
+  });
   assert.equal(hit.headers["authorization"], "Bearer tk");
 });
 

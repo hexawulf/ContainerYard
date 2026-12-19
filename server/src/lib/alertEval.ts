@@ -26,57 +26,33 @@ export function matchesContainerFilter(container: ContainerSummary, raw: string 
 }
 
 /**
- * "For N minutes" means the condition held continuously for the whole
- * window, not that one sample satisfied it (D12). Samples arrive once per
- * worker cycle, so the oldest sample in the window may sit up to one cycle
- * after the window start and still count as covering it.
+ * "For N minutes" means the condition held at every check for at least N
+ * minutes. Only the start of the current streak is stored, so the length of a
+ * rule's window is not limited by how many samples are kept.
  */
-export function heldForDuration(
-  samples: Array<{ t: number; ok: boolean }>,
-  durationMs: number,
-  now: number,
-  cycleMs: number,
-): boolean {
-  if (durationMs <= 0) return samples.length > 0 && samples.every((s) => s.ok);
-  const windowStart = now - durationMs;
-  const inWindow = samples
-    .filter((s) => s.t >= windowStart - cycleMs)
-    .sort((a, b) => a.t - b.t);
-  if (inWindow.length === 0) return false;
-  // The window must be covered: a sample at or before its start (within one
-  // cycle of tolerance), and every sample inside it satisfying.
-  const covered = inWindow[0].t <= windowStart + cycleMs;
-  return covered && inWindow.every((s) => s.ok);
-}
+export class HoldTimer {
+  private readonly streaks = new Map<string, { since: number; last: number }>();
 
-/**
- * Fires once, resolves once (D12: the old code re-fired every 5 minutes
- * because it had no resolved state). Pure state machine; the worker maps the
- * returned actions to history rows and notifications.
- */
-export class AlertFireTracker {
-  private readonly active = new Set<string>();
+  /** maxGapMs: a longer pause between two checks starts the streak again. */
+  constructor(private readonly maxGapMs: number) {}
 
-  constructor(initialActive: Iterable<string> = []) {
-    for (const key of Array.from(initialActive)) this.active.add(key);
+  /** Record one check; true when the condition has now held for durationMs. */
+  held(key: string, ok: boolean, now: number, durationMs: number): boolean {
+    if (!ok) {
+      this.streaks.delete(key);
+      return false;
+    }
+    const streak = this.streaks.get(key);
+    const since = streak && now - streak.last <= this.maxGapMs ? streak.since : now;
+    this.streaks.set(key, { since, last: now });
+    return now - since >= durationMs;
   }
 
-  isActive(key: string): boolean {
-    return this.active.has(key);
-  }
-
-  /** "fire" when the key newly started triggering; null when already active. */
-  triggered(key: string): "fire" | null {
-    if (this.active.has(key)) return null;
-    this.active.add(key);
-    return "fire";
-  }
-
-  /** "resolve" when the key was active and is now clear; null otherwise. */
-  cleared(key: string): "resolve" | null {
-    if (!this.active.has(key)) return null;
-    this.active.delete(key);
-    return "resolve";
+  /** Drop streaks that were not checked within the allowed gap. */
+  prune(now: number): void {
+    for (const [key, streak] of Array.from(this.streaks)) {
+      if (now - streak.last > this.maxGapMs) this.streaks.delete(key);
+    }
   }
 }
 
@@ -92,36 +68,34 @@ const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
 export class LogReadCursor {
   private newest = 0;
 
-  constructor(private readonly key: string) {}
-
-  get cacheKey(): string {
-    return this.key;
-  }
-
   /** Epoch milliseconds to pass as "since" for the next read. */
   sinceMs(now: number): number {
     return Math.max(this.newest, now - LOG_PATTERN_MAX_AGE_MS);
   }
 
   /**
-   * Count matches in freshly read log text (lines carry an RFC3339 timestamp
-   * prefix) and advance the cursor to the newest line seen. Lines at or
-   * before the previous cursor are not counted again: Docker's "since" can
-   * re-return lines from the same second.
+   * The lines of freshly read log text (each with an RFC3339 timestamp prefix)
+   * that are newer than the cursor, which then moves to the newest of them.
+   * Docker's "since" has a resolution of one second, so it returns lines that
+   * were already seen. One cursor serves every log rule of a container: read
+   * once per check, then count per rule with countMatches.
    */
-  absorb(text: string, pattern: string): number {
+  takeNew(text: string): string[] {
     const prev = this.newest;
-    const lines = text.split("\n").filter((l) => l.trim().length > 0).slice(-LOG_PATTERN_MAX_LINES);
-    let count = 0;
-    for (const line of lines) {
+    const fresh: string[] = [];
+    for (const line of text.split("\n").filter((l) => l.trim().length > 0).slice(-LOG_PATTERN_MAX_LINES)) {
       const m = /^(\S+)\s/.exec(line);
       const t = m ? Date.parse(m[1]) : NaN;
       if (Number.isFinite(t)) {
         if (t > this.newest) this.newest = t;
         if (t <= prev) continue;
       }
-      if (line.includes(pattern)) count += 1;
+      fresh.push(line);
     }
-    return count;
+    return fresh;
   }
+}
+
+export function countMatches(lines: readonly string[], pattern: string): number {
+  return lines.filter((line) => line.includes(pattern)).length;
 }

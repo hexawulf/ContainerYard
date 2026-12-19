@@ -833,8 +833,10 @@ test("B5: an ntfy channel test delivery reaches a local receiver", { skip: skipA
     assert.equal(testRes.status, 200, `ntfy test send: ${testRes.status} ${JSON.stringify(testBody)}`);
     const hits = await receiver.readHits();
     assert.equal(hits.length, 1, "receiver should get exactly one test notification");
-    assert.equal(hits[0].path, "/ci-alerts");
-    assert.match(hits[0].body, /Test notification from ContainerYard/);
+    assert.equal(hits[0].path, "/");
+    const sent = JSON.parse(hits[0].body) as { topic: string; message: string };
+    assert.equal(sent.topic, "ci-alerts");
+    assert.match(sent.message, /Test notification from ContainerYard/);
   } finally {
     if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
     await receiver.stop();

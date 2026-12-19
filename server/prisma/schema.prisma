@@ -108,6 +108,8 @@ model AlertHistory {
   acknowledgedAt DateTime?
   acknowledgedBy String?
   resolvedAt     DateTime?
+  /// Null on rows written before 7.0, which had no resolved state
+  hostId         String?
   createdAt      DateTime  @default(now())
 
   @@index([ruleId, containerId, createdAt])

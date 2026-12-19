@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { appendLogLines, createLogBatcher, MAX_LOG_BUFFER_LINES } from "@/lib/logBuffer";
+import { appendLogLines, createLogBatcher, createReplayFilter, MAX_LOG_BUFFER_LINES, type LogBatcher } from "@/lib/logBuffer";
 
 /**
  * Live log stream with automatic reconnect (B3/F3, fixes D8).
@@ -8,10 +8,11 @@ import { appendLogLines, createLogBatcher, MAX_LOG_BUFFER_LINES } from "@/lib/lo
  *   and waits longer after each failure (1s, 2s, 4s, 8s … capped at 30s)
  *   instead of switching the tail off silently.
  * - Before each reconnect it probes the session; a 401/403 means the session
- *   ended, so the hook enters "ended" and stops retrying.
- * - On reconnect the server replays its tail buffer; lines already seen
- *   (bounded set of the last 500) are skipped so the tail resumes without
- *   doubled lines.
+ *   ended, so the hook enters "ended" and stops retrying. No answer at all
+ *   (the server is down) is a reason to keep trying.
+ * - On reconnect the server sends the end of the log again; that block is
+ *   skipped (createReplayFilter) so the tail resumes without doubled lines.
+ *   Lines that really repeat are kept.
  * - Everything stops when the consumer unmounts or `active` goes false.
  */
 
@@ -31,7 +32,6 @@ interface UseLogStreamOptions {
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
-const SEEN_LINES_MAX = 500;
 
 export function useLogStream({
   url,
@@ -45,11 +45,11 @@ export function useLogStream({
   const [reconnectInMs, setReconnectInMs] = useState<number | null>(null);
 
   const eventSourceRef = useRef<EventSource | null>(null);
+  const batcherRef = useRef<LogBatcher | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const attemptRef = useRef(0);
-  const seenRef = useRef<Set<string>>(new Set());
-  const seenOrderRef = useRef<string[]>([]);
+  const replayRef = useRef(createReplayFilter());
   const pausedRef = useRef(paused);
   const activeRef = useRef(active);
   const urlRef = useRef(url);
@@ -64,18 +64,6 @@ export function useLogStream({
   useEffect(() => {
     urlRef.current = url;
   }, [url]);
-
-  const rememberSeen = useCallback((line: string) => {
-    const seen = seenRef.current;
-    if (seen.has(line)) return false;
-    seen.add(line);
-    seenOrderRef.current.push(line);
-    if (seenOrderRef.current.length > SEEN_LINES_MAX) {
-      const oldest = seenOrderRef.current.shift();
-      if (oldest !== undefined) seen.delete(oldest);
-    }
-    return true;
-  }, []);
 
   const clearTimers = useCallback(() => {
     if (retryTimerRef.current) {
@@ -93,6 +81,9 @@ export function useLogStream({
       eventSourceRef.current.close();
       eventSourceRef.current = null;
     }
+    // Lines still waiting belong to the closed stream, not to the next one.
+    batcherRef.current?.dispose();
+    batcherRef.current = null;
   }, []);
 
   const connect = useCallback(() => {
@@ -103,21 +94,19 @@ export function useLogStream({
     setState(attemptRef.current === 0 ? "connecting" : "reconnecting");
 
     const batcher = createLogBatcher((batch) => {
-      setLines((prev) => {
-        const fresh = batch.filter((line) => rememberSeen(line));
-        return fresh.length ? appendLogLines(prev, fresh, MAX_LOG_BUFFER_LINES) : prev;
-      });
+      setLines((prev) => appendLogLines(prev, batch, MAX_LOG_BUFFER_LINES));
     });
+    batcherRef.current = batcher;
 
     const es = new EventSource(currentUrl, { withCredentials: true });
 
     es.addEventListener("line", (event) => {
-      if (!pausedRef.current) {
-        batcher.push((event as MessageEvent<string>).data);
-      }
+      const line = (event as MessageEvent<string>).data;
+      if (replayRef.current.accept(line) && !pausedRef.current) batcher.push(line);
     });
 
     es.addEventListener("open", () => {
+      if (attemptRef.current > 0) replayRef.current.reconnected();
       attemptRef.current = 0;
       setReconnectInMs(null);
       setState("live");
@@ -134,13 +123,14 @@ export function useLogStream({
         setState("error");
         return;
       }
+      // Show what already arrived. A hidden tab draws no frames, so this can be a lot.
+      batcher.flush();
       closeSource();
-      batcher.dispose();
       if (!activeRef.current || disposedRef.current) return;
 
       // Probe the session before retrying: 401/403 means it ended.
       const probe = sessionProbeUrl
-        ? fetch(sessionProbeUrl, { credentials: "include" }).then((r) => r.status)
+        ? fetch(sessionProbeUrl, { credentials: "include" }).then((r) => r.status, () => 0)
         : Promise.resolve(200);
       void probe.then((status) => {
         if (disposedRef.current || !activeRef.current) return;
@@ -171,7 +161,7 @@ export function useLogStream({
     });
 
     eventSourceRef.current = es;
-  }, [closeSource, rememberSeen, sessionProbeUrl, onGapMessage]);
+  }, [closeSource, sessionProbeUrl, onGapMessage]);
 
   // Connect/disconnect with `active` and `url`.
   useEffect(() => {
@@ -184,9 +174,8 @@ export function useLogStream({
       attemptRef.current = 0;
       return;
     }
-    // New stream target: reset the replay-dedupe memory and line buffer.
-    seenRef.current = new Set();
-    seenOrderRef.current = [];
+    // New stream target: nothing received yet, empty line buffer.
+    replayRef.current = createReplayFilter();
     attemptRef.current = 0;
     setLines([]);
     connect();
@@ -198,8 +187,6 @@ export function useLogStream({
   }, [active, url, connect, clearTimers, closeSource]);
 
   const reset = useCallback(() => {
-    seenRef.current = new Set();
-    seenOrderRef.current = [];
     setLines([]);
   }, []);
 

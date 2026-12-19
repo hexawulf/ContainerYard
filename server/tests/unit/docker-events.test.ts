@@ -80,7 +80,7 @@ function makeDeps(): FakeDeps {
       return stream;
     },
     saveEvent: async (row) => {
-      fake.saved.push(row);
+      return fake.saved.push(row);
     },
     recordRestart: async (row) => {
       fake.restarts.push(row);
@@ -168,7 +168,7 @@ test("isTrackedAction keeps lifecycle and health actions, drops exec probe noise
   assert.equal(isTrackedAction("disconnect"), false);
 });
 
-test("non-container events and exec probe noise are ignored, start/restart mirror into restarts", async () => {
+test("non-container events and exec probe noise are ignored, a restart is counted once", async () => {
   const fake = makeDeps();
   const hub = new DockerEventsHub(fake.deps);
   hub.subscribe("local", () => {});
@@ -190,9 +190,36 @@ test("non-container events and exec probe noise are ignored, start/restart mirro
   );
   assert.deepEqual(
     fake.restarts.map((r) => r.containerId),
-    ["ctr-1", "ctr-1"],
-    "only start and restart mirror into ContainerRestart",
+    ["ctr-1"],
+    "docker restart sends start and restart: that is one restart",
   );
+  // A new container: its first start is not a restart, the next one is.
+  fake.streams[0].emitLine({ Type: "container", Action: "create", Actor: { ID: "ctr-2", Attributes: { name: "new" } } });
+  fake.streams[0].emitLine(startEvent("ctr-2", "new"));
+  await settle();
+  assert.equal(fake.restarts.length, 1);
+  fake.streams[0].emitLine(startEvent("ctr-2", "new"));
+  await settle();
+  assert.equal(fake.restarts.length, 2);
+});
+
+test("a started host records events without any subscriber, and stop() ends it", async () => {
+  const fake = makeDeps();
+  const hub = new DockerEventsHub(fake.deps);
+  assert.equal(hub.isConnected("local"), false);
+  hub.start("local");
+  hub.start("remote");
+  await settle();
+  assert.equal(fake.openCalls, 1);
+  fake.streams[0].emitLine(startEvent("ctr-1", "web"));
+  await settle();
+  assert.equal(fake.saved.length, 1);
+  assert.equal(fake.restarts.length, 1);
+  hub.stop();
+  assert.equal(fake.streams[0].destroyed, true);
+  fake.streams[0].emit("close");
+  await settle();
+  assert.equal(fake.scheduled.length, 0, "no reconnect after stop");
 });
 
 test("a host without a Docker socket cannot subscribe (cAdvisor fallback)", () => {
@@ -203,7 +230,7 @@ test("a host without a Docker socket cannot subscribe (cAdvisor fallback)", () =
   assert.equal(fake.openCalls, 0);
 });
 
-test("a ended stream notifies resync and reconnects with growing backoff", async () => {
+test("subscribers hear that the stream is lost and that it is back; the backoff resets", async () => {
   const fake = makeDeps();
   const hub = new DockerEventsHub(fake.deps);
   const notices: HubNotice[] = [];
@@ -211,12 +238,13 @@ test("a ended stream notifies resync and reconnects with growing backoff", async
   await settle();
   assert.equal(fake.openCalls, 1);
 
-  // The Docker stream ends (daemon restart): subscribers must resync and the
+  // The Docker stream ends (daemon restart): subscribers must poll and the
   // hub must schedule a reconnect. The captured schedule proves the backoff
   // took effect instead of being assumed.
   fake.streams[0].emit("end");
   await settle();
-  assert.ok(notices.some((n) => n.type === "resync"), "resync notice broadcast");
+  const connection = () => notices.filter((n) => n.type === "connection").map((n) => n.connected);
+  assert.deepEqual(connection(), [true, false]);
   assert.equal(fake.scheduled.length, 1);
   assert.equal(fake.scheduled[0].ms, 1000, "first reconnect after 1s");
 
@@ -225,6 +253,7 @@ test("a ended stream notifies resync and reconnects with growing backoff", async
   await settle();
   assert.equal(fake.openCalls, 2);
   assert.equal(hub.isConnected("local"), true);
+  assert.deepEqual(connection(), [true, false, true], "back: time to refetch");
 
   // Events flow again on the new connection.
   fake.streams[1].emitLine(startEvent("ctr-9", "web"));
