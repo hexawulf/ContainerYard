@@ -147,7 +147,7 @@ export function LogView({
                       type="button"
                       aria-label={isExpanded ? "Collapse JSON line" : "Expand JSON line"}
                       aria-expanded={isExpanded}
-                      className="shrink-0 mt-0.5 text-muted-foreground hover:text-foreground"
+                      className="shrink-0 -m-1.5 inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground"
                       onClick={() => toggleExpanded(virtualRow.index)}
                     >
                       {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
