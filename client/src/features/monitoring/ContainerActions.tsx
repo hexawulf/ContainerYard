@@ -129,8 +129,19 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
       flip,
     });
     setOpen(true);
-    requestAnimationFrame(() => focusItem(0));
   };
+
+  // Focus the first item once the menu has committed. Scheduling this with
+  // requestAnimationFrame at open time raced React's commit on a busy main
+  // thread (page load): the frame could run before the portal mounted,
+  // focusItem found no items and focus stayed on the button — the menu was
+  // open with nothing focused. An effect runs after the commit, so the items
+  // always exist.
+  useEffect(() => {
+    if (!open) return;
+    const items = menuRef.current?.querySelectorAll<HTMLButtonElement>("[role='menuitem']");
+    if (items && items.length > 0) items[0].focus();
+  }, [open]);
 
   // Close on outside pointer down, scroll and resize while open.
   useEffect(() => {

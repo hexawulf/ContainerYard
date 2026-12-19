@@ -10,7 +10,9 @@ import { useState, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
 import {
   buildMetricsExportPath,
+  buildMetricsFirstPath,
   buildMetricsHistoryPath,
+  emptyHistoryMessage,
   toHistoricalChartPoints,
   type HistoricalMetricsRow,
   type MetricsTimeRange,
@@ -32,13 +34,33 @@ export function HistoricalMetricsChart({
   const [metricView, setMetricView] = useState<"compute" | "io">("compute");
   const { toast } = useToast();
 
-  const { data: metricsData, isLoading, error } = useQuery<HistoricalMetricsRow[]>({
+  const { data: metricsData, isLoading, error, refetch } = useQuery<HistoricalMetricsRow[]>({
     queryKey: ["/api/hosts", hostId, "containers", containerId, "metrics", "history", { days: timeRange }],
     queryFn: async () => {
       const res = await apiFetch(buildMetricsHistoryPath(hostId, containerId, timeRange));
       return (await res.json()) as HistoricalMetricsRow[];
     },
     enabled: Boolean(hostId && containerId),
+  });
+
+  const chartData = useMemo(
+    () => toHistoricalChartPoints(metricsData, timeRange),
+    [metricsData, timeRange],
+  );
+
+  // B7: an empty chart says WHY it is empty. The server reports historical
+  // metrics as unavailable without a database (runtime-config); with a
+  // database an empty range asks for the first hourly row ever recorded, so
+  // the message can say when data starts.
+  const dbAvailable = window.__CY_FEATURES__?.historicalMetrics !== false;
+  const isEmpty = !isLoading && !error && chartData.length === 0;
+  const firstRowQuery = useQuery<{ firstAggregatedAt: string | null }>({
+    queryKey: ["/api/hosts", hostId, "containers", containerId, "metrics", "history", "first"],
+    queryFn: async () => {
+      const res = await apiFetch(buildMetricsFirstPath(hostId, containerId));
+      return (await res.json()) as { firstAggregatedAt: string | null };
+    },
+    enabled: isEmpty && dbAvailable && Boolean(hostId && containerId),
   });
 
   const exportMutation = useMutation({
@@ -77,11 +99,6 @@ export function HistoricalMetricsChart({
     },
   });
 
-  const chartData = useMemo(
-    () => toHistoricalChartPoints(metricsData, timeRange),
-    [metricsData, timeRange],
-  );
-
   const hasIoData = useMemo(
     () =>
       chartData.some(
@@ -96,13 +113,13 @@ export function HistoricalMetricsChart({
 
   if (isLoading) {
     return (
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden">
+        <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
           <CardTitle className="text-lg">Historical Metrics</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="h-[300px] flex items-center justify-center">
-            <p className="text-sm text-muted-foreground">Loading historical metrics...</p>
+            <p className="text-sm text-muted-foreground">Loading historical metrics…</p>
           </div>
         </CardContent>
       </Card>
@@ -111,28 +128,39 @@ export function HistoricalMetricsChart({
 
   if (error) {
     return (
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden">
+        <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
           <CardTitle className="text-lg">Historical Metrics</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-[300px] flex items-center justify-center">
-            <p className="text-sm text-destructive">Failed to load historical metrics</p>
+          <div className="h-[300px] flex flex-col items-center justify-center gap-3 px-4 text-center">
+            <p className="text-sm text-muted-foreground" data-testid="history-error">
+              {emptyHistoryMessage({ dbAvailable, error: true })}
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
           </div>
         </CardContent>
       </Card>
     );
   }
 
-  if (!Array.isArray(chartData) || !chartData.length) {
+  if (chartData.length === 0) {
     return (
-      <Card>
-        <CardHeader>
+      <Card className="overflow-hidden">
+        <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
           <CardTitle className="text-lg">Historical Metrics</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-[300px] flex items-center justify-center">
-            <p className="text-sm text-muted-foreground">No historical data available</p>
+          <div className="h-[300px] flex items-center justify-center px-4 text-center">
+            <p className="text-sm text-muted-foreground" data-testid="history-empty">
+              {emptyHistoryMessage({
+                dbAvailable,
+                error: false,
+                firstAggregatedAt: dbAvailable ? firstRowQuery.data?.firstAggregatedAt : null,
+              })}
+            </p>
           </div>
         </CardContent>
       </Card>
@@ -143,7 +171,7 @@ export function HistoricalMetricsChart({
 
   return (
     <Card className="overflow-hidden">
-      <CardHeader className="space-y-3">
+      <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="text-lg truncate" title={`Historical Metrics - ${containerName}`}>
             Historical Metrics - {containerName}

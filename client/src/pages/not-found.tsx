@@ -7,12 +7,12 @@ export default function NotFound() {
   return (
     <div className="flex min-h-[calc(100vh-8rem)] w-full items-center justify-center bg-background px-4 py-12">
       <title>404 - Page Not Found - ContainerYard</title>
-      <Card className="w-full max-w-md border-border/80 shadow-sm">
+      <Card className="w-full max-w-md border-border/80">
         <CardContent className="pt-6 text-center space-y-4">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-            <AlertCircle className="h-6 w-6 text-destructive" />
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card">
+            <AlertCircle className="h-6 w-6 text-status-danger" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             404 - Page Not Found
           </h1>
           <p className="text-sm text-muted-foreground">

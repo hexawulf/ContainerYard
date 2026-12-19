@@ -58,6 +58,24 @@ router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, 
   }
 });
 
+// First hourly row ever recorded for a container. The history chart asks for
+// it only when the requested range is empty, so it can say when data starts
+// instead of showing a bare "no data".
+router.get("/:hostId/containers/:containerId/metrics/history/first", async (req, res, next) => {
+  if (!prisma) return res.json({ firstAggregatedAt: null });
+  try {
+    const { hostId, containerId } = req.params;
+    const first = await prisma.containerMetricsHourly.findFirst({
+      where: { hostId, containerId },
+      orderBy: { aggregatedAt: "asc" },
+      select: { aggregatedAt: true },
+    });
+    res.json({ firstAggregatedAt: first ? first.aggregatedAt.toISOString() : null });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Get aggregated metrics summary for all containers
 router.get("/:hostId/metrics/export/csv", async (req, res, next) => {
   try {

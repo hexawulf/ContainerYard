@@ -4,12 +4,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StatusPill } from "@/components/StatusPill";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import Logo from "@/components/Logo";
 import { useTheme } from "@/components/theme-provider";
-import DirectionA from "@/pages/styleguide/DirectionA";
-import DirectionAScreens from "@/pages/styleguide/DirectionAScreens";
-import DirectionB from "@/pages/styleguide/DirectionB";
-import DirectionBScreens from "@/pages/styleguide/DirectionBScreens";
+
+/**
+ * /styleguide shows the design system AS BUILT (7.0, direction B): the real
+ * tokens, buttons, status pills, cards, the table pattern and the empty /
+ * loading / error states the app uses. The two 7.0 proposal mockups that
+ * lived here during the design phase are gone; the approved look they led to
+ * is what the app renders today. Every sample on this page is synthetic.
+ */
 
 const TOKEN_SWATCHES = [
   { name: "background", className: "bg-background text-foreground border" },
@@ -18,6 +24,13 @@ const TOKEN_SWATCHES = [
   { name: "primary", className: "bg-primary text-primary-foreground" },
   { name: "secondary", className: "bg-secondary text-secondary-foreground" },
   { name: "destructive", className: "bg-destructive text-destructive-foreground" },
+];
+
+const STATUS_TOKENS = [
+  { name: "status-running", className: "bg-status-running" },
+  { name: "status-warning", className: "bg-status-warning" },
+  { name: "status-danger", className: "bg-status-danger" },
+  { name: "status-info", className: "bg-status-info" },
 ];
 
 const StyleGuidePage: React.FC = () => {
@@ -31,7 +44,9 @@ const StyleGuidePage: React.FC = () => {
           <div>
             <h1 className="text-display">Style Guide</h1>
             <p className="text-muted-foreground mt-1 text-sm">
-              ContainerYard design system tokens, typography, log severity colors, and dual-theme surface previews.
+              The ContainerYard design system as built: tokens, buttons, status pills, cards, the table pattern and
+              the empty, loading and error states. Use the theme buttons to see every sample in light and dark;
+              light stays the default.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -58,95 +73,6 @@ const StyleGuidePage: React.FC = () => {
           </div>
         </div>
 
-        {/* 7.0 design proposal: two directions inside today's layout */}
-        <section className="space-y-6 rounded-lg border border-primary/30 bg-primary/5 p-4 sm:p-6">
-          <div className="space-y-2">
-            <h2 className="text-heading">7.0 design proposal — two directions</h2>
-            <p className="max-w-3xl text-sm text-muted-foreground">
-              Two directions for the 7.0 refresh, both inside today's layout (sticky top bar, title row, three summary
-              cards, two columns, logs drawer, Host Logs page). Every name on this page is synthetic. Use the theme
-              buttons above to see every mock in light and dark; light stays the default. The full spec, the defect
-              list and the computed contrast tables are in <code className="font-mono text-xs">docs/design/7.0-spec.md</code>.
-            </p>
-            <div className="grid gap-3 pt-2 sm:grid-cols-2">
-              <div className="rounded-md border border-card-border bg-card p-3">
-                <p className="text-sm font-semibold">Direction A — Operations console</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Dense and utilitarian: 13 px base, monospace numbers, one-row toolbar, status as a colored left border
-                  plus an outline pill, actions collapsed into a menu. Closer to a terminal than to a marketing page.
-                </p>
-              </div>
-              <div className="rounded-md border border-card-border bg-card p-3">
-                <p className="text-sm font-semibold">Direction B — Calm cards</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Spacious and guided: 14 px base, sentence-case labels, one clear number per card, meters instead of raw
-                  numbers, and a next step in every empty, error and offline state.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2 border-t border-primary/20 pt-4">
-            <h3 className="text-lg font-semibold">Direction A — Operations console</h3>
-            <DirectionA />
-            <DirectionAScreens />
-          </div>
-
-          <div className="space-y-2 border-t border-primary/20 pt-4">
-            <h3 className="text-lg font-semibold">Direction B — Calm cards</h3>
-            <DirectionB />
-            <DirectionBScreens />
-          </div>
-        </section>
-
-        {/* Dual-Theme Comparison */}
-        <section className="space-y-4">
-          <h2 className="text-heading">Dual-Theme Preview (Light Default + Dark)</h2>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Light Surface Preview */}
-            <div className="light rounded-lg border border-[hsl(214,28%,86%)] bg-[hsl(210,33%,99%)] p-6 text-[hsl(222,47%,11%)] shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[hsl(215,22%,36%)]">
-                  Light Mode (:root default)
-                </span>
-                <span className="rounded border border-[hsl(142,72%,29%)]/30 bg-[hsl(142,72%,29%)]/10 px-2 py-0.5 text-xs font-medium text-[hsl(142,72%,29%)]">
-                  running
-                </span>
-              </div>
-              <div className="rounded-md border border-[hsl(214,32%,89%)] bg-white p-4 space-y-2">
-                <div className="font-semibold text-sm">api-gateway (edge-01)</div>
-                <div className="font-mono text-xs space-y-1">
-                  <div className="text-[hsl(201,90%,34%)]">INFO  07:14:02 Ready on port 5008</div>
-                  <div className="text-[hsl(32,95%,33%)]">WARN  07:14:05 Memory usage above 80%</div>
-                  <div className="text-[hsl(0,78%,44%)]">ERROR 07:14:09 Upstream timeout (502)</div>
-                  <div className="text-[hsl(268,70%,46%)]">DEBUG 07:14:10 Health probe succeeded</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Dark Surface Preview */}
-            <div className="dark rounded-lg border border-[hsl(220,15%,20%)] bg-[hsl(222,24%,7%)] p-6 text-[hsl(210,25%,96%)] shadow-sm space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[hsl(215,16%,72%)]">
-                  Dark Mode (.dark)
-                </span>
-                <span className="rounded border border-[hsl(142,70%,55%)]/30 bg-[hsl(142,70%,55%)]/10 px-2 py-0.5 text-xs font-medium text-[hsl(142,70%,55%)]">
-                  running
-                </span>
-              </div>
-              <div className="rounded-md border border-[hsl(220,16%,18%)] bg-[hsl(222,21%,10%)] p-4 space-y-2">
-                <div className="font-semibold text-sm">api-gateway (edge-01)</div>
-                <div className="font-mono text-xs space-y-1">
-                  <div className="text-[hsl(199,92%,62%)]">INFO  07:14:02 Ready on port 5008</div>
-                  <div className="text-[hsl(38,95%,60%)]">WARN  07:14:05 Memory usage above 80%</div>
-                  <div className="text-[hsl(0,86%,68%)]">ERROR 07:14:09 Upstream timeout (502)</div>
-                  <div className="text-[hsl(272,76%,72%)]">DEBUG 07:14:10 Health probe succeeded</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* Semantic Color Swatches */}
         <section className="space-y-4">
           <h2 className="text-heading">Semantic Tokens</h2>
@@ -160,16 +86,30 @@ const StyleGuidePage: React.FC = () => {
               </div>
             ))}
           </div>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {STATUS_TOKENS.map((swatch) => (
+              <div key={swatch.name} className="flex items-center gap-2 rounded-lg border border-border/80 p-3 text-xs font-mono">
+                <span className={`h-3 w-3 rounded-full ${swatch.className}`} aria-hidden="true" />
+                --{swatch.name}
+              </div>
+            ))}
+          </div>
         </section>
 
-        {/* Status & Log Severity Badges */}
+        {/* Status pills and log severity colours, as the app renders them */}
         <section className="space-y-4">
-          <h2 className="text-heading">Status &amp; Log Level Tokens</h2>
+          <h2 className="text-heading">Status Pills &amp; Log Levels</h2>
+          <p className="text-sm text-muted-foreground max-w-3xl">
+            Container and stack states render as outline pills — a dot plus the word in the status colour, no tint
+            fill. Log severity uses the --log-* text colours.
+          </p>
           <div className="flex flex-wrap gap-3 items-center">
-            <StatusPill tone="running" label="running / healthy" />
-            <StatusPill tone="warning" label="restarting / warning" />
-            <StatusPill tone="danger" label="unhealthy / error" />
-            <StatusPill tone="neutral" label="stopped / exited" />
+            <StatusPill tone="running" label="running" />
+            <StatusPill tone="running" label="healthy" />
+            <StatusPill tone="warning" label="restarting" />
+            <StatusPill tone="danger" label="unhealthy" />
+            <StatusPill tone="info" label="paused" />
+            <StatusPill tone="neutral" label="exited" />
             <span className="font-mono text-xs font-semibold log-info">INFO</span>
             <span className="font-mono text-xs font-semibold log-warn">WARN</span>
             <span className="font-mono text-xs font-semibold log-error">ERROR</span>
@@ -195,39 +135,120 @@ const StyleGuidePage: React.FC = () => {
         {/* Buttons */}
         <section className="space-y-4">
           <h2 className="text-heading">Buttons</h2>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 items-center">
             <Button>Primary</Button>
             <Button variant="secondary">Secondary</Button>
             <Button variant="destructive">Destructive</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>
+            <Button size="sm" variant="outline">Small outline</Button>
+            <Button size="sm" disabled>Disabled</Button>
           </div>
         </section>
 
-        {/* Cards */}
+        {/* Cards, with the header padding the app uses */}
         <section className="space-y-4">
           <h2 className="text-heading">Cards</h2>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <CardTitle>Card Title</CardTitle>
-                <CardDescription>Elevated surface with crisp 1px border</CardDescription>
+            <Card className="overflow-hidden">
+              <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
+                <CardTitle className="text-lg">Card title</CardTitle>
+                <CardDescription>One clear number per card</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-semibold tracking-tight">8 of 23</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">containers running</p>
+              </CardContent>
+            </Card>
+            <Card className="overflow-hidden">
+              <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
+                <CardTitle className="text-base">Compact card</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-muted-foreground">
+                Calm surfaces, crisp 1px borders, WCAG AA contrast in both themes.
+              </CardContent>
+            </Card>
+          </div>
+        </section>
+
+        {/* The table pattern of the container list */}
+        <section className="space-y-4">
+          <h2 className="text-heading">Table</h2>
+          <Card className="overflow-hidden">
+            <Table className="w-full table-fixed">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="px-3 h-9">Name</TableHead>
+                  <TableHead className="px-2 h-9 w-[120px]">Status</TableHead>
+                  <TableHead className="px-3 h-9 w-[96px] text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow className="h-14 border-l-2 border-l-transparent">
+                  <TableCell className="px-2 py-1 sm:px-3">
+                    <div className="font-medium text-sm leading-5 truncate">api-gateway</div>
+                    <div className="text-xs leading-4 text-muted-foreground truncate">example/api:1.4</div>
+                  </TableCell>
+                  <TableCell className="px-1 py-1 sm:px-2">
+                    <StatusPill tone="running" label="running" />
+                  </TableCell>
+                  <TableCell className="px-2 py-1 sm:px-3 text-right text-xs text-muted-foreground">···</TableCell>
+                </TableRow>
+                <TableRow className="h-14 border-l-2 border-l-primary bg-primary/5 dark:bg-primary/10">
+                  <TableCell className="px-2 py-1 sm:px-3">
+                    <div className="font-medium text-sm leading-5 truncate">worker-queue</div>
+                    <div className="text-xs leading-4 text-muted-foreground truncate">example/worker:2.1</div>
+                  </TableCell>
+                  <TableCell className="px-1 py-1 sm:px-2">
+                    <StatusPill tone="warning" label="restarting" />
+                  </TableCell>
+                  <TableCell className="px-2 py-1 sm:px-3 text-right text-xs text-muted-foreground">···</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </Card>
+          <p className="text-sm text-muted-foreground max-w-3xl">
+            Rows keep a fixed height so the list scroll window is an exact multiple of it; the selected row keeps the
+            same text x position as every other row.
+          </p>
+        </section>
+
+        {/* Empty, loading and error states, as the app renders them */}
+        <section className="space-y-4">
+          <h2 className="text-heading">States</h2>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <Card className="overflow-hidden">
+              <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
+                <CardTitle className="text-base">Empty</CardTitle>
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground">
-                  This is the content of the card. It adapts cleanly between light and dark themes.
+                  No containers match the current filters.
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  An empty state says why it is empty and what to do next.
                 </p>
               </CardContent>
             </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>Another Card</CardTitle>
-                <CardDescription>Secondary information panel</CardDescription>
+            <Card className="overflow-hidden">
+              <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
+                <CardTitle className="text-base">Loading</CardTitle>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-2">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-4 w-2/3" />
+              </CardContent>
+            </Card>
+            <Card className="overflow-hidden">
+              <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
+                <CardTitle className="text-base">Error</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
                 <p className="text-sm text-muted-foreground">
-                  High-signal density with WCAG AA contrast across body and muted text.
+                  Could not load historical metrics. Check the server log, then try again.
                 </p>
+                <Button size="sm" variant="outline">Try again</Button>
               </CardContent>
             </Card>
           </div>

@@ -81,6 +81,7 @@ Combined logs of every container in a stack. Query: `tail` (default `500`, max `
 ## Historical Metrics & Export
 
 - `GET /api/hosts/:hostId/containers/:containerId/metrics/history?days=7` — Hourly rows (`days` clamped to `1..90`); `totalNetworkRx/Tx` and `totalBlockRead/Write` are hourly byte deltas or `null`.
+- `GET /api/hosts/:hostId/containers/:containerId/metrics/history/first` — `{ firstAggregatedAt }`: the ISO time of the first hourly row ever recorded for the container, or `null` when there is none (or no database).
 - `GET /api/hosts/:hostId/containers/:containerId/metrics/export/csv?days=7` — CSV export of one container's hourly metrics.
 - `GET /api/hosts/:hostId/metrics/export/csv?days=7` — CSV export of all containers' hourly metrics for the host.
 

@@ -168,10 +168,10 @@ export default function Login() {
     return (
       <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-4 py-12">
         <title>Login - ContainerYard</title>
-        <Card className="w-full max-w-md border-border/80 shadow-sm">
+        <Card className="w-full max-w-md border-border/80">
           <CardHeader className="space-y-2 text-center">
             <Logo size="lg" className="mx-auto mb-2" />
-            <CardTitle className="text-xl">ContainerYard</CardTitle>
+            <CardTitle className="text-xl font-semibold tracking-tight">ContainerYard</CardTitle>
             <CardDescription>Running in static mode</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -192,7 +192,7 @@ export default function Login() {
   return (
     <div className="flex min-h-[calc(100vh-8rem)] items-center justify-center px-4 py-12">
       <title>Login - ContainerYard</title>
-      <Card className="w-full max-w-md border-border/80 shadow-sm">
+      <Card className="w-full max-w-md border-border/80">
         <CardHeader className="space-y-2 text-center">
           <Logo size="lg" className="mx-auto mb-2" />
           <CardTitle className="text-xl font-semibold tracking-tight">

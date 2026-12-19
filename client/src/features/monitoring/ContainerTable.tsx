@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusPill, containerStatus } from "@/components/StatusPill";
 import {
   Table,
@@ -64,13 +65,71 @@ export function ContainerTable({
   onLogsClick,
   onInspectClick,
 }: ContainerTableProps) {
+  // B7: the window shows 9 rows on a desktop and 7 on a phone, and nothing
+  // used to hint that more rows exist below. A quiet hint now says
+  // "N of M shown" under the window, with a soft edge on the window's bottom
+  // edge; both go away once the list is scrolled to its end. The hint lives
+  // OUTSIDE the scroll window, so the window keeps its exact row multiple
+  // (C4) and the sticky header is untouched.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [hint, setHint] = useState<{ visible: number; total: number } | null>(null);
+
+  const updateHint = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || isLoading || containers.length === 0) {
+      setHint(null);
+      return;
+    }
+    const rows = el.querySelectorAll("tbody tr");
+    if (rows.length === 0) {
+      setHint(null);
+      return;
+    }
+    const headH = el.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    const rowH = rows[0].getBoundingClientRect().height;
+    if (!rowH) {
+      setHint(null);
+      return;
+    }
+    const visible = Math.floor((el.clientHeight - headH) / rowH);
+    const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    if (rows.length <= visible || atEnd) {
+      // Keep the previous state object when nothing changed: a scroll event
+      // must not re-render the whole table (the row menu's focus race depends
+      // on commits staying fast).
+      setHint((prev) => (prev === null ? prev : null));
+      return;
+    }
+    setHint((prev) =>
+      prev && prev.visible === visible && prev.total === rows.length ? prev : { visible: Math.min(visible, rows.length), total: rows.length },
+    );
+  }, [isLoading, containers.length]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    updateHint();
+    // The window can change size without a window resize (layout shifts,
+    // a test shrinking it), so observe the element itself too.
+    const ro = typeof ResizeObserver !== "undefined" && el ? new ResizeObserver(() => updateHint()) : null;
+    if (el && ro) ro.observe(el);
+    window.addEventListener("resize", updateHint);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", updateHint);
+    };
+  }, [updateHint]);
+
   return (
-    <div
-      // Table brings its own overflow box; the header would stick to that one,
-      // which never scrolls, instead of to this window.
-      className="max-h-[372px] sm:max-h-[540px] overflow-y-auto [&>div]:overflow-visible"
-      data-testid="container-list-scroll"
-    >
+    <>
+      <div className="relative">
+        <div
+          ref={scrollRef}
+          onScroll={updateHint}
+          // Table brings its own overflow box; the header would stick to that one,
+          // which never scrolls, instead of to this window.
+          className="max-h-[372px] sm:max-h-[540px] overflow-y-auto [&>div]:overflow-visible"
+          data-testid="container-list-scroll"
+        >
       <Table className="w-full table-fixed">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
@@ -184,7 +243,23 @@ export function ContainerTable({
             );
           })}
         </TableBody>
-      </Table>
-    </div>
+        </Table>
+        </div>
+        {hint && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-card to-transparent"
+          />
+        )}
+      </div>
+      {hint && (
+        <div
+          data-testid="container-list-hint"
+          className="border-t border-border/60 px-3 py-1 text-right text-xs text-muted-foreground"
+        >
+          {hint.visible} of {hint.total} shown
+        </div>
+      )}
+    </>
   );
 }

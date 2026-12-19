@@ -126,7 +126,7 @@ export function UsersTable({
                         <span className="break-all text-xs sm:text-sm">{u.email}</span>
                         {isSelf && (
                           <Badge
-                            variant="secondary"
+                            variant="outline"
                             className="px-1.5 py-0 font-mono text-[10px]"
                             data-testid="badge-current-user"
                           >

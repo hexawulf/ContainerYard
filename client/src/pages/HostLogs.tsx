@@ -14,6 +14,7 @@ import {
   ScrollText,
   Search,
 } from "lucide-react";
+import { StatusPill } from "@/components/StatusPill";
 import { HostLogView } from "@/features/hostlogs/HostLogView";
 import { Link, useLocation } from "wouter";
 import {
@@ -253,7 +254,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
           <section key={group.kind} className="space-y-3">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
-              <Badge variant="secondary">{group.items.length}</Badge>
+              <Badge variant="outline" className="text-xs">{group.items.length}</Badge>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {group.items.map((log) => {
@@ -266,7 +267,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                     key={log.name}
                     className={!log.exists ? "opacity-60" : ""}
                   >
-                    <CardHeader>
+                    <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <KindIcon kind={kind} />
@@ -275,13 +276,9 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                           </CardTitle>
                         </div>
                         {log.exists ? (
-                          <Badge variant="default" className="shrink-0">
-                            Available
-                          </Badge>
+                          <StatusPill tone="running" label="available" className="shrink-0" />
                         ) : (
-                          <Badge variant="secondary" className="shrink-0">
-                            Unavailable
-                          </Badge>
+                          <StatusPill tone="neutral" label="unavailable" className="shrink-0" />
                         )}
                       </div>
                       <CardDescription className="text-sm">
@@ -322,10 +319,10 @@ export default function HostLogs({ hostId }: { hostId: string }) {
       <title>Host Logs - ContainerYard</title>
       <div className="mx-auto max-w-container px-4 sm:px-6 py-6 space-y-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Host Logs</h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              View system and application logs from {hostName}
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Host Logs</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground truncate">
+              System and application logs from {hostName}
             </p>
           </div>
           <Link href="/dashboard">
