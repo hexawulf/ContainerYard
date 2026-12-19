@@ -1,3 +1,4 @@
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/test";
@@ -17,6 +18,50 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
 
 const SERVICES = ["web", "api", "worker", "flaky", "migrate", "burner"];
+
+/** A TCP proxy on a free port of 127.0.0.1 that can be cut and restored. */
+async function startProxy(target: URL) {
+  const open = new Set<net.Socket>();
+  let isCut = false;
+  let refused = 0;
+  const server = net.createServer((client) => {
+    if (isCut) {
+      refused += 1;
+      client.destroy();
+      return;
+    }
+    const upstream = net.connect(Number(target.port), target.hostname);
+    for (const [a, b] of [[client, upstream], [upstream, client]]) {
+      open.add(a);
+      a.pipe(b);
+      a.on("error", () => b.destroy());
+      a.on("close", () => {
+        open.delete(a);
+        b.destroy();
+      });
+    }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as net.AddressInfo;
+  const cut = () => {
+    isCut = true;
+    const count = open.size;
+    for (const s of open) s.destroy();
+    return count;
+  };
+  return {
+    url: `http://127.0.0.1:${port}`,
+    cut,
+    restore: () => {
+      isCut = false;
+    },
+    refused: () => refused,
+    close: () => {
+      cut();
+      return new Promise((resolve) => server.close(resolve));
+    },
+  };
+}
 
 async function openApiLogs(page: import("@playwright/test").Page) {
   await page.goto("/dashboard");
@@ -95,46 +140,37 @@ test.describe("log viewer (7.0)", () => {
     await expect(jsonLine.locator("pre")).toHaveCount(0);
   });
 
-  test("a cut stream reconnects with a visible state and resumes without doubled lines", async ({ page }) => {
-    const { drawer } = await openApiLogs(page);
+  test("a cut connection shows its state, then the tail resumes without doubled lines", async ({ browser, baseURL }) => {
+    // The page runs behind a proxy of this test. Cutting it drops the open
+    // stream and refuses every request, like a restart of the server does.
+    const proxy = await startProxy(new URL(baseURL!));
+    const context = await browser.newContext({ baseURL: proxy.url, storageState: path.join(__dirname, ".auth", "admin.json") });
+    try {
+      const page = await context.newPage();
+      const { drawer } = await openApiLogs(page);
+      const state = drawer.getByTestId("stream-state");
+      const lines = () => drawer.getByTestId("log-line").allInnerTexts();
+      await drawer.getByRole("button", { name: "Go Live" }).click();
+      await expect(state).toContainText("Live", { timeout: 15000 });
+      await expect.poll(async () => (await lines()).length, { timeout: 15000 }).toBeGreaterThan(0);
 
-    await drawer.getByRole("button", { name: "Go Live" }).click();
-    await expect(drawer.getByTestId("stream-state")).toContainText("Live", { timeout: 15000 });
-    await expect
-      .poll(async () => (await drawer.getByTestId("log-line").count()) > 0, { timeout: 15000 })
-      .toBe(true);
+      expect(proxy.cut(), "open connections dropped").toBeGreaterThan(0);
+      await expect(state).toContainText("Reconnecting", { timeout: 5000 });
+      // Several attempts must fail before the server is back.
+      await expect.poll(() => proxy.refused(), { timeout: 15000 }).toBeGreaterThan(3);
+      const last = (await lines()).at(-1);
+      proxy.restore();
+      await expect(state).toContainText("Live", { timeout: 40000 });
 
-    // Cut the stream and prove the block took effect.
-    let blocked = 0;
-    await page.route("**/logs/stream?*", async (route) => {
-      blocked++;
-      await route.abort();
-    });
-    // Force a reconnect by re-toggling live off/on is not needed: the abort
-    // only affects NEW requests, so trigger one by changing the grep (new URL).
-    await drawer.getByLabel("Search (grep)").fill("request");
-    await expect
-      .poll(async () => blocked, { message: "stream request must actually be blocked", timeout: 15000 })
-      .toBeGreaterThan(0);
-
-    // The visible state shows the reconnect backoff.
-    await expect(drawer.getByTestId("stream-state")).toContainText("Reconnecting", { timeout: 15000 });
-
-    // Restore the stream: the tail resumes.
-    await page.unroute("**/logs/stream?*");
-    await expect(drawer.getByTestId("stream-state")).toContainText("Live", { timeout: 60000 });
-
-    // No doubled lines: every rendered line text is unique (docker lines carry
-    // timestamps, so a replayed tail would produce exact duplicates).
-    await expect
-      .poll(
-        async () => {
-          const texts = await drawer.getByTestId("log-line").allInnerTexts();
-          return texts.length > 0 && new Set(texts).size === texts.length;
-        },
-        { message: "no doubled lines after reconnect", timeout: 20000 },
-      )
-      .toBe(true);
+      // New lines arrive, and no line is there twice: Docker lines carry a
+      // timestamp, so a repeated block would give exact duplicates.
+      await expect.poll(async () => (await lines()).at(-1), { timeout: 20000 }).not.toBe(last);
+      const texts = await lines();
+      expect(new Set(texts).size).toBe(texts.length);
+    } finally {
+      await context.close();
+      await proxy.close();
+    }
   });
 
   test("large tails stay virtualized: the DOM holds only the visible window", async ({ page }) => {

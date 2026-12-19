@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   appendLogLines,
   createLogBatcher,
+  createReplayFilter,
   MAX_LOG_BUFFER_LINES,
 } from "../../src/lib/logBuffer";
 
@@ -77,4 +78,44 @@ test("createLogBatcher respects maxPending cap when paused/backpressured", () =>
   }
   scheduled[0]();
   assert.deepEqual(flushes, [["l-7", "l-8", "l-9"]]);
+});
+
+test("createReplayFilter: equal lines are kept, only the block sent again after a reconnect is dropped", () => {
+  let now = 0;
+  const filter = createReplayFilter(() => now);
+  const show = (lines: string[]) => lines.filter((l) => filter.accept(l));
+  assert.deepEqual(show(["ping", "ping", "ping", "up"]), ["ping", "ping", "ping", "up"]);
+
+  // The server sends its last three lines again, then new ones, one of them equal to an old line.
+  filter.reconnected();
+  assert.deepEqual(show(["ping", "ping", "up", "new", "ping"]), ["new", "ping"]);
+
+  // Nothing is dropped once the replay is over, even if no new line marked its end.
+  filter.reconnected();
+  assert.deepEqual(show(["new", "ping"]), []);
+  now += 3000;
+  assert.deepEqual(show(["ping", "ping"]), ["ping", "ping"]);
+
+  // So many new lines during the cut that the old ones are gone: all are shown.
+  filter.reconnected();
+  assert.deepEqual(show(["x1", "x2", "ping"]), ["x1", "x2", "ping"]);
+});
+
+test("createLogBatcher: flush delivers at once and leaves nothing for the next frame", () => {
+  const frames: Array<() => void> = [];
+  const cancelled: number[] = [];
+  const batches: string[][] = [];
+  const batcher = createLogBatcher(
+    (batch) => batches.push(batch),
+    (cb) => frames.push(cb),
+    (id) => cancelled.push(id),
+  );
+  batcher.push("a");
+  batcher.push("b");
+  batcher.flush();
+  assert.deepEqual(batches, [["a", "b"]]);
+  assert.deepEqual(cancelled, [1]);
+  batcher.flush();
+  batcher.dispose();
+  assert.equal(batches.length, 1);
 });
