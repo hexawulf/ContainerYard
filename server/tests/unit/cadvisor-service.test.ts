@@ -180,6 +180,52 @@ test("endpoint probing: falls through to the API version that answers, then reme
   assert.deepEqual(s.hits.slice(4), ["GET /api/v2.0/subcontainers"], "no second probe");
 });
 
+/** Like the real server: 60 samples for a GET, `num_stats` for a POST. */
+async function sampling(postStatus = 200) {
+  const asked: string[] = [];
+  const samples = Array.from({ length: 60 }, (_, i) => sample(i * 1000, i * 5e8, { memory: { working_set: i } }));
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const part of req) body += part;
+    if (req.method === "HEAD") return void res.writeHead(200).end();
+    if (req.method === "POST" && postStatus !== 200) {
+      asked.push(`POST ${postStatus}`);
+      return void res.writeHead(postStatus).end();
+    }
+    const count = req.method === "POST" ? (JSON.parse(body) as { num_stats: number }).num_stats : 60;
+    asked.push(`${req.method} ${count}`);
+    const list = [{ name: V1_PATH, aliases: ["plex"], spec: {}, stats: samples.slice(-count) }];
+    res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(list));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  open.push({ base, hits: asked, close: () => new Promise<void>((r) => server.close(() => r())) });
+  return { base, asked };
+}
+
+test("only the two samples in use are requested, for the list and the summary", async (t) => {
+  quiet(t);
+  const s = await sampling();
+  const host = cadHost(s.base, "slow-link");
+  const [entry] = await getCadvisorService(host)!.listContainerStats(host);
+  assert.equal(entry.stats.cpuPercent, 50);
+  assert.equal(entry.stats.memoryUsage, 59, "the newest sample");
+  assert.equal((await hostSummary(s.base)).memUsed, 59);
+  assert.deepEqual(s.asked, ["POST 2", "POST 2"]);
+});
+
+test("a server that refuses POST is read with GET, and not asked by POST again", async (t) => {
+  quiet(t);
+  for (const status of [400, 403, 405, 501]) {
+    const s = await sampling(status);
+    const host = cadHost(s.base, `get-only-${status}`);
+    const svc = getCadvisorService(host)!;
+    assert.equal((await svc.listContainerStats(host))[0].stats.cpuPercent, 50);
+    await svc.listContainerStats(host);
+    assert.deepEqual(s.asked, [`POST ${status}`, "GET 60", "GET 60"]);
+  }
+});
+
 test("errors: 404 everywhere → 502 CADVISOR_ENDPOINT_NOT_FOUND, without the internal URL", async (t) => {
   quiet(t);
   const s = await started(() => [404]);

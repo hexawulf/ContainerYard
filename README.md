@@ -20,7 +20,7 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v7.0.0)
+## ✨ Highlights (v7.0.1)
 
 | Area | Capabilities |
 |---|---|
@@ -101,7 +101,7 @@ docker compose up -d
 
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
 - `docker/entrypoint.sh` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.0.0`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
+- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.0.1`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development

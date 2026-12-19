@@ -39,7 +39,7 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
 
 | Tag | Meaning |
 | --- | --- |
-| `7.0.0` | Exact release (recommended for production; pin it) |
+| `7.0.1` | Exact release (recommended for production; pin it) |
 | `7.0` | Latest patch of the 7.0 line |
 | `latest` | Most recent stable release |
 

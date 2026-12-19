@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.0.1] - 2026-12-19
+
+### Fixed
+- **cAdvisor hosts on a slow link no longer time out.** The app asked for about 60 samples per container and used two. It now asks for two, which makes the answer about seven times smaller. A server or proxy that refuses the request is read as before.
+
 ## [7.0.0] - 2026-12-19
 
 ### Security
