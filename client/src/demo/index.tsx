@@ -135,7 +135,7 @@ export function mountDemo(root: HTMLElement, world?: DemoWorld): void {
   // The demo has no server behind it: when the browser (or the machine) goes
   // offline after the page has loaded, the demo goes on, so the query layer
   // must not follow the browser's online state.
-  onlineManager.setEventListener(() => {});
+  onlineManager.setEventListener(() => () => {});
   onlineManager.setOnline(true);
   createRoot(root).render(
     <ErrorBoundary>
