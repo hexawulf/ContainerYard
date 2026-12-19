@@ -16,6 +16,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **After a confirmed delete the keyboard focus no longer falls to the page.** When the button that opened the dialog is gone by the time it closes (its row was removed), the focus now lands in the main region.
 - **A 90-day history request no longer loads the whole window in one query.** The rows are read and sent one day at a time, like the CSV/JSON exports; the answer is unchanged.
 - **The live rate tiles no longer show NaN after a container stop or restart.** A counter reset (which Docker also does on restart) is now read as 0 instead of a negative rate, and the demo keeps a stopped container's counters at their stop-time values.
+- **The demo now answers like the real app.** Stack actions and stack logs in `/demo` work (the routes never matched before), removing a running container succeeds like the server's force remove, pausing a stopped container answers 409 like Docker, a start of a previously-run container counts as a restart, failed actions appear in the activity feed, and alert rules compare values numerically like the worker. A paused container keeps its memory, a second acknowledge answers 409, and the channel "Test" button no longer claims a notification was sent in the demo.
+- **A database error on the first 90-day history chunk answers 500 again** instead of a 200 with a truncated body; the chunked read still saves memory.
+- **Unknown addresses below `/demo` answer 404 with the demo page shell** (canonical `/demo`), not the landing shell, and encoded traversal in the host segment is rejected.
+- **The network ESLint rule can no longer be bypassed** by aliasing (`const f = window.fetch`), `window['fetch']`, `sendBeacon`, `XMLHttpRequest`, `new window.EventSource` or `href={'/api/...'}`; the bundle budget and the demo E2E test now fail if demo code lands in the normal bundles.
 
 ## [7.0.1] - 2026-12-19
 
