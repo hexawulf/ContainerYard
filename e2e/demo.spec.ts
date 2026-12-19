@@ -383,6 +383,21 @@ test.describe("demo contract: same fields and types as the real API", () => {
    */
   const MAP_FIELDS = new Set(["labels", "byContainer", "attributes"]);
 
+  /**
+   * One value that stands for the same field of several rows. Docker lists the
+   * containers in the order they were created, so the first row can be a stopped
+   * one without an address: a field only counts as null when it is null in every row.
+   */
+  function merged(values: unknown[]): unknown {
+    const set = values.filter((v) => v !== null && v !== undefined);
+    if (set.length === 0) return null;
+    if (set.every(Array.isArray)) return set.flat();
+    if (!set.every((v) => typeOf(v) === "object")) return set[0];
+    const rows = set as Array<Record<string, unknown>>;
+    const keys = new Set(rows.flatMap((row) => Object.keys(row)));
+    return Object.fromEntries([...keys].map((k) => [k, merged(rows.map((row) => row[k]))]));
+  }
+
   function compare(real: unknown, demo: unknown, path: string, errors: string[]) {
     const seg = path.split(".").pop()!;
     if (real === null || demo === null) {
@@ -397,7 +412,7 @@ test.describe("demo contract: same fields and types as the real API", () => {
         errors.push(`${path}: real is array, demo is ${typeOf(demo)}`);
         return;
       }
-      if (real.length && demo.length) compare(real[0], demo[0], `${path}[0]`, errors);
+      if (real.length && demo.length) compare(merged(real), merged(demo), `${path}[]`, errors);
       return;
     }
     if (typeOf(real) !== typeOf(demo)) {
