@@ -109,3 +109,40 @@ export interface NormalizedStats {
   netTx: number;
   ts: string;
 }
+
+/** One line of the disk usage card. Sizes are bytes. */
+export interface DiskUsageEntry {
+  total: number;
+  /** In use: images with a container, running containers, mounted volumes. Null when Docker does not say. */
+  active: number | null;
+  size: number;
+  reclaimable: number;
+}
+
+export interface DiskUsage {
+  images: DiskUsageEntry;
+  containers: DiskUsageEntry;
+  volumes: DiskUsageEntry;
+  buildCache: DiskUsageEntry;
+}
+
+/** An image without a name that no container uses. */
+export interface DanglingImage {
+  id: string;
+  createdAt: string;
+  size: number;
+  /** The part of the size that no other image shares; null when Docker does not say. */
+  uniqueSize: number | null;
+}
+
+export interface DanglingImages {
+  /** All of them; `images` holds the oldest ones up to the limit of one clean-up. */
+  total: number;
+  images: DanglingImage[];
+}
+
+export interface ImageCleanupResult {
+  id: string;
+  outcome: "removed" | "skipped" | "failed";
+  reason?: string;
+}

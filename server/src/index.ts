@@ -27,6 +27,7 @@ import { actionsRouter } from "./routes/actions";
 import { bookmarksRouter } from "./routes/bookmarks";
 import { savedSearchesRouter } from "./routes/savedSearches";
 import { auditRouter } from "./routes/audit";
+import { diskRouter } from "./routes/disk";
 import { usersRouter } from "./routes/users";
 import { pruneAudit } from "./services/audit";
 import { pruneMonitoring } from "./services/retention";
@@ -109,6 +110,7 @@ export async function createApp() {
   app.use("/api/hosts", requireAuth, summaryRouter);
   app.use("/api/hosts", requireAuth, eventsRouter);
   app.use("/api/hosts", requireAuth, hostLogsRouter);
+  app.use("/api/hosts", requireAuth, diskRouter);
   app.use(inspectRouter);
   app.use("/api/logs/download", logDownloadRouter); // has its own requireAdmin middleware
   app.use("/api/alerts", requireAuth, alertsRouter);

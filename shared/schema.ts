@@ -137,3 +137,17 @@ export interface AlertRule {
   createdAt: Date;
   updatedAt: Date;
 }
+
+// ==================== Disk clean-up ====================
+
+/** At most this many images per clean-up request, and per preview. */
+export const IMAGE_CLEANUP_MAX = 100;
+
+/** The exact image ids to remove: full ids only, never a name, a tag or a prefix. */
+export const imageCleanupSchema = z.object({
+  ids: z
+    .array(z.string().regex(/^sha256:[a-f0-9]{64}$/, "Invalid image id"))
+    .min(1)
+    .max(IMAGE_CLEANUP_MAX)
+    .refine((ids) => new Set(ids).size === ids.length, "Duplicate image id"),
+}).strict();
