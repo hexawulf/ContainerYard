@@ -39,29 +39,6 @@ const statsOf = (page: Page) =>
 /** JS chunk urls requested by the first /demo load (filled by the pages test). */
 let collectedDemoJs: string[] = [];
 
-/** Demo-side contract answers, filled on the already-loaded tab of the tabs test. */
-const demoContractEndpoints = [
-  "/api/hosts",
-  "/api/hosts/local/containers",
-  "/api/hosts/local/summary",
-  "/api/hosts/local/stacks",
-  "/api/hosts/nas/containers",
-  "/api/hosts/local/events?limit=5",
-  "/api/hosts/local/logs",
-  "/api/hosts/local/disk",
-  "/api/hosts/local/images/dangling",
-  "/api/alerts/rules",
-  "/api/alerts/channels",
-  "/api/alerts/history",
-  "/api/audit",
-  "/api/bookmarks",
-  "/api/saved-searches",
-  "/api/users",
-  "/api/auth/me",
-  "/api/health",
-];
-const demoContractAnswers: Record<string, unknown> = {};
-
 function watchNetwork(page: Page, wrong: string[]) {
   page.on("request", (r) => {
     const u = new URL(r.url());
@@ -305,6 +282,9 @@ test.describe("demo actions and stream limits (§5)", () => {
     const ctx = await browser.newContext({ baseURL: BASE, storageState: ADMIN });
     const a = await ctx.newPage();
     const b = await ctx.newPage();
+    // Tall enough to show the row: the menu closes on every scroll, and at
+    // 1280x720 the click itself scrolls the row into view first.
+    await a.setViewportSize({ width: 1440, height: 900 });
     await a.goto("/demo");
     await b.goto("/demo");
     await expect(a.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
@@ -316,15 +296,6 @@ test.describe("demo actions and stream limits (§5)", () => {
     if (await confirm.count()) await confirm.click();
     await expect(rowA).toContainText("exited", { timeout: 15000 });
     await expect(b.locator("tr", { hasText: "shop-db-1" }).first()).toContainText("running");
-    // collect the demo-side contract answers on this already-loaded demo page
-    for (const ep of demoContractEndpoints) {
-      demoContractAnswers[ep] = await b.evaluate(async (url) => {
-        // through the demo transport, not the network
-        const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ status: number; json: unknown }> }).__cyDemoFetch(url);
-        if (r.status >= 400) return { __status: r.status };
-        return r.json;
-      }, ep);
-    }
     await ctx.close();
   });
 
@@ -495,8 +466,17 @@ test.describe("demo contract: same fields and types as the real API", () => {
       }, ep);
     }
 
-    // demo answers were collected on an already-loaded demo page (tabs test)
-    const demo: Record<string, unknown> = demoContractAnswers;
+    // The demo answers, through its transport and not the network. Still signed
+    // in, so this page load does not use the anonymous budget either.
+    await page.goto("/demo");
+    await expect(page.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    const demo: Record<string, unknown> = {};
+    for (const ep of demoEndpoints) {
+      demo[ep] = await page.evaluate(async (url) => {
+        const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ status: number; json: unknown }> }).__cyDemoFetch(url);
+        return r.status >= 400 ? { __status: r.status } : r.json;
+      }, ep);
+    }
 
     const errors: string[] = [];
     for (let i = 0; i < realEndpoints.length; i++) {
