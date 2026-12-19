@@ -79,8 +79,10 @@ export function createSpaFallback(distPath: string) {
       status = 404;
     }
 
-    if (status === 200 && isDemoPath(req.path)) {
-      res.status(200).type("html").send(demoHtml);
+    if (isDemoPath(req.path)) {
+      // Every address below /demo — known pages with 200, unknown ones with
+      // 404 — gets the demo shell, so the canonical always points at /demo.
+      res.status(status).type("html").send(demoHtml);
       return;
     }
 

@@ -113,14 +113,16 @@ export function containerDetail(world: DemoWorld, now: number, hostId: string, c
 /** Live stats of one container; the single source for row, cards, detail and chart. */
 export function statsFor(world: DemoWorld, now: number, c: DemoContainer): NormalizedStats {
   const running = c.state === "running";
+  const paused = c.state === "paused";
   const k = hashString(c.name) % 97;
   const t = now / 1000;
   // while stopped the counters stay at their stop-time values, like Docker
   const sinceStart = c.startedAt
     ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000)
     : c.uptimeAtStopSec;
+  // A paused container uses no CPU but keeps its memory, like Docker stats.
   const cpu = running ? Math.max(0.1, c.cpuBase * (1 + wave(t, k))) : 0;
-  const mem = running ? c.memMB * (1 + wave(t / 4, k) / 4) : 0;
+  const mem = running || paused ? c.memMB * (1 + wave(t / 4, k) / 4) : 0;
   return {
     cpuPct: +cpu.toFixed(1),
     memPct: c.limitMB ? +((mem / c.limitMB) * 100).toFixed(1) : 0,
@@ -173,7 +175,7 @@ export interface DemoHostSummary {
 export function summaryFor(world: DemoWorld, now: number, hostId: string): DemoHostSummary {
   const rows = hostId === DEMO_HOST_NAS
     ? world.nas.map((c) => ({ name: c.name, id: c.id, state: "running", s: nasStats(world, now, c) }))
-    : world.containers.filter((c) => c.state === "running").map((c) => ({ name: c.name, id: c.id, state: c.state, s: statsFor(world, now, c) }));
+    : world.containers.filter((c) => c.state === "running" || c.state === "paused").map((c) => ({ name: c.name, id: c.id, state: c.state, s: statsFor(world, now, c) }));
   const strip = (r: { name: string; id: string; state: string; s: NormalizedStats }) => ({
     name: r.name, id: r.id, state: r.state, cpuPct: r.s.cpuPct, memBytes: r.s.memBytes, memLimit: r.s.memLimitBytes ?? 0,
   });

@@ -154,4 +154,28 @@ describe("createSpaFallback demo routes", () => {
       assert.equal((await get(p)).status, 404);
     });
   }
+
+  test("an unknown /demo address answers 404 with the demo shell, not the landing shell", async () => {
+    const r = await get("/demo/no-such-page");
+    assert.equal(r.status, 404);
+    assert.match(r.body, /<title>ContainerYard demo/);
+    assert.match(r.body, /rel="canonical" href="https:\/\/containeryard\.org\/demo"/);
+    assert.doesNotMatch(r.body, /rel="canonical" href="https:\/\/containeryard\.org\/"/);
+  });
+
+  test("an encoded traversal in the host segment is not a demo route", async () => {
+    // raw request: fetch() would normalize %2e%2e before sending
+    const rawGet = (path: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path, method: "GET" }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    assert.equal(await rawGet("/demo/hosts/..%2flocal/logs"), 404);
+    assert.equal(await rawGet("/demo/hosts/%2e%2e/logs"), 404);
+    assert.equal(await rawGet("/demo/hosts/local/logs"), 200);
+  });
 });

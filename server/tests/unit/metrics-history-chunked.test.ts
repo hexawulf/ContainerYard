@@ -101,3 +101,21 @@ test("GET metrics/history answers 90 days day by day, with the identical answer"
     expected.map((r) => [r.id, r.aggregatedAt.toISOString(), r.avgCpuPercent]),
   );
 });
+
+test("a database error on the first chunk answers 500, not a 200 with a truncated body", async () => {
+  const { prisma } = await import("../../src/db/client");
+  const original = prisma!.containerMetricsHourly.findMany;
+  Object.assign(prisma!.containerMetricsHourly, {
+    findMany: async () => {
+      throw new Error("database is gone");
+    },
+  });
+  try {
+    const res = await fetch(`${base}/api/hosts/local/containers/c1/metrics/history?days=7`);
+    assert.equal(res.status, 500, "the old single-query code answered 500 via next(error)");
+    const body = await res.text();
+    assert.ok(!body.startsWith("["), `no truncated JSON body, got: ${JSON.stringify(body.slice(0, 60))}`);
+  } finally {
+    Object.assign(prisma!.containerMetricsHourly, { findMany: original });
+  }
+});

@@ -90,7 +90,9 @@ test.describe("demo pages, banner, a11y and network", () => {
   test("every demo page loads with the banner, passes axe, and nothing leaves the page", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     page.on("request", (r) => {
-      if (r.url().endsWith(".js")) collectedDemoJs.push(r.url());
+      // Only the demo's own chunks count: shared static files (theme-init.js,
+      // the entry chunk) are loaded by every page by design.
+      if (r.url().endsWith(".js") && /\/assets\/demo-/.test(new URL(r.url()).pathname)) collectedDemoJs.push(r.url());
     });
     for (const [route, ready] of DEMO_PAGES) {
       const wrong = await openDemo(page, route);
@@ -137,9 +139,10 @@ test.describe("demo pages, banner, a11y and network", () => {
     await page.waitForLoadState("networkidle");
     await ctx.close();
 
-    const demoOnly = collectedDemoJs.filter((u) => !normalJs.has(u));
-    expect(demoOnly.length, "the demo loads its own chunk(s)").toBeGreaterThan(0);
-    for (const u of demoOnly) {
+    // Assert over every demo chunk the /demo pages requested: any of them
+    // appearing in the normal pages' request list is a leak.
+    expect(collectedDemoJs.length, "the demo loaded its own chunk(s) on /demo pages").toBeGreaterThan(0);
+    for (const u of collectedDemoJs) {
       expect(normalJs.has(u), `normal pages must not load the demo chunk ${u}`).toBe(false);
     }
   });

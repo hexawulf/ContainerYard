@@ -130,7 +130,7 @@ test("the seeded unhealthy rule fires for monitoring-prometheus-1 with the worke
   answer(w, NOW, "GET", "/api/alerts/history");
   const firing = w.alerts.filter((a) => a.ruleId === 1 && !a.resolvedAt);
   assert.equal(firing.length, 1, "fires once, stays open");
-  assert.equal(firing[0].severity, "critical");
+  assert.equal(firing[0].severity, "warning", "the worker's determineSeverity returns 'warning' for unhealthy");
   assert.match(firing[0].message, /^Alert: Prometheus unhealthy - Container monitoring-prometheus-1 unhealthy is unhealthy \(threshold: == unhealthy\)$/);
 });
 

@@ -141,9 +141,9 @@ export function createWorld(seed: number, now: number): DemoWorld {
     createdAt: ago(now, min),
   });
   const alerts: DemoAlert[] = [
-    al(3, 1, "monitoring-prometheus-1", "unhealthy is unhealthy (threshold: == unhealthy)", "critical", 2, null, null),
+    al(3, 1, "monitoring-prometheus-1", "unhealthy is unhealthy (threshold: == unhealthy)", "warning", 2, null, null),
     al(2, 2, "shop-api-1", `log pattern "payment provider timeout" found 3 times`, "warning", 96, 92, 90),
-    al(1, 3, "shop-worker-1", "cpu_percent is 94.2% (threshold: > 90)", "warning", 1570, 1560, 1541),
+    al(1, 3, "shop-worker-1", "cpu_percent is 94.2% (threshold: > 90)", "critical", 1570, 1560, 1541),
   ];
 
   const au = (id: number, min: number, action: string, target: string | null, hostId: string | null = null): DemoAudit => ({

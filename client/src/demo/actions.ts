@@ -71,7 +71,9 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
   }
   const c = findContainer(world, hostId, containerId);
   if (!c) {
-    return { status: 404, json: { error: `Container ${containerId} not found` } };
+    // The server audits this failure too (routes/actions.ts catch), with the id as target.
+    pushAudit(world, now, `container.${action}`, "failure", containerId, hostId, `Container ${containerId} not found on host ${hostId}`);
+    return { status: 404, json: { error: `Container ${containerId} not found on host ${hostId}` } };
   }
   const iso = new Date(now).toISOString();
   let noop = false;
@@ -79,6 +81,11 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
     case "start":
       if (c.state === "running") noop = true;
       else {
+        // A start of a container that ran before is a restart (restartTracker).
+        if (c.exitedAt !== null) {
+          c.restartCount += 1;
+          world.restarts.push({ containerId: c.id, at: iso });
+        }
         c.state = "running";
         c.startedAt = iso;
         c.exitedAt = null;
@@ -101,26 +108,35 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
     case "restart":
       c.state = "running";
       c.startedAt = iso;
+      c.exitedAt = null;
+      c.exitCode = null;
       c.restartCount += 1;
       world.restarts.push({ containerId: c.id, at: iso });
       break;
     case "pause":
-      if (c.state !== "running") noop = true;
-      else c.state = "paused";
+      // Docker answers 409 when the container is not running; the route turns
+      // that into 409 "Cannot pause <name>: <reason>".
+      if (c.state !== "running") {
+        pushAudit(world, now, "container.pause", "failure", containerId, hostId, `Cannot pause ${c.name}: container is not running`);
+        return { status: 409, json: { error: `Cannot pause ${c.name}: container is not running` } };
+      }
+      c.state = "paused";
       break;
     case "unpause":
-      if (c.state !== "paused") noop = true;
-      else c.state = "running";
+      if (c.state !== "paused") {
+        pushAudit(world, now, "container.unpause", "failure", containerId, hostId, `Cannot unpause ${c.name}: container is not paused`);
+        return { status: 409, json: { error: `Cannot unpause ${c.name}: container is not paused` } };
+      }
+      c.state = "running";
       break;
     case "remove":
-      if (c.state === "running") {
-        return { status: 409, json: { error: `Conflict: container ${c.name} is running; stop it first` } };
-      }
+      // The server removes with force: true, running containers included.
+      resolveAlertsOf(world, now, c.id);
       world.containers = world.containers.filter((x) => x.id !== c.id);
       pushEvent(world, now, c, "destroy");
       pushAudit(world, now, "container.remove", "success", c.name, hostId, "state: removed");
       tickAlerts(world, now);
-      return { status: 200, json: { success: true, action, name: c.name } };
+      return { status: 200, json: { success: true, action, id: c.id, name: c.name } };
     default:
       return { status: 400, json: { error: "Invalid action" } };
   }
@@ -130,6 +146,17 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
   const result: ContainerActionResult = { success: true, action, name: c.name, state: c.state };
   if (noop) result.noop = true;
   return { status: 200, json: result };
+}
+
+/** Resolve every open alert of a container that no longer exists (worker closeUnchecked). */
+function resolveAlertsOf(world: DemoWorld, now: number, containerId: string): void {
+  for (const [key, st] of Object.entries(world.ruleState)) {
+    if (!key.endsWith(`:${containerId}`) || st.firedAlertId === null) continue;
+    const alert = world.alerts.find((a) => a.id === st.firedAlertId);
+    if (alert && !alert.resolvedAt) alert.resolvedAt = new Date(now).toISOString();
+    st.firedAlertId = null;
+    st.holdingSinceMs = null;
+  }
 }
 
 /** Health recovers shortly after a start, like a real healthcheck. Timers are not used: the state is derived on read. */
@@ -149,19 +176,65 @@ export function applyStackAction(world: DemoWorld, now: number, hostId: string, 
   if (members.length === 0) {
     return { status: 404, json: { error: "Stack not found" } };
   }
-  let affected = 0;
+  // Like the server: the action runs on every member (remove is force), the
+  // message counts all of them, and only one stack.* audit row is written.
   for (const c of [...members]) {
-    if (action === "remove" && c.state === "running") continue;
-    const r = applyContainerAction(world, now, hostId, c.id, action);
-    if (r.status === 200) affected++;
+    applyContainerActionSilently(world, now, hostId, c.id, action);
   }
+  const affected = members.length;
   pushAudit(world, now, `stack.${action}`, "success", stackName, hostId, `${affected} containers`);
   tickAlerts(world, now);
   return { status: 200, json: { success: true, message: `Successfully performed ${action} on ${affected} containers`, affectedContainers: affected } };
 }
 
+/** Apply one container action for a stack action: state + event, no audit row. */
+function applyContainerActionSilently(world: DemoWorld, now: number, hostId: string, containerId: string, action: "start" | "stop" | "restart" | "remove"): void {
+  const c = findContainer(world, hostId, containerId);
+  if (!c) return;
+  const iso = new Date(now).toISOString();
+  switch (action) {
+    case "start":
+      if (c.state === "running") break;
+      if (c.exitedAt !== null) {
+        c.restartCount += 1;
+        world.restarts.push({ containerId: c.id, at: iso });
+      }
+      c.state = "running"; c.startedAt = iso; c.exitedAt = null; c.exitCode = null;
+      if (c.health === null) c.health = "starting";
+      if (c.kind !== "migrate") setTimeoutSafeHealth(world, now, c);
+      break;
+    case "stop":
+      if (c.state !== "running" && c.state !== "paused") break;
+      c.state = "exited"; c.exitedAt = iso; c.exitCode = 0;
+      c.uptimeAtStopSec = c.startedAt ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000) : c.uptimeAtStopSec;
+      c.startedAt = null; c.health = null;
+      break;
+    case "restart":
+      c.state = "running"; c.startedAt = iso; c.exitedAt = null; c.exitCode = null;
+      c.restartCount += 1;
+      world.restarts.push({ containerId: c.id, at: iso });
+      break;
+    case "remove":
+      resolveAlertsOf(world, now, c.id);
+      world.containers = world.containers.filter((x) => x.id !== c.id);
+      break;
+  }
+  pushEvent(world, now, c, ACTION_EVENT[action] ?? action);
+}
+
 /** Alert rules, channels, history: same shapes as the Prisma routes. */
+const CONDITION_TYPES = ["cpu_percent", "memory_percent", "container_status", "unhealthy", "restart_count", "log_pattern"] as const;
+
 export function applyRuleCreate(world: DemoWorld, now: number, body: { name: string; conditionType: string; operator: string; threshold: string; durationMinutes: number; containerFilter?: string | null; channelId: number; enabled?: string }): ActionResult {
+  // Same validation as the server: insertAlertRuleSchema, then the condition
+  // type check of routes/alertRules.ts:51.
+  if (!body.name || body.name.length > 255) return { status: 400, json: { error: "Invalid rule" } };
+  if (!CONDITION_TYPES.includes(body.conditionType as (typeof CONDITION_TYPES)[number])) {
+    return { status: 400, json: { error: `Unknown condition type: ${body.conditionType}` } };
+  }
+  if (!body.operator || body.operator.length > 10 || !body.threshold || body.threshold.length > 255) {
+    return { status: 400, json: { error: "Invalid rule" } };
+  }
   world.ruleSeq += 1;
   const iso = new Date(now).toISOString();
   const rule = { id: world.ruleSeq, name: body.name, description: null, conditionType: body.conditionType, operator: body.operator, threshold: body.threshold, durationMinutes: body.durationMinutes, containerFilter: body.containerFilter ?? null, channelId: body.channelId, enabled: body.enabled ?? "true", createdAt: iso, updatedAt: iso };
@@ -174,10 +247,14 @@ export function applyRuleCreate(world: DemoWorld, now: number, body: { name: str
 export function applyRulePatch(world: DemoWorld, now: number, id: number, body: Partial<{ name: string; conditionType: string; operator: string; threshold: string; durationMinutes: number; containerFilter: string | null; channelId: number; enabled: string }>): ActionResult {
   const rule = world.rules.find((r) => r.id === id);
   if (!rule) return { status: 404, json: { error: "Rule not found" } };
+  if (body.conditionType !== undefined && !CONDITION_TYPES.includes(body.conditionType as (typeof CONDITION_TYPES)[number])) {
+    return { status: 400, json: { error: `Unknown condition type: ${body.conditionType}` } };
+  }
+  if (body.name !== undefined && (body.name.length < 1 || body.name.length > 255)) return { status: 400, json: { error: "Invalid rule" } };
   Object.assign(rule, body, { updatedAt: new Date(now).toISOString() });
   // An edited rule starts its window again, like the worker's holds key.
   for (const key of Object.keys(world.ruleState)) {
-    if (key.startsWith(`${id}:`)) world.ruleState[key] = { firedAlertId: world.ruleState[key].firedAlertId, holdingSinceMs: null, logCursor: 0 };
+    if (key.startsWith(`${id}:`)) world.ruleState[key] = { ...world.ruleState[key], holdingSinceMs: null };
   }
   pushAudit(world, now, "alert.rule.update", "success", rule.name);
   tickAlerts(world, now);
@@ -186,7 +263,8 @@ export function applyRulePatch(world: DemoWorld, now: number, id: number, body: 
 
 export function applyRuleDelete(world: DemoWorld, now: number, id: number): ActionResult {
   const rule = world.rules.find((r) => r.id === id);
-  if (!rule) return { status: 404, json: { error: "Rule not found" } };
+  // The server uses deleteMany and always answers 200 { success: true }.
+  if (!rule) return { status: 200, json: { success: true } };
   world.rules = world.rules.filter((r) => r.id !== id);
   for (const [key, st] of Object.entries(world.ruleState)) {
     if (key.startsWith(`${id}:`) && st.firedAlertId !== null) {
@@ -217,7 +295,8 @@ export function applyChannelPatch(world: DemoWorld, now: number, id: number, bod
 
 export function applyChannelDelete(world: DemoWorld, now: number, id: number): ActionResult {
   const ch = world.channels.find((c) => c.id === id);
-  if (!ch) return { status: 404, json: { error: "Channel not found" } };
+  // The server uses deleteMany and always answers 200 { success: true }.
+  if (!ch) return { status: 200, json: { success: true } };
   world.channels = world.channels.filter((c) => c.id !== id);
   pushAudit(world, now, "alert.channel.delete", "success", ch.name);
   return { status: 200, json: { success: true } };
@@ -226,6 +305,11 @@ export function applyChannelDelete(world: DemoWorld, now: number, id: number): A
 export function applyAcknowledge(world: DemoWorld, now: number, alertId: number): ActionResult {
   const alert = world.alerts.find((a) => a.id === alertId);
   if (!alert) return { status: 404, json: { error: "Alert not found" } };
+  // Only an unacknowledged alert can be acknowledged (server: updateMany where
+  // acknowledgedAt: null, 409 when count === 0).
+  if (alert.acknowledgedAt !== null) {
+    return { status: 409, json: { error: "Alert already acknowledged", alert } };
+  }
   alert.acknowledgedAt = new Date(now).toISOString();
   alert.acknowledgedBy = DEMO_USER_EMAIL;
   pushAudit(world, now, "alert.acknowledge", "success", `#${alertId}`);
