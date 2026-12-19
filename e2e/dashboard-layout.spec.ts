@@ -302,7 +302,8 @@ test.describe("dashboard layout contract (7.0)", () => {
     await waitForDemo(page, SERVICES);
 
     // The block took effect: at least one request for the chunk was aborted.
-    expect(blocked, "the chunk request must actually be blocked").toBeGreaterThan(0);
+    // waitForDemo waits for the API, not for the page, so wait for the request.
+    await expect.poll(() => blocked, { message: "the chunk request must actually be blocked" }).toBeGreaterThan(0);
 
     // The page still renders: title, summary cards, toolbar.
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
