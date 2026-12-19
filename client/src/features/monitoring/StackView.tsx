@@ -5,6 +5,7 @@ import { StatusPill } from "@/components/StatusPill";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { getQueryFn, apiRequest } from "@/lib/queryClient";
+import { openOrDownloadApiUrl } from "@/lib/api";
 import { useAuth } from "@/components/AuthGate";
 import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
 import { errorMessage } from "./ContainerActions";
@@ -149,8 +150,8 @@ function StackCard({
   });
 
   const viewStackLogs = () => {
-    // Open stack logs in a new window/tab
-    window.open(`/api/hosts/${hostId}/stacks/${encodeURIComponent(stack.name)}/logs?tail=1000`, '_blank');
+    // Open stack logs in a new window/tab (downloaded as a file in a demo)
+    openOrDownloadApiUrl(`/api/hosts/${hostId}/stacks/${encodeURIComponent(stack.name)}/logs?tail=1000`);
   };
 
   const handleBulkAction = (action: "start" | "stop" | "restart") => {

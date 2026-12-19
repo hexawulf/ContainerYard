@@ -15,7 +15,7 @@ interface RuntimeConfigResponse {
 export async function bootstrapRuntimeConfig() {
   if (!window.__CY_API_BASE__) {
     try {
-      const response = await fetch('/api/runtime-config', { credentials: 'include' });
+      const response = await apiFetch('/api/runtime-config', { credentials: 'include' });
       
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);

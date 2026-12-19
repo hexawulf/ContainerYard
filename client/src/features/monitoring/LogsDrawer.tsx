@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Download, Play, Pause, ExternalLink, Search, Settings } from "lucide-react";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch, openOrDownloadApiUrl } from "@/lib/api";
 import { useAuth } from "@/components/AuthGate";
 import { SavedSearches } from "@/components/SavedSearches";
 import { LogBookmarks } from "@/components/LogBookmarks";
@@ -155,13 +155,19 @@ export function LogsDrawer({
       });
       if (debouncedGrep) params.set("grep", debouncedGrep);
 
-      const res = await fetch(`${snapshotUrl}?${params}`, {
-        credentials: "include",
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({ error: "unknown_error", message: res.statusText }));
-        throw new Error(errorData.message || `Failed to fetch logs: ${res.statusText}`);
+      let res;
+      try {
+        res = await apiFetch(`${snapshotUrl}?${params}`, {
+          credentials: "include",
+        });
+      } catch (err) {
+        if (err instanceof ApiError) {
+          const errorData = await Promise.resolve()
+            .then(() => JSON.parse(err.body) as { error?: string; message?: string })
+            .catch(() => ({ error: "unknown_error", message: String(err.status) }));
+          throw new Error(errorData.message || `Failed to fetch logs: ${err.status}`, { cause: err });
+        }
+        throw err;
       }
 
       return res.json();
@@ -223,10 +229,7 @@ export function LogsDrawer({
     if (grep) params.set("grep", grep);
 
     const downloadUrl = `${API_BASE}/logs/download?${params}`;
-    const a = document.createElement("a");
-    a.href = downloadUrl;
-    a.download = `${containerName}-logs-${Date.now()}.${format}`;
-    a.click();
+    openOrDownloadApiUrl(downloadUrl, { downloadName: `${containerName}-logs-${Date.now()}.${format}` });
   };
 
   const handleApplySearch = (query: string) => {

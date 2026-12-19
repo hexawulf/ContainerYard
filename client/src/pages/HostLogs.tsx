@@ -23,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, ApiError, apiFetch } from "@/lib/api";
 import { useFocusReturn } from "@/lib/focusReturn";
 import { hostLogReasonMessage } from "@/lib/hostLogErrors";
 import { HostSwitcher } from "@/features/monitoring/HostSwitcher";
@@ -130,15 +130,19 @@ export default function HostLogs({ hostId }: { hostId: string }) {
   const { data, isLoading, error } = useQuery<HostLogsListResponse>({
     queryKey: ["/api/hosts", hostId, "logs"],
     queryFn: async () => {
-      const res = await fetch(`${API_BASE}/hosts/${encodeURIComponent(hostId)}/logs`, {
-        credentials: "include",
-      });
-
-      if (res.status === 403) {
-        throw new Error("Host logs are only available to administrators.");
-      }
-      if (!res.ok) {
-        throw new Error(`Failed to fetch host logs: ${res.statusText}`);
+      let res;
+      try {
+        res = await apiFetch(`${API_BASE}/hosts/${encodeURIComponent(hostId)}/logs`, {
+          credentials: "include",
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 403) {
+          throw new Error("Host logs are only available to administrators.", { cause: err });
+        }
+        if (err instanceof ApiError) {
+          throw new Error(`Failed to fetch host logs: ${err.status}`, { cause: err });
+        }
+        throw err;
       }
 
       return res.json();
