@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **A public live demo at [containeryard.org/demo](https://containeryard.org/demo).** The real dashboard runs in the browser on made-up data: no account, no install, nothing is sent to a server, and changes stay in the tab and reset on reload. The README and the Docker Hub page link to it, and `scripts/demo-screenshots.mjs` takes its pictures.
+
 ### Changed
 - **The README and the Docker Hub page show 7.0 with new screenshots.** The Hub page text is `docker/README.md`; the weekly image refresh and a republish of an older version no longer change it.
 

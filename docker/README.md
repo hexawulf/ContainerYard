@@ -7,6 +7,8 @@
 [![Release](https://img.shields.io/github/v/release/hexawulf/ContainerYard?label=release&color=2563EB)](https://github.com/hexawulf/ContainerYard/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0D9488)](https://github.com/hexawulf/ContainerYard/blob/main/LICENSE)
 
+👉 **[Try the live demo](https://containeryard.org/demo)** — the full app in your browser with made-up data.
+
 ![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png)
 
 ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and run `docker compose up -d`. Built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
@@ -86,5 +88,5 @@ docker compose up -d
 
 - Listens on `127.0.0.1:5008` behind a TLS reverse proxy (Nginx / Caddy / Traefik).
 - First boot automatically runs `prisma db push` on `/data/app.db` and seeds the initial `ADMIN` account (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Live demo & docs: **[containeryard.org](https://containeryard.org)**
+- Live demo: **[containeryard.org/demo](https://containeryard.org/demo)** · docs: **[containeryard.org](https://containeryard.org)**
 - Source & issues: **[github.com/hexawulf/ContainerYard](https://github.com/hexawulf/ContainerYard)**
