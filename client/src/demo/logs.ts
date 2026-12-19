@@ -108,6 +108,8 @@ function safeRegExp(grep: string): RegExp | null {
   }
 }
 
+const HOST_LOG_MAX_LINES = 5000;
+
 const NGINX_ACCESS_PATHS = ["/", "/api/products", "/api/cart", "/healthz", "/favicon.ico", "/assets/app.js"];
 
 /** Host log files of the local host: nginx access, nginx error, app. */
@@ -115,7 +117,10 @@ export function hostLogLines(world: DemoWorld, now: number, name: string): strin
   const seed = world.seed;
   if (name === "nginx_access") {
     const n = Math.floor((now - world.bootedAt) / 2100) + 160;
-    return Array.from({ length: n }, (_, i) => {
+    // Only the tail is ever read (tail <= 5000): generate at most that window.
+    const start = Math.max(0, n - HOST_LOG_MAX_LINES);
+    return Array.from({ length: n - start }, (_, j) => {
+      const i = start + j;
       const d = new Date(now - (n - i) * 2100);
       const p = (x: number) => String(x).padStart(2, "0");
       const st = i % 23 === 11 ? 502 : i % 13 === 5 ? 404 : i % 7 === 3 ? 304 : 200;
@@ -124,7 +129,9 @@ export function hostLogLines(world: DemoWorld, now: number, name: string): strin
   }
   if (name === "nginx_error") {
     const n = Math.floor((now - world.bootedAt) / 9000) + 30;
-    return Array.from({ length: n }, (_, i) => {
+    const start = Math.max(0, n - HOST_LOG_MAX_LINES);
+    return Array.from({ length: n - start }, (_, j) => {
+      const i = start + j;
       const d = new Date(now - (n - i) * 9000);
       if (i % 11 === 4) return `${d.toISOString()} [error] 2417#2417: *${i} upstream timed out (110: Connection timed out) while connecting to upstream, client: 203.0.113.${10 + (i % 40)}, request: "GET /api/orders/18342 HTTP/2.0"`;
       return `${d.toISOString()} [warn] 2417#2417: *${i} open socket #${i} left in connection 12, upstream: "http://192.0.2.20:3000"`;

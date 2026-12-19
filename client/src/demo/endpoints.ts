@@ -96,7 +96,7 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     if (!stack) return json(404, { error: "Stack not found" });
     return json(200, stack);
   }
-  if (m === "GET" && seg[0] === "hosts" && seg.length === 4 && seg[2] === "stacks" && seg[4] === "logs") {
+  if (m === "GET" && seg[0] === "hosts" && seg.length === 5 && seg[2] === "stacks" && seg[4] === "logs") {
     const { stacks } = stacksFor(world, now, seg[1]);
     const stack = stacks.find((s) => s.name === decodeURIComponent(seg[3]));
     if (!stack) return json(404, { error: "Stack not found" });
@@ -110,7 +110,7 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     }
     return { status: 200, text: lines.slice(-tail).join("\n") + "\n", contentType: "text/plain; charset=utf-8" };
   }
-  if (m === "POST" && seg[0] === "hosts" && seg.length === 4 && seg[2] === "stacks" && seg[4] === "action") {
+  if (m === "POST" && seg[0] === "hosts" && seg.length === 5 && seg[2] === "stacks" && seg[4] === "action") {
     const action = (body as { action?: string } | undefined)?.action;
     if (!action || !["start", "stop", "restart", "remove"].includes(action)) return json(400, { error: "Invalid action" });
     return json(200, applyStackAction(world, now, seg[1], decodeURIComponent(seg[3]), action as "start" | "stop" | "restart" | "remove").json);
@@ -274,7 +274,11 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
     return json(r.status, r.json);
   }
   if (m === "POST" && seg[0] === "alerts" && seg[1] === "channels" && seg.length === 4 && seg[3] === "test") {
-    // Nothing is sent in the demo; the answer says so, no green "sent".
+    // Like the server route: unknown id 404, disabled channel 400. Nothing is
+    // sent in the demo; the answer says so, no green "sent".
+    const ch = world.channels.find((x) => x.id === Number(seg[2]));
+    if (!ch) return json(404, { error: "Channel not found" });
+    if (ch.enabled !== "true") return json(400, { error: "Channel is disabled" });
     return json(200, { success: false, message: "Demo: no notification was sent. Channels only deliver on your own installation." });
   }
   if (m === "GET" && path === "/alerts/history") {
@@ -294,10 +298,13 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
 
   // --- audit ---
   if (m === "GET" && path === "/audit") {
-    const prefix = q.get("prefix") ?? undefined;
-    const limit = Math.min(200, Number(q.get("limit")) || 50);
+    // Same query params as server/src/routes/audit.ts: limit, before, action.
+    const limit = Math.min(200, Number(q.get("limit")) || 100);
+    const before = q.get("before") !== null ? Number(q.get("before")) : null;
+    const action = q.get("action") ?? undefined;
     let entries = world.audit;
-    if (prefix) entries = entries.filter((e) => e.action.startsWith(prefix));
+    if (before !== null && !Number.isNaN(before)) entries = entries.filter((e) => e.id < before);
+    if (action) entries = entries.filter((e) => e.action.startsWith(action));
     entries = entries.slice(0, limit);
     return json(200, { entries, nextBefore: entries.length ? entries[entries.length - 1].id : null });
   }

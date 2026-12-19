@@ -10,14 +10,29 @@ import { lineCount, logLine } from "./logs";
 import type { DemoAlert, DemoContainer, DemoRule, DemoSeverity, DemoWorld } from "./types";
 
 const LOG_PATTERN_MAX_LINES = 200;
+const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
 
 function relate(actual: unknown, expected: unknown, op: string): boolean {
-  const a = typeof actual === "number" && typeof expected === "number" ? [actual, expected] : [String(actual), String(expected)];
+  // Identical to server/src/lib/alertCompare.ts: two strings compare as text,
+  // anything else compares as numbers (null -> 0, non-numeric text -> NaN).
+  const a = actual as string | number | null;
+  const b = expected as string | number | null;
+  if (typeof a === "string" && typeof b === "string") {
+    switch (op) {
+      case ">": return a > b;
+      case "<": return a < b;
+      case ">=": return a >= b;
+      case "<=": return a <= b;
+      default: return false;
+    }
+  }
+  const x = Number(a);
+  const y = Number(b);
   switch (op) {
-    case ">": return (a[0] as number) > (a[1] as number) || String(a[0]) > String(a[1]);
-    case "<": return (a[0] as number) < (a[1] as number) || String(a[0]) < String(a[1]);
-    case ">=": return (a[0] as number) >= (a[1] as number) || String(a[0]) >= String(a[1]);
-    case "<=": return (a[0] as number) <= (a[1] as number) || String(a[0]) <= String(a[1]);
+    case ">": return x > y;
+    case "<": return x < y;
+    case ">=": return x >= y;
+    case "<=": return x <= y;
     default: return false;
   }
 }
@@ -138,15 +153,13 @@ export function tickAlerts(world: DemoWorld, now: number): void {
           break;
         case "log_pattern": {
           const count = lineCount(world, now, container);
-          // Like the worker's LogReadCursor: the first check sees only lines
-          // that arrive after it, never the whole history at once.
-          if (st.logCursor === 0) {
-            st.logCursor = count;
-            value = 0;
-            holds = false;
-            break;
-          }
-          const from = Math.max(st.logCursor, Math.max(0, count - LOG_PATTERN_MAX_LINES));
+          // Like the worker's LogReadCursor: the first read covers the last
+          // LOG_PATTERN_MAX_AGE_MS of lines (at most LOG_PATTERN_MAX_LINES),
+          // later reads only the lines newer than the cursor.
+          const ageFloor = lineCount(world, Math.max(0, now - LOG_PATTERN_MAX_AGE_MS), container);
+          const from = st.logCursor === 0
+            ? Math.max(Math.max(0, count - LOG_PATTERN_MAX_LINES), Math.min(ageFloor, count))
+            : Math.max(st.logCursor, Math.max(0, count - LOG_PATTERN_MAX_LINES));
           let matches = 0;
           for (let i = from; i < count; i++) {
             if (logLine(world, container, i).includes(rule.threshold)) matches++;
