@@ -104,7 +104,8 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
     if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
     
     for (let i = 1; i < statsHistory.length; i++) {
-      const delta = statsHistory[i].netRx - statsHistory[i - 1].netRx;
+      // a counter reset (container restart) must not produce a negative rate
+      const delta = Math.max(0, statsHistory[i].netRx - statsHistory[i - 1].netRx);
       const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
       data.push(timeDelta > 0 ? delta / timeDelta : 0);
     }
@@ -116,7 +117,7 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
     if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
     
     for (let i = 1; i < statsHistory.length; i++) {
-      const delta = statsHistory[i].netTx - statsHistory[i - 1].netTx;
+      const delta = Math.max(0, statsHistory[i].netTx - statsHistory[i - 1].netTx);
       const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
       data.push(timeDelta > 0 ? delta / timeDelta : 0);
     }
@@ -128,7 +129,7 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
     if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
     
     for (let i = 1; i < statsHistory.length; i++) {
-      const delta = statsHistory[i].blkRead - statsHistory[i - 1].blkRead;
+      const delta = Math.max(0, statsHistory[i].blkRead - statsHistory[i - 1].blkRead);
       const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
       data.push(timeDelta > 0 ? delta / timeDelta : 0);
     }
@@ -140,7 +141,7 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
     if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
     
     for (let i = 1; i < statsHistory.length; i++) {
-      const delta = statsHistory[i].blkWrite - statsHistory[i - 1].blkWrite;
+      const delta = Math.max(0, statsHistory[i].blkWrite - statsHistory[i - 1].blkWrite);
       const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
       data.push(timeDelta > 0 ? delta / timeDelta : 0);
     }

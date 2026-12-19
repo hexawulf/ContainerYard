@@ -93,6 +93,7 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
         c.state = "exited";
         c.exitedAt = iso;
         c.exitCode = 0;
+        c.uptimeAtStopSec = c.startedAt ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000) : c.uptimeAtStopSec;
         c.startedAt = null;
         c.health = null;
       }

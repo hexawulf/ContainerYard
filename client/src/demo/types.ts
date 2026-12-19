@@ -28,6 +28,8 @@ export interface DemoContainer {
   createdAt: string;
   startedAt: string | null;
   exitedAt: string | null;
+  /** Uptime in seconds at the last stop, so the counters freeze instead of resetting. */
+  uptimeAtStopSec: number;
   exitCode: number | null;
   restartCount: number;
   cpuBase: number;

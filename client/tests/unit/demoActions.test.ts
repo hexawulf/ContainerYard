@@ -36,6 +36,22 @@ test("§5.5 stop shop-db-1: cards, stack, event and audit agree; remove while st
   assert.equal(findContainer(world(), DEMO_HOST_LOCAL, idOf(world(), "shop-db-1"))!.state, "running");
 });
 
+test("a stopped container keeps its counters (no negative rate in the tiles)", () => {
+  const w = world();
+  const id = idOf(w, "shop-db-1");
+  const statsOf = (t: number) => answer(w, t, "GET", `/api/hosts/local/containers/${encodeURIComponent(id)}/stats`).json as { netRx: number; netTx: number; blkRead: number; blkWrite: number };
+  const before = statsOf(NOW);
+  applyContainerAction(w, NOW, DEMO_HOST_LOCAL, id, "stop");
+  const atStop = statsOf(NOW);
+  assert.ok(atStop.netRx >= before.netRx && atStop.netTx >= before.netTx, "counters do not drop at stop");
+  const later = statsOf(LATER);
+  assert.deepEqual(
+    { netRx: later.netRx, netTx: later.netTx, blkRead: later.blkRead, blkWrite: later.blkWrite },
+    { netRx: atStop.netRx, netTx: atStop.netTx, blkRead: atStop.blkRead, blkWrite: atStop.blkWrite },
+    "counters stay frozen while the container is stopped",
+  );
+});
+
 test("§5.6 restart: Started shows the new time, the restart count goes up, the restart-loop rule sees it", () => {
   const w = world();
   const id = idOf(w, "shop-worker-1");

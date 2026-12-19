@@ -64,6 +64,7 @@ function containerFromDef(def: FleetDef, now: number): DemoContainer {
     createdAt: ago(now, createdMin),
     startedAt: running ? ago(now, def.upMin) : null,
     exitedAt: running ? null : ago(now, 132),
+    uptimeAtStopSec: running ? 0 : def.upMin * 60,
     exitCode: running ? null : 0,
     restartCount: def.name === "shop-worker-1" ? 2 : 0,
     cpuBase: def.cpu,
