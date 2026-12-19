@@ -12,7 +12,11 @@
     // it outside the module graph.
     "ecosystem.config.cjs",
     // Maintainer script run by hand when the favicons change; not imported.
-    "scripts/generate-favicons.mjs"
+    "scripts/generate-favicons.mjs",
+    // Visual test runner: started by scripts/test-visual.sh (bash), which
+    // knip cannot follow; the config is passed with `playwright test -c`.
+    "scripts/visual-server.mjs",
+    "playwright.visual.config.ts"
   ],
   "ignoreIssues": {
     // shadcn/ui kit files are copied in whole from the generator; their

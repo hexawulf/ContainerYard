@@ -36,6 +36,7 @@ interface LogsDrawerProps {
   initialJumpTimestamp?: string | null;
   initialJumpMetric?: "cpu" | "mem" | "net" | null;
   initialGrep?: string | null;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 const GREP_DEBOUNCE_MS = 300;
@@ -63,6 +64,7 @@ export function LogsDrawer({
   initialJumpTimestamp,
   initialJumpMetric,
   initialGrep,
+  onCloseAutoFocus,
 }: LogsDrawerProps) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
@@ -427,7 +429,7 @@ export function LogsDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex flex-col w-full sm:max-w-3xl overflow-hidden">
+      <SheetContent side="right" className="flex flex-col w-full sm:max-w-3xl overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
         <SheetHeader className="shrink-0">
           <SheetTitle>Container Logs</SheetTitle>
           <SheetDescription>{containerName}</SheetDescription>

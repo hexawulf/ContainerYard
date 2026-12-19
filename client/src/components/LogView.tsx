@@ -112,7 +112,8 @@ export function LogView({
         ref={scrollRef}
         onScroll={handleScroll}
         data-testid={scrollTestId}
-        className="h-full w-full overflow-auto font-mono text-xs p-3"
+        tabIndex={0}
+        className="h-full w-full overflow-auto font-mono text-xs p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <div
           style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: "100%", position: "relative" }}
