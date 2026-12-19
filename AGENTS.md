@@ -28,6 +28,10 @@ npm run test:integration       # Live integration tests against CY_BASE_URL
 
 # E2E tests
 npm run e2e                    # Playwright tests
+npm run test:e2e:ci            # The E2E subset CI runs (incl. axe a11y + keyboard specs)
+npm run test:visual            # Visual reference tests; runs INSIDE the pinned Playwright
+                               # image (scripts/test-visual.sh) whose version must match
+                               # @playwright/test exactly — it refuses to run otherwise
 
 # Extra gates (CI runs all of these)
 npm run check:knip             # Unused exports/files (knip)
@@ -37,7 +41,7 @@ npm run check:budget           # Client bundle budget
 
 # Docker Compose (production)
 docker compose up -d           # Pull/run 0xwulf/containeryard + redis on 127.0.0.1:5008
-scripts/docker-deploy.sh 5.5.0 # Pull tagged release, backup cy-data DB, recreate & verify
+scripts/docker-deploy.sh 6.2.5 # Pull tagged release, backup cy-data DB, recreate & verify
 ```
 
 ## Universal Conventions
@@ -97,13 +101,17 @@ ContainerYard/
 │   ├── prisma/           Database schema, migrations & seed
 │   └── src/
 │       ├── config/       Validated env, hosts, Redis session config
-│       ├── routes/       API route handlers
-│       ├── services/     Business logic (Docker, cAdvisor, host logs)
+│       ├── routes/       API route handlers (incl. events, alerts, disk, audit)
+│       ├── services/     Business logic (Docker, cAdvisor, host logs, dockerEvents
+│       │                 hub, alertWorker, diskUsage, notifications, retention)
+│       ├── lib/          Shared helpers (alertEval, safeWebhook, redact, …)
 │       └── middleware/   Auth, rate limiting, CSRF
 ├── shared/          → Shared types & schemas
 │   ├── schema.ts         Zod schemas
 │   └── monitoring.ts     Monitoring types
-└── e2e/             → Playwright E2E tests
+├── e2e/             → Playwright E2E tests
+│   ├── visual-references/  Committed reference screenshots for test:visual
+│   └── visualMocks.ts      Fixed synthetic API answers for the visual tests
 ```
 
 ### Quick Find Commands
@@ -174,6 +182,10 @@ npx madge client/src --extensions ts,tsx --ts-config tsconfig.json --circular
 **Key Integrations**
 - Docker API via Dockerode (server/src/services/docker.ts)
 - cAdvisor for container metrics (server/src/services/cadvisor.ts)
+- One shared Docker events connection per host (server/src/services/dockerEvents.ts),
+  broadcast to clients over SSE (server/src/routes/events.ts)
+- Alert evaluation worker (server/src/services/alertWorker.ts) with SSRF-safe
+  delivery (server/src/services/notifications.ts, server/src/lib/safeWebhook.ts)
 - Prometheus metrics export (server/src/metrics.ts)
 - Server-Sent Events (SSE) for real-time container and host log streaming
 
@@ -194,6 +206,10 @@ npx madge client/src --extensions ts,tsx --ts-config tsconfig.json --circular
 - Auth logic: `server/src/routes/auth.ts`, `client/src/components/AuthGate.tsx`
 - Database schema: `server/prisma/schema.prisma`
 - Config: `vite.config.ts`, `tsconfig.json`, `eslint.config.js`
+
+**Pages**: landing (`/`), login (`/login`), dashboard (`/dashboard`), alerts
+(`/alerts`), system (`/system`), host logs (`/hosts/:id/logs`), styleguide
+(`/styleguide`), 404.
 
 **Tech Stack at a Glance**
 - UI: React 19, shadcn/ui (Radix), Tailwind CSS v3, Wouter (routing)

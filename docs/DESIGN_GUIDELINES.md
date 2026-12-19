@@ -131,3 +131,40 @@ The top-right `Navbar` action row follows a strict left-to-right visual and tab 
   - `Users` (`data-testid="button-users"`, `Users` icon) renders only when `user.role === "ADMIN"`.
 - **Responsive Behavior (`360px`–`639px`)**: Below `sm`, the `"ContainerYard"` wordmark text is hidden and `Open Dashboard` collapses to an icon-only button (`LayoutDashboard`) with `aria-label="Open Dashboard"`, keeping all header controls reachable with zero horizontal overflow down to `360px`.
 - **Footer Attribution**: Repository, documentation, issue tracker, and developer contact links live inside the `About` modal so the footer remains concise (`Logo`, copyright + version line, and internal `Style Guide` link).
+
+### G. Screen system (7.0)
+
+Every screen follows one pattern: a page title with a muted one-line subtitle,
+calm cards (`rounded-xl border bg-card`) with a card title row, and outline
+status pills (section E) instead of tinted badges. The landing hero carries no
+decorative gradient. Areas, order and actions of the 6.2 screens are unchanged.
+
+- **Container list.** Fixed-height rows (image on a second line), status pill in
+  every row at every width, CPU/memory values with thin meters, rare and
+  destructive actions in a per-row menu. The scroll window is an exact multiple
+  of the row height; below the window a quiet hint — a soft edge plus
+  "N of M shown" — appears only when more rows exist and disappears at the end
+  of the list. The sticky header is untouched by the hint.
+- **Empty states say why.** The history chart states its reason when empty: no
+  database, no data in this range yet (with the time of the first hourly row),
+  or a load error with a Try again button.
+- **Focus returns on close.** Every overlay (log drawer, inspect dialog, alert
+  forms, delete confirmation, clean-up preview) captures the focused element on
+  open and restores it on close (`client/src/lib/focusReturn.ts`).
+
+### H. Accessibility gates (7.0)
+
+- **Targets.** Interactive targets are at least 24×24 px (WCAG 2.2 target size
+  minimum). The overlay close buttons and the JSON-line expander keep their
+  visual size inside a 24×24 box (the expander through compensating negative
+  margins so log line spacing is unchanged).
+- **Keyboard.** Visible focus rings everywhere; the log view and scroll areas
+  are focusable; the skip link becomes visible on focus; `e2e/keyboard.spec.ts`
+  walks the dashboard, log drawer, alert forms and clean-up dialog.
+- **axe.** `e2e/a11y.spec.ts` scans every route and every dialog/menu/drawer in
+  its open state with WCAG 2.2 AA tags as ADMIN, VIEWER and signed out, both
+  themes, 390 and 1440 px — 0 violations. The app is fixed, not the rule list.
+- **Visual references.** `e2e/visual.spec.ts` compares 32 screenshots against
+  committed references, rendered from fixed synthetic API answers under a fixed
+  clock with animations off, inside the pinned Playwright image
+  (`npm run test:visual`).
