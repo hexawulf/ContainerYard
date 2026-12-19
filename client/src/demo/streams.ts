@@ -10,10 +10,27 @@ import type { Clock, DemoWorld } from "./types";
 
 type Listener = (event: Event | MessageEvent) => void;
 
+/**
+ * Introspection for the E2E stream-limit tests: how many demo streams were
+ * opened and closed, and the peak number of concurrently open ones.
+ */
+export const demoStreamStats = {
+  opened: 0,
+  closed: 0,
+  openNow: 0,
+  maxConcurrent: 0,
+};
+
 export class DemoEventSource {
   private listeners = new Map<string, Set<Listener>>();
   private timers: ReturnType<typeof setInterval | typeof setTimeout>[] = [];
   private closed = false;
+
+  constructor() {
+    demoStreamStats.opened += 1;
+    demoStreamStats.openNow += 1;
+    if (demoStreamStats.openNow > demoStreamStats.maxConcurrent) demoStreamStats.maxConcurrent = demoStreamStats.openNow;
+  }
 
   addEventListener(type: string, listener: Listener): void {
     const set = this.listeners.get(type) ?? new Set<Listener>();
@@ -24,6 +41,8 @@ export class DemoEventSource {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    demoStreamStats.closed += 1;
+    demoStreamStats.openNow -= 1;
     for (const t of this.timers) {
       clearInterval(t as ReturnType<typeof setInterval>);
       clearTimeout(t as ReturnType<typeof setTimeout>);

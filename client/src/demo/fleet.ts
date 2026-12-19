@@ -72,7 +72,7 @@ function containerFromDef(def: FleetDef, now: number): DemoContainer {
     kind: def.kind,
     ports: def.ports.map(([pub, priv]) => ({ ip: "127.0.0.1", publicPort: pub, privatePort: priv, protocol: "tcp" })),
     networks: running
-      ? [{ name: `${def.project}_default`, ipAddress: `192.0.2.${10 + (hashString(def.name) % 40)}`, gateway: "192.0.2.1", macAddress: null }]
+      ? [{ name: `${def.project}_default`, ipAddress: `192.0.2.${10 + (hashString(def.name) % 40)}`, gateway: "192.0.2.1", macAddress: `02:42:ac:11:${(10 + (hashString(def.name) % 40)).toString(16).padStart(2, "0")}:${(10 + (hashString(def.name + "mac") % 200)).toString(16).padStart(2, "0")}` }]
       : [],
     labels: def.project
       ? { "com.docker.compose.project": def.project, "com.docker.compose.service": def.name.replace(/^(shop|monitoring)-/, "").replace(/-1$/, "") }
@@ -163,8 +163,8 @@ export function createWorld(seed: number, now: number): DemoWorld {
     { id: 1, userId: "u1", name: "Payment errors", description: "timeouts on the api", query: "payment provider timeout", createdAt: ago(now, 8000) },
   ];
   const users: DemoUser[] = [
-    { id: "u1", email: DEMO_USER_EMAIL, role: "ADMIN", authMethod: "password", createdAt: ago(now, 40000) },
-    { id: "u2", email: "viewer@example.com", role: "VIEWER", authMethod: "password", createdAt: ago(now, 39000) },
+    { id: "u1", email: DEMO_USER_EMAIL, role: "ADMIN", authMethod: "password", createdAt: ago(now, 40000), updatedAt: ago(now, 40000) },
+    { id: "u2", email: "viewer@example.com", role: "VIEWER", authMethod: "password", createdAt: ago(now, 39000), updatedAt: ago(now, 38000) },
   ];
 
   return {

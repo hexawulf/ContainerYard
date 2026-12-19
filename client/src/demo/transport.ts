@@ -5,6 +5,9 @@
 // and "open or download" saves the demo's answer as a file.
 
 import { answer } from "./endpoints";
+
+/** Introspection for the E2E tests: how many API answers the demo gave. */
+export const demoAnswerStats = { answers: 0 };
 import { openEventStream, openLogStream, type DemoEnv } from "./streams";
 import type { DemoTransport } from "@/lib/transport";
 
@@ -21,6 +24,7 @@ export function createDemoTransport(env: DemoEnv): DemoTransport {
         body = init.body;
       }
     }
+    demoAnswerStats.answers += 1;
     const r = answer(env.world, env.now(), method, url, body);
     const headers = new Headers({ "content-type": r.contentType ?? "application/json; charset=utf-8" });
     for (const [k, v] of Object.entries(r.headers ?? {})) headers.set(k, v);
