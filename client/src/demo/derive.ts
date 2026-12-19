@@ -115,7 +115,10 @@ export function statsFor(world: DemoWorld, now: number, c: DemoContainer): Norma
   const running = c.state === "running";
   const k = hashString(c.name) % 97;
   const t = now / 1000;
-  const sinceStart = c.startedAt ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000) : 0;
+  // while stopped the counters stay at their stop-time values, like Docker
+  const sinceStart = c.startedAt
+    ? Math.max(0, (now - Date.parse(c.startedAt)) / 1000)
+    : c.uptimeAtStopSec;
   const cpu = running ? Math.max(0.1, c.cpuBase * (1 + wave(t, k))) : 0;
   const mem = running ? c.memMB * (1 + wave(t / 4, k) / 4) : 0;
   return {
