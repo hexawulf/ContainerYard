@@ -188,9 +188,23 @@ test.describe("dashboard layout contract (7.0)", () => {
   test("phone budget: page <= 2000px, first row inside the first 844px, stable height", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dashboard");
-    await waitForDemo(page, SERVICES);
+    const host = await waitForDemo(page, SERVICES);
     // Wait for the summary cards to leave the skeleton state.
     await expect(page.getByTestId("summary-tiles")).toBeVisible();
+
+    const firstRow = page.locator("tbody tr").first();
+    await expect(firstRow).toBeVisible();
+    const box = await firstRow.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height, `first row must sit inside the first 844px, ends at ${box!.y + box!.height}`).toBeLessThanOrEqual(844);
+
+    // The dashboard selects the newest container, and the demo services start at
+    // the same time, so that is a different one on each run. Measure the tallest:
+    // the command of "api" is a whole shell script.
+    const api = demoByService(host, "api");
+    await page.getByRole("row", { name: new RegExp(esc(api.name)) }).click();
+    await expect(page.getByText(`${api.name} • ${host.id}`)).toBeVisible();
+
     // B4: wait for the page to finish loading before measuring. The dashboard
     // auto-selects the first container, and the Real-time Metrics card appears
     // when the first stats sample arrives (a second or two after the list);
@@ -212,12 +226,6 @@ test.describe("dashboard layout contract (7.0)", () => {
     // b5-phone-probe9.log).
     await expect(page.getByText("Mem Usage")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Disk Write")).toBeVisible({ timeout: 15_000 });
-
-    const firstRow = page.locator("tbody tr").first();
-    await expect(firstRow).toBeVisible();
-    const box = await firstRow.boundingBox();
-    expect(box).not.toBeNull();
-    expect(box!.y + box!.height, `first row must sit inside the first 844px, ends at ${box!.y + box!.height}`).toBeLessThanOrEqual(844);
 
     const height1 = await page.evaluate(() => document.documentElement.scrollHeight);
     expect(height1, `phone page height ${height1}px must be <= 2000px`).toBeLessThanOrEqual(2000);
