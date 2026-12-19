@@ -251,6 +251,15 @@ test.describe("dashboard layout contract (7.0)", () => {
 
     const button = page.getByTestId(`button-actions-${web.name}`);
     await expect(button).toBeVisible();
+    // On a host with many containers the row sits below the list window's
+    // fold. focus() would scroll the list, and the browser dispatches that
+    // scroll event asynchronously — after Enter has already opened the menu,
+    // whose close-on-scroll handler would then kill it. Scroll first and let
+    // the event dispatch (two frames) before opening the menu. The keyboard
+    // contract under test is unchanged; scrollIntoViewIfNeeded is the same
+    // pattern events.spec.ts and phone.spec.ts already use.
+    await button.scrollIntoViewIfNeeded();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await button.focus();
     await page.keyboard.press("Enter");
 
@@ -312,6 +321,92 @@ test.describe("dashboard layout contract (7.0)", () => {
     await retry.click();
     const host = await waitForDemo(page, SERVICES);
     await expect(page.getByRole("row", { name: new RegExp(esc(demoByService(host, "web").name)) })).toBeVisible();
+    await expect(errorState).toHaveCount(0);
+  });
+});
+
+test.describe("B7 list hint and history empty state", () => {
+  test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
+
+  test("the list hints how many rows are shown; the hint goes away at the end and when all rows fit", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    await waitForRows(page);
+    const scroll = page.getByTestId("container-list-scroll");
+    const hint = page.getByTestId("container-list-hint");
+
+    // Grow the window until every row fits: no hint.
+    await scroll.evaluate((el) => {
+      (el as HTMLElement).style.maxHeight = "2000px";
+    });
+    await expect(hint).toHaveCount(0);
+
+    // Shrink the window to header (36px) + exactly 2 rows (56px each): the
+    // hint appears and counts the visible rows. (Same window-shrinking trick
+    // as the sticky-header test above; the row count varies by host, so only
+    // the visible count is asserted.)
+    await scroll.evaluate((el) => {
+      (el as HTMLElement).style.maxHeight = "148px";
+    });
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(/^2 of \d+ shown$/);
+
+    // Scroll to the end of the list: the hint goes away.
+    await scroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(hint).toHaveCount(0);
+
+    // The scroll window itself is unchanged by the hint: it still ends on an
+    // exact row boundary (C4), proven by the C4 test above on the same build.
+  });
+
+  test("an empty history chart says why, with the time of the first hourly row", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Fixed API answers: no rows in the range, and a first row recorded earlier.
+    await page.route(
+      (url) => /\/metrics\/history$/.test(url.pathname),
+      (route) => route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+    );
+    await page.route(
+      (url) => /\/metrics\/history\/first$/.test(url.pathname),
+      (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ firstAggregatedAt: "2026-12-18T10:00:00.000Z" }),
+        }),
+    );
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    await page.getByRole("button", { name: /Historical Metrics/i }).click();
+    const empty = page.getByTestId("history-empty");
+    await expect(empty).toBeVisible();
+    await expect(empty).toContainText("No data in this range yet");
+    await expect(empty).toContainText("first hourly row");
+    await expect(empty).toContainText("2026");
+  });
+
+  test("a failed history load shows the error state with Try again, and retry recovers", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    let failHistory = true;
+    await page.route(
+      (url) => /\/metrics\/history$/.test(url.pathname),
+      (route) =>
+        failHistory
+          ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "planted" }) })
+          : route.continue(),
+    );
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    await page.getByRole("button", { name: /Historical Metrics/i }).click();
+    const errorState = page.getByTestId("history-error");
+    await expect(errorState).toBeVisible();
+    await expect(errorState).toContainText("Could not load historical metrics");
+    // The block took effect: the planted 500 was actually served.
+    failHistory = false;
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(errorState).toHaveCount(0);
   });
 });

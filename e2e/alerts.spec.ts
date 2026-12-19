@@ -89,3 +89,65 @@ test.describe("alerts page (VIEWER)", () => {
     await expect(page.getByRole("button", { name: /Delete/ })).toBeHidden();
   });
 });
+
+test.describe("alerts rule switch (B7)", () => {
+  test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
+
+  test("ADMIN turns a rule off and on with the switch; only the enabled field changes", async ({ page }) => {
+    await page.goto("/alerts");
+    await expect(page.getByTestId("channels-card")).toBeVisible();
+
+    // Channel + rule through the UI, filtered to a nonexistent container so
+    // the rule never fires during the test.
+    await page.getByTestId("button-new-channel").click();
+    await page.getByTestId("input-channel-name").fill("ci-e2e-switch-channel");
+    await page.getByTestId("input-channel-url").fill("https://hooks.example.invalid/e2e-switch");
+    await page.getByTestId("button-save-channel").click();
+    await expect(page.getByTestId("channel-dialog")).toBeHidden();
+
+    await page.getByTestId("button-new-rule").click();
+    await page.getByTestId("input-rule-name").fill("ci-e2e-switch-rule");
+    await page.getByTestId("input-rule-threshold").fill("exited");
+    await page.getByTestId("input-rule-names").fill("ci-e2e-nonexistent");
+    await page.getByTestId("select-rule-channel").click();
+    await page.getByRole("option", { name: "ci-e2e-switch-channel" }).click();
+    await page.getByTestId("button-save-rule").click();
+    await expect(page.getByTestId("rule-dialog")).toBeHidden();
+
+    const ruleRow = page.getByTestId(/^rule-row-/).filter({ hasText: "ci-e2e-switch-rule" });
+    await expect(ruleRow).toBeVisible();
+    const toggle = ruleRow.getByRole("switch", { name: "Enable rule ci-e2e-switch-rule" });
+    await expect(toggle).toBeChecked();
+
+    // Off: the row shows the disabled badge and the switch is unchecked.
+    await toggle.click();
+    await expect(ruleRow).toContainText("disabled");
+    await expect(toggle).not.toBeChecked();
+    // The rule keeps its other settings: the condition label and threshold
+    // are still on the row (the switch sent only the enabled field).
+    await expect(ruleRow).toContainText("State");
+    await expect(ruleRow).toContainText("exited");
+
+    // On again.
+    await toggle.click();
+    await expect(ruleRow).not.toContainText("disabled");
+    await expect(toggle).toBeChecked();
+
+    // Cleanup.
+    await page.getByLabel("Delete rule ci-e2e-switch-rule").click();
+    await page.getByTestId("button-confirm-delete").click();
+    await expect(ruleRow).toBeHidden();
+    await page.getByLabel("Delete channel ci-e2e-switch-channel").click();
+    await page.getByTestId("button-confirm-delete").click();
+  });
+});
+
+test.describe("alerts rule switch (VIEWER, B7)", () => {
+  test.use({ storageState: path.join(__dirname, ".auth", "viewer.json") });
+
+  test("VIEWER sees no switch on any rule", async ({ page }) => {
+    await page.goto("/alerts");
+    await expect(page.getByTestId("rules-card")).toBeVisible();
+    await expect(page.getByRole("switch")).toHaveCount(0);
+  });
+});

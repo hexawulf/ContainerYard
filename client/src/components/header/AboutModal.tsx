@@ -131,7 +131,7 @@ export function AboutModal() {
               </DialogTitle>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Badge
-                  variant="secondary"
+                  variant="outline"
                   className="font-mono text-xs"
                   data-testid="about-version"
                 >
@@ -160,7 +160,7 @@ export function AboutModal() {
                 <span className="font-medium text-foreground">{user.email}</span>
               </span>
               <div className="flex items-center gap-1.5">
-                <Badge variant="secondary" className="text-[11px]" data-testid="about-auth-method">
+                <Badge variant="outline" className="text-[11px]" data-testid="about-auth-method">
                   {user.authMethod === "google" ? "Signed in with Google" : "Password"}
                 </Badge>
                 <Badge variant="outline" className="font-mono text-[11px] uppercase">

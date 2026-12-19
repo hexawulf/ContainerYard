@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { apiRequest, getQueryFn } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { channelConfig, filterNames, otherFilterParts, parseConfig, withNames } from "@/lib/alertForms";
@@ -186,6 +187,28 @@ export default function AlertsPage() {
   };
 
   const rulesUsing = (channelId: number) => rules.filter((r) => r.channelId === channelId).length;
+
+  // B7: turn a rule on and off. Only the changed field is sent (a form sends
+  // only what the user changed), so the switch cannot silently reset the
+  // rule's filter or channel. The worker already closes a firing alert of a
+  // disabled rule without a message; that behaviour is not changed here.
+  const toggleRule = async (rule: Rule, enabled: boolean) => {
+    setBusy(true);
+    try {
+      const res = await apiRequest("PATCH", `/api/alerts/rules/${rule.id}`, {
+        enabled: enabled ? "true" : "false",
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      toast({ title: enabled ? "Rule enabled" : "Rule disabled" });
+      refresh();
+    } catch (e) {
+      toast({ title: "Update failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const loading = channelsQuery.isLoading || rulesQuery.isLoading || historyQuery.isLoading;
 
   return (
@@ -291,6 +314,15 @@ export default function AlertsPage() {
                     <span className="text-xs text-muted-foreground">→ {channel?.name ?? `channel ${rule.channelId}`}</span>
                     {rule.enabled !== "true" && <Badge variant="outline" className="text-xs text-muted-foreground">disabled</Badge>}
                     <span className="ml-auto flex items-center gap-1.5">
+                      {isAdmin && (
+                        <Switch
+                          checked={rule.enabled === "true"}
+                          onCheckedChange={(checked) => void toggleRule(rule, checked)}
+                          disabled={busy}
+                          aria-label={`Enable rule ${rule.name}`}
+                          data-testid={`switch-rule-${rule.id}`}
+                        />
+                      )}
                       {isAdmin && (
                         <>
                           <Button size="sm" variant="ghost" onClick={() => setRuleDialog(rule)} data-testid={`button-edit-rule-${rule.id}`}>

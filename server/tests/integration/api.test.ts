@@ -606,6 +606,22 @@ test("alerts CRUD and historical metrics endpoints work on SQLite", async () => 
   }
 });
 
+test("B7: the first hourly row endpoint answers for the empty history chart", { skip: skipContainer }, async () => {
+  assert.ok(containerId, `container ${CONTAINER} not found on ${HOST}`);
+  const res = await admin.req(`/api/hosts/${HOST}/containers/${containerId}/metrics/history/first`);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { firstAggregatedAt: string | null };
+  assert.ok(
+    body.firstAggregatedAt === null || typeof body.firstAggregatedAt === "string",
+    "firstAggregatedAt is an ISO string or null",
+  );
+  // A container that never existed answers null, not an error: the chart can
+  // always render its empty state.
+  const none = await admin.req(`/api/hosts/${HOST}/containers/does-not-exist/metrics/history/first`);
+  assert.equal(none.status, 200);
+  assert.equal(((await none.json()) as { firstAggregatedAt: string | null }).firstAggregatedAt, null);
+});
+
 // ---------- container actions (opt-in, cy-test* only) ----------
 
 test("container lifecycle actions", { skip: skipActions }, async () => {
