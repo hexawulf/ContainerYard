@@ -66,7 +66,9 @@ export function ContainerTable({
 }: ContainerTableProps) {
   return (
     <div
-      className="max-h-[372px] sm:max-h-[540px] overflow-y-auto"
+      // Table brings its own overflow box; the header would stick to that one,
+      // which never scrolls, instead of to this window.
+      className="max-h-[372px] sm:max-h-[540px] overflow-y-auto [&>div]:overflow-visible"
       data-testid="container-list-scroll"
     >
       <Table className="w-full table-fixed">

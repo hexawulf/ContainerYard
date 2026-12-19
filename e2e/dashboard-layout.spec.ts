@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { demoByService, noHorizontalOverflow, waitForDemo } from "./demo";
 
 /**
@@ -23,6 +23,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
 
 const SERVICES = ["web", "api", "worker", "flaky", "migrate", "burner"];
+/** The rows are on the page, not only in the API: "Loading containers…" is a table row too. */
+const waitForRows = (page: Page) =>
+  expect(page.getByTestId("container-list-scroll").locator("tbody tr").nth(SERVICES.length - 1)).toBeVisible({ timeout: 15_000 });
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test.describe("dashboard layout contract (7.0)", () => {
@@ -121,7 +124,7 @@ test.describe("dashboard layout contract (7.0)", () => {
     await waitForDemo(page, SERVICES);
 
     const scroll = page.getByTestId("container-list-scroll");
-    await expect(scroll).toBeVisible();
+    await waitForRows(page);
     const metrics = await scroll.evaluate((el) => {
       const rect = el.getBoundingClientRect();
       const rows = Array.from(el.querySelectorAll("tbody tr")).map((r) => {
@@ -149,7 +152,7 @@ test.describe("dashboard layout contract (7.0)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dashboard");
     await waitForDemo(page, SERVICES);
-    await expect(page.locator("tbody tr").first()).toBeVisible();
+    await waitForRows(page);
     const phone = await page.getByTestId("container-list-scroll").evaluate((el) => {
       const rect = el.getBoundingClientRect();
       const rows = Array.from(el.querySelectorAll("tbody tr")).map((r) => {
@@ -163,6 +166,23 @@ test.describe("dashboard layout contract (7.0)", () => {
       const fullyOutside = row.bottom <= phone.top + 1 || row.top >= phone.bottom - 1;
       expect(fullyInside || fullyOutside, "phone: no row cut by the window edge").toBe(true);
     }
+  });
+
+  test("the list header stays in view while the list scrolls", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/dashboard");
+    await waitForDemo(page, SERVICES);
+    const scroll = page.getByTestId("container-list-scroll");
+    await waitForRows(page);
+    const result = await scroll.evaluate((el) => {
+      // The test host may have few containers: a low window always scrolls.
+      (el as HTMLElement).style.maxHeight = "132px";
+      el.scrollTop = 96;
+      const head = el.querySelector("th")!.getBoundingClientRect();
+      return { scrolled: el.scrollTop, offset: head.top - el.getBoundingClientRect().top };
+    });
+    expect(result.scrolled, "the list really scrolled").toBe(96);
+    expect(Math.abs(result.offset)).toBeLessThanOrEqual(1);
   });
 
   test("phone budget: page <= 2000px, first row inside the first 844px, stable height", async ({ page }) => {
