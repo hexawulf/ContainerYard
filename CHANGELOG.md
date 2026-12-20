@@ -3,7 +3,7 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [7.1.1] - 2026-12-20
 
 ### Fixed
 - **A dropped request while the page loads no longer leaves it empty.** The app is loaded in a second step since 7.1.0, and one failed request left only the static text from the server. It is now tried again twice; if that fails too, the page says so and offers a Reload button.
