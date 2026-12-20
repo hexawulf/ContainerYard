@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Author: 0xWulf <dev@0xwulf.dev>
 # Description: Pull and deploy a tagged 0xwulf/containeryard Docker image,
-#              backing up the SQLite database in cy-data beforehand. The
-#              pulled digest must pass `gh attestation verify` (signed by this
-#              repository's release workflow) before anything is changed.
+#              backing up the SQLite database in cy-data beforehand (no good
+#              backup, no deploy). The pulled digest must pass
+#              `gh attestation verify` (signed by this repository's release
+#              workflow) before anything is changed.
 #              Usage: scripts/docker-deploy.sh <X.Y.Z> [--dry-run] [--allow-unattested]
 #              --allow-unattested: only for releases before 6.2.4, which have
 #              no GitHub artifact attestation (e.g. a rollback to 6.2.3).
 # Created: 2026-11-09
-# Modified: 2026-12-08
+# Modified: 2026-12-20
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -222,11 +223,15 @@ run chmod 700 "$BACKUP_DIR"
 if docker volume inspect "$DATA_VOL" >/dev/null 2>&1; then
   BACKUP_FILE="${BACKUP_DIR}/app.db.bak-${TS}"
   log "Backing up SQLite database from volume ${DATA_VOL} to ${BACKUP_FILE}..."
-  run docker run --rm \
+  # SQLite makes the copy, not cp: the app keeps writing during the backup. The
+  # old container still runs at this point, so a failure here changes nothing.
+  if ! run docker run --rm -i --network none \
     -v "${DATA_VOL}:/data:ro" \
     -v "${BACKUP_DIR}:/backup" \
-    --entrypoint /bin/sh \
-    "$IMAGE" -c "cp -a /data/app.db '/backup/app.db.bak-${TS}' && chmod 600 '/backup/app.db.bak-${TS}'"
+    --entrypoint node \
+    "$IMAGE" --no-warnings --input-type=module - /data/app.db "/backup/app.db.bak-${TS}" <scripts/sqlite-backup.mjs; then
+    err "The database backup failed; ${PROJECT} was not changed. Details: ${LOG}"
+  fi
 else
   warn "Volume ${DATA_VOL} does not exist yet; skipping volume DB backup."
 fi

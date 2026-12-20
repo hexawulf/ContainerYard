@@ -373,7 +373,8 @@ describe("CY-19: deploy backups are owner-only", () => {
   test("docker-deploy.sh restricts the backup dir and each backup file", () => {
     const script = fs.readFileSync(path.resolve(process.cwd(), "scripts/docker-deploy.sh"), "utf8");
     assert.match(script, /run chmod 700 "\$BACKUP_DIR"/);
-    assert.match(script, /chmod 600 '\/backup\/app\.db\.bak-\$\{TS\}'/);
+    // sqlite-backup.mjs creates the file; hardening-7-0.test.ts checks its mode
+    assert.match(fs.readFileSync(path.resolve(process.cwd(), "scripts/sqlite-backup.mjs"), "utf8"), /process\.umask\(0o077\)/);
     const r = spawnSync("bash", ["-n", path.resolve(process.cwd(), "scripts/docker-deploy.sh")], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
   });

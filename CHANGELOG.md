@@ -3,6 +3,11 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- **The database backup before a deploy can no longer be damaged.** `scripts/docker-deploy.sh` copied the file while the app was writing to it. SQLite now makes the copy, the copy must pass an integrity check, and without a good backup the deploy stops before anything changes. The backup command in `DEPLOYMENT.md` does the same.
+
 ## [7.1.0] - 2026-12-20
 
 ### Added
