@@ -6,6 +6,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- **A dropped request while the page loads no longer leaves it empty.** The app is loaded in a second step since 7.1.0, and one failed request left only the static text from the server. It is now tried again twice; if that fails too, the page says so and offers a Reload button.
 - **The database backup before a deploy can no longer be damaged.** `scripts/docker-deploy.sh` copied the file while the app was writing to it. SQLite now makes the copy, the copy must pass an integrity check, and without a good backup the deploy stops before anything changes. The backup command in `DEPLOYMENT.md` does the same.
 
 ## [7.1.0] - 2026-12-20
