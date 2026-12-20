@@ -118,6 +118,17 @@ for (const theme of THEMES) {
         await shot(page, `system-${tag}`);
       });
 
+      test(`demo dashboard ${tag}`, async ({ page }) => {
+        // The demo answers from its own world; freeze the clock so the
+        // made-up numbers do not drift between runs.
+        await page.clock.setFixedTime(new Date("2026-01-15T12:00:00.000Z"));
+        await page.goto("/demo");
+        await expect(page.getByText("shop-api-1", { exact: true }).first()).toBeVisible({
+          timeout: 15000,
+        });
+        await shot(page, `demo-dashboard-${tag}`);
+      });
+
       test(`404 ${tag}`, async ({ page }) => {
         await installVisualMocks(page, { signedOut: true });
         await page.goto("/no-such-page");

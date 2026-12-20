@@ -33,6 +33,9 @@ const LandingPage: React.FC = () => {
                 Deploy, manage, and monitor your containerized applications with a calm, high-signal interface built around real-time log streaming and host telemetry.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
+                <a href="/demo">
+                  <Button size="lg">Try the live demo</Button>
+                </a>
                 <Link href="/dashboard">
                   <Button size="lg">Open Dashboard</Button>
                 </Link>

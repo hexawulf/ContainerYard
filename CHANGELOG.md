@@ -3,10 +3,19 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [7.1.0] - 2026-12-20
+
+### Added
+- **A public live demo at [containeryard.org/demo](https://containeryard.org/demo).** The real dashboard runs in the browser on made-up data: no account, no install, nothing is sent to a server, and changes stay in the tab and reset on reload. The README and the Docker Hub page link to it, and `scripts/demo-screenshots.mjs` takes its pictures.
 
 ### Changed
 - **The README and the Docker Hub page show 7.0 with new screenshots.** The Hub page text is `docker/README.md`; the weekly image refresh and a republish of an older version no longer change it.
+
+### Fixed
+- **The time range selector no longer disappears when the history chart is empty**, so an older range (24 h / 7 d / 30 d / 90 d) can still be picked when the current one has no data.
+- **After a confirmed delete the keyboard focus no longer falls to the page.** When the button that opened the dialog is gone by the time it closes (its row was removed), the focus now lands in the main region.
+- **A 90-day history request no longer loads the whole window in one query.** The rows are read and sent one day at a time, like the CSV and JSON exports, and the reading stops when the browser leaves.
+- **The live rate tiles no longer show NaN after a container stop or restart.** A counter reset (which Docker also does on restart) is now read as 0 instead of a negative rate.
 
 ## [7.0.1] - 2026-12-19
 

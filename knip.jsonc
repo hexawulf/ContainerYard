@@ -16,7 +16,9 @@
     // Visual test runner: started by scripts/test-visual.sh (bash), which
     // knip cannot follow; the config is passed with `playwright test -c`.
     "scripts/visual-server.mjs",
-    "playwright.visual.config.ts"
+    "playwright.visual.config.ts",
+    // Maintainer script run by hand to take the README demo pictures; not imported.
+    "scripts/demo-screenshots.mjs"
   ],
   "ignoreIssues": {
     // shadcn/ui kit files are copied in whole from the generator; their

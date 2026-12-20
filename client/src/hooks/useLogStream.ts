@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { appendLogLines, createLogBatcher, createReplayFilter, MAX_LOG_BUFFER_LINES, type LogBatcher } from "@/lib/logBuffer";
+import { ApiError, apiFetch, openEventStream } from "@/lib/api";
 
 /**
  * Live log stream with automatic reconnect (B3/F3, fixes D8).
@@ -98,7 +99,7 @@ export function useLogStream({
     });
     batcherRef.current = batcher;
 
-    const es = new EventSource(currentUrl, { withCredentials: true });
+    const es = openEventStream(currentUrl, { withCredentials: true });
 
     es.addEventListener("line", (event) => {
       const line = (event as MessageEvent<string>).data;
@@ -130,7 +131,10 @@ export function useLogStream({
 
       // Probe the session before retrying: 401/403 means it ended.
       const probe = sessionProbeUrl
-        ? fetch(sessionProbeUrl, { credentials: "include" }).then((r) => r.status, () => 0)
+        ? apiFetch(sessionProbeUrl, { credentials: "include" }).then(
+            () => 200,
+            (err: unknown) => (err instanceof ApiError && typeof err.status === "number" ? err.status : 0),
+          )
         : Promise.resolve(200);
       void probe.then((status) => {
         if (disposedRef.current || !activeRef.current) return;
