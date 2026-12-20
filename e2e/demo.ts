@@ -187,6 +187,19 @@ export async function deleteUser(admin: ApiClient, id: string) {
   await admin.mutate(`/api/users/${id}`, "DELETE");
 }
 
+/**
+ * Opens the action menu of one container row. The menu closes on every scroll,
+ * and a click scrolls its target into view first: on a slow machine that late
+ * scroll event closes the menu again. So scroll first, let the event pass (it
+ * is sent before the next frame), and then click.
+ */
+export async function openRowMenu(page: Page, name: string) {
+  const button = page.getByRole("button", { name: `Actions for ${name}`, exact: true });
+  await button.scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await button.click();
+}
+
 /** True when the page has no horizontal overflow. */
 export async function noHorizontalOverflow(page: Page): Promise<boolean> {
   return page.evaluate(() => {
