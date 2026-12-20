@@ -1,5 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { LoadError } from "./LoadError";
+import { loadWithRetry } from "./lib/loadWithRetry";
 import { isDemoPath } from "@shared/seo";
 import "./index.css";
 
@@ -7,17 +9,21 @@ import "./index.css";
 // the demo entry (a lazy chunk with its own router) and never runs App, its
 // start-up checks, the health poll or Firebase. Everything else loads the app.
 const root = document.getElementById("root")!;
+const showLoadError = (error: unknown) => {
+  console.error("The app could not be loaded:", error);
+  createRoot(root).render(<LoadError />);
+};
 
 if (isDemoPath(window.location.pathname)) {
-  import("./demo/index").then(({ mountDemo }) => {
-    mountDemo(root);
-  });
+  loadWithRetry(() => import("./demo/index")).then(({ mountDemo }) => mountDemo(root), showLoadError);
 } else {
-  import("./App").then(({ default: App }) => {
-    createRoot(root).render(
-      <ErrorBoundary>
-        <App />
-      </ErrorBoundary>
-    );
-  });
+  loadWithRetry(() => import("./App")).then(
+    ({ default: App }) =>
+      createRoot(root).render(
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>,
+      ),
+    showLoadError,
+  );
 }
