@@ -2,6 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Page, type Locator } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { openRowMenu } from "./demo";
 
 /**
  * The public demo at /demo: the real dashboard with made-up data, no login,
@@ -150,7 +151,7 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByText(/7 of 8 containers running/)).toBeVisible();
 
     const row = page.locator("tr", { hasText: "shop-db-1" }).first();
-    await row.getByRole("button").last().click();
+    await openRowMenu(page, "shop-db-1");
     await page.getByTestId("button-stop-shop-db-1").click({ force: true });
     const confirm = page.getByTestId("button-confirm-stop");
     if (await confirm.count()) await confirm.click();
@@ -162,7 +163,7 @@ test.describe("demo actions and stream limits (§5)", () => {
     // while nothing selects it; after the confirmed remove the focus must land
     // in the main region, never on the body (the trigger's row is gone).
     const migrateRow = page.locator("tr", { hasText: "shop-migrate-1" }).first();
-    await migrateRow.getByRole("button").last().click();
+    await openRowMenu(page, "shop-migrate-1");
     await page.getByTestId("button-remove-shop-migrate-1").click({ force: true });
     const removeConfirm = page.getByTestId("button-confirm-remove");
     await expect(removeConfirm).toBeVisible({ timeout: 10000 });
@@ -282,15 +283,12 @@ test.describe("demo actions and stream limits (§5)", () => {
     const ctx = await browser.newContext({ baseURL: BASE, storageState: ADMIN });
     const a = await ctx.newPage();
     const b = await ctx.newPage();
-    // Tall enough to show the row: the menu closes on every scroll, and at
-    // 1280x720 the click itself scrolls the row into view first.
-    await a.setViewportSize({ width: 1440, height: 900 });
     await a.goto("/demo");
     await b.goto("/demo");
     await expect(a.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
     await expect(b.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
     const rowA = a.locator("tr", { hasText: "shop-db-1" }).first();
-    await rowA.getByRole("button").last().click();
+    await openRowMenu(a, "shop-db-1");
     await a.getByTestId("button-stop-shop-db-1").click({ force: true });
     const confirm = a.getByTestId("button-confirm-stop");
     if (await confirm.count()) await confirm.click();
