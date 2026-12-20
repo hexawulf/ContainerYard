@@ -160,12 +160,17 @@ an older minor version.
 ```bash
 # The copy holds password hashes: keep the folder and the file to yourself.
 mkdir -p ~/backups/containeryard && chmod 700 ~/backups/containeryard
-docker run --rm \
+docker run --rm -i --network none \
   -v containeryard_cy-data:/data:ro \
   -v "$HOME/backups/containeryard:/backup" \
-  --entrypoint /bin/sh \
-  0xwulf/containeryard:latest -c 'umask 077 && cp /data/app.db "/backup/app.db.bak-$(date +%Y%m%d-%H%M%S)"'
+  --entrypoint node \
+  0xwulf/containeryard:latest --no-warnings --input-type=module - \
+  /data/app.db "/backup/app.db.bak-$(date +%Y%m%d-%H%M%S)" < scripts/sqlite-backup.mjs
 ```
+
+The app can keep running: SQLite makes the copy and then checks it. Do not use `cp` on a database
+that is in use; it can catch a write half way and give you a damaged file. `scripts/docker-deploy.sh`
+makes the same backup before every deploy and stops when it fails.
 
 **Restore SQLite database:**
 ```bash

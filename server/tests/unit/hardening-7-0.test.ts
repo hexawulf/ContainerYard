@@ -8,6 +8,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import express, { type Request, type Response } from "express";
 import type { HostConfig } from "../../src/config/hosts";
 import type { FollowContext } from "../../src/routes/hostLogShared";
@@ -333,7 +334,7 @@ test("Docker events: an endless line is dropped and stored attributes are bounde
 
 describe("docker-deploy.sh", () => {
   /** Runs the script in an empty project with stand-ins for docker, gh and curl. */
-  function deploy(tag: string, opts: { running: string; image?: string; env?: string }) {
+  function deploy(tag: string, opts: { running: string; image?: string; env?: string; db?: (file: string) => void }) {
     const dir = fs.mkdtempSync(path.join(tmp, "deploy-"));
     const bin = path.join(dir, "bin");
     fs.mkdirSync(bin);
@@ -341,10 +342,21 @@ describe("docker-deploy.sh", () => {
     const script = path.join(dir, "scripts", "docker-deploy.sh");
     fs.mkdirSync(path.dirname(script));
     fs.copyFileSync(path.resolve("scripts/docker-deploy.sh"), script);
+    fs.copyFileSync(path.resolve("scripts/sqlite-backup.mjs"), path.join(dir, "scripts", "sqlite-backup.mjs"));
+    fs.mkdirSync(path.join(dir, "data"));
+    const live = path.join(dir, "data", "app.db");
+    if (opts.db) opts.db(live);
+    else new DatabaseSync(live).exec("create table t (x); insert into t values (1)");
     fs.writeFileSync(path.join(dir, ".env"), opts.env ?? "");
     const docker = `#!/usr/bin/env bash
 echo "$*" >> "${dir}/calls"
 case "$*" in
+  # the backup step runs for real, with the two mounts as folders
+  "run "*)
+    while [ "$1" != --entrypoint ]; do shift; done
+    cmd="$2"; shift 3
+    args=("\${@//\\/data\\//${dir}/data/}"); args=("\${args[@]//\\/backup\\//${dir}/backups/containeryard/}")
+    exec "$cmd" "\${args[@]}" ;;
   *" ps "*) echo cid ;;
   "inspect -f {{.State"*) echo healthy ;;
   "inspect -f "*) echo "${opts.running}" ;;
@@ -356,8 +368,46 @@ esac
     for (const name of ["gh", "curl"]) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\necho ok\n", { mode: 0o755 });
     const r = spawnSync("bash", [script, tag], { cwd: dir, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir } });
     const calls = fs.existsSync(path.join(dir, "calls")) ? fs.readFileSync(path.join(dir, "calls"), "utf8") : "";
-    return { status: r.status, out: r.stdout + r.stderr, started: calls.includes(" up -d"), pulled: calls.includes("pull ") };
+    const backupDir = path.join(dir, "backups", "containeryard");
+    const backups = fs.existsSync(backupDir) ? fs.readdirSync(backupDir).map((f) => path.join(backupDir, f)) : [];
+    return { status: r.status, out: r.stdout + r.stderr, started: calls.includes(" up -d"), pulled: calls.includes("pull "), backups };
   }
+
+  test("the backup holds everything that is committed, also what a plain file copy misses", () => {
+    let open: DatabaseSync | undefined;
+    const r = deploy("7.1.0", {
+      running: "7.0.1",
+      db: (file) => {
+        // the app has the database open and its last write is still in the side file
+        open = new DatabaseSync(file);
+        open.exec("pragma journal_mode=wal; create table t (x); insert into t values (1), (2), (3)");
+      },
+    });
+    open!.close();
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.started, true);
+    assert.equal(r.backups.length, 1);
+    assert.equal(fs.statSync(r.backups[0]).mode & 0o777, 0o600, "holds password hashes: owner only");
+    assert.deepEqual({ ...new DatabaseSync(r.backups[0], { readOnly: true }).prepare("select count(*) as n from t").get() }, { n: 3 });
+  });
+
+  test("no good backup, no deploy: a damaged or missing database stops it before the container changes", () => {
+    const damaged = (file: string) => {
+      const db = new DatabaseSync(file);
+      db.exec("create table t (x); create index i on t (x)");
+      const add = db.prepare("insert into t values (?)");
+      for (let i = 0; i < 3000; i++) add.run(`row ${i}`);
+      db.close();
+      fs.truncateSync(file, fs.statSync(file).size - 4096 * 3);
+    };
+    for (const db of [damaged, () => {}]) {
+      const r = deploy("7.1.0", { running: "7.0.1", db });
+      assert.equal(r.status, 1);
+      assert.match(r.out, /backup failed.*was not changed/i);
+      assert.equal(r.started, false);
+      assert.deepEqual(r.backups, [], "no unusable file is left behind");
+    }
+  });
 
   test("a rollback to an older minor line needs CY_SKIP_DB_PUSH=1 in the env file", () => {
     const refused = deploy("6.2.5", { running: "7.0.0" });

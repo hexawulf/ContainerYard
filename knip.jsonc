@@ -18,7 +18,9 @@
     "scripts/visual-server.mjs",
     "playwright.visual.config.ts",
     // Maintainer script run by hand to take the README demo pictures; not imported.
-    "scripts/demo-screenshots.mjs"
+    "scripts/demo-screenshots.mjs",
+    // Read by scripts/docker-deploy.sh and run inside the image; not imported.
+    "scripts/sqlite-backup.mjs"
   ],
   "ignoreIssues": {
     // shadcn/ui kit files are copied in whole from the generator; their
