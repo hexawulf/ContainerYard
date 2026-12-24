@@ -151,6 +151,8 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByText(/7 of 8 containers running/)).toBeVisible();
 
     const row = page.locator("tr", { hasText: "shop-db-1" }).first();
+    await row.click();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible();
     await openRowMenu(page, "shop-db-1");
     await page.getByTestId("button-stop-shop-db-1").click({ force: true });
     const confirm = page.getByTestId("button-confirm-stop");
@@ -158,6 +160,16 @@ test.describe("demo actions and stream limits (§5)", () => {
 
     await expect(row).toContainText("exited");
     await expect(page.getByText(/6 of 8 containers running/)).toBeVisible({ timeout: 15000 });
+    // The graphs go when a container stops, and one that ended long ago has none.
+    await expect(page.getByTestId("timeline-not-running")).toBeVisible({ timeout: 15000 });
+    await page.locator("tr", { hasText: "shop-migrate-1" }).first().click();
+    await expect(page.getByText("shop-migrate-1 •")).toBeVisible();
+    await page.waitForTimeout(6000); // the first samples have arrived
+    await expect(page.getByTestId("timeline-not-running")).toBeVisible();
+    await expect(page.getByTestId("timeline-strip")).toHaveCount(0);
+    // Back to a running one: the next step needs that nothing selects shop-migrate-1.
+    await page.locator("tr", { hasText: "shop-web-1" }).first().click();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible();
 
     // §5.5 second half, on the same page: remove the exited shop-migrate-1
     // while nothing selects it; after the confirmed remove the focus must land
