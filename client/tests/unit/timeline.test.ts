@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { counterRate } from "@shared/rates";
 import { formatMemory, formatRate } from "../../src/lib/utils";
-import { appendSample, gapLimit, lineSegments, networkRates, scaleMax, scaleMaxBytes, timelineSpan, type TimelineSample } from "../../src/lib/timeline";
+import { afterFailure, appendSample, gapLimit, lineSegments, networkRates, scaleMax, scaleMaxBytes, timelineSpan, type TimelineSample } from "../../src/lib/timeline";
 import { pickContainerId } from "../../src/features/monitoring/dashboardFilters";
 
 const at = (seconds: number) => new Date(Date.UTC(2026, 11, 24) + seconds * 1000).toISOString();
@@ -71,4 +71,18 @@ test("a running container is shown first, and a chosen one stays", () => {
 test("memory without a known limit is shown in bytes", () => {
   assert.equal(formatMemory({ memPct: 0, memBytes: 50 * MB, memLimitBytes: 0 }), "50 MB");
   assert.equal(formatMemory({ memPct: 12.34, memBytes: 50 * MB, memLimitBytes: 400 * MB }), "12.3%");
+});
+
+test("cAdvisor samples a minute apart are one line, and a failed question still leaves a gap", () => {
+  const seconds = [0, 10, 20, 30, 90, 150];
+  const pieces = (failed: number[] = []) => {
+    const samples = seconds.map((s, i) => sample(s, { failedAt: failed.filter((f) => f <= i).length }));
+    const times = samples.map((s) => Date.parse(s.timestamp));
+    return lineSegments(
+      times.map((ts, i) => ({ ts, value: 1, afterFailure: afterFailure(samples, i) })),
+      gapLimit(times, true),
+    ).map((p) => p.length);
+  };
+  assert.deepEqual(pieces(), [6]);
+  assert.deepEqual(pieces([2]), [2, 4]);
 });

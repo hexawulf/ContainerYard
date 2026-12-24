@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ContainerStats, HostProvider, NormalizedStats } from "@shared/monitoring";
-import { appendSample } from "@/lib/timeline";
+import { appendSample, type TimelineSample } from "@/lib/timeline";
 
 const HISTORY_POINTS = 30;
 
@@ -18,6 +18,8 @@ export function useStatsHistory(
   selectedHostId: string | null,
   selectedContainerId: string | null,
   provider: HostProvider,
+  /** When the last question for stats failed (0: never). */
+  failedAt: number,
 ) {
   const [statsHistory, setStatsHistory] = useState<Record<string, ContainerStats[]>>({});
   const [normalizedStatsHistory, setNormalizedStatsHistory] = useState<
@@ -35,7 +37,8 @@ export function useStatsHistory(
     });
 
     // Convert to ContainerStats for backward compatibility
-    const legacyStats: ContainerStats = {
+    const legacyStats: TimelineSample & ContainerStats = {
+      failedAt,
       id: selectedContainerId,
       hostId: selectedHostId,
       provider,
@@ -54,7 +57,7 @@ export function useStatsHistory(
     setStatsHistory((prev) => {
       return { ...prev, [key]: appendSample(prev[key] ?? [], legacyStats, (s) => s.timestamp, HISTORY_POINTS) };
     });
-  }, [stats, selectedHostId, selectedContainerId, provider]);
+  }, [stats, selectedHostId, selectedContainerId, provider, failedAt]);
 
   const statsKey =
     selectedHostId && selectedContainerId

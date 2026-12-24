@@ -43,7 +43,10 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
       );
   }, [events, detail]);
 
-  const notRunning = Boolean(detail && NOT_RUNNING.has(detail.state));
+  // The newest sample knows best: the details are only read again after an event of this container.
+  const notRunning = Boolean(
+    detail && (latestStats ? latestStats.stopped && detail.state !== "restarting" : NOT_RUNNING.has(detail.state)),
+  );
   // cAdvisor has no logs, so there is nothing to jump to.
   const canPick = Boolean(onTimelineClick && host?.provider === "DOCKER");
 
@@ -83,7 +86,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
                   load={loadTimelineStrip}
                   label="The performance timeline"
                   fallback={<div className="h-32 bg-muted/20 animate-pulse" />}
-                  props={{ samples: statsHistory, events: timelineEvents, onPick: canPick ? onTimelineClick : undefined }}
+                  props={{ samples: statsHistory, sampledByHost: host?.provider === "CADVISOR_ONLY", events: timelineEvents, onPick: canPick ? onTimelineClick : undefined }}
                 />
               )}
             </div>
