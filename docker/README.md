@@ -71,7 +71,7 @@ Screenshots show 7.0.1 with synthetic demo data.
 
 | Tag | Meaning |
 | --- | --- |
-| `7.1.1` | Exact release (recommended for production; pin it) |
+| `7.1.2` | Exact release (recommended for production; pin it) |
 | `7.1` | Latest patch of the 7.1 line |
 | `latest` | Most recent stable release |
 
