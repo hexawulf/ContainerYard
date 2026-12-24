@@ -106,5 +106,15 @@ describe("sign-in", () => {
     );
   });
 
+  test("AUTHN-006: signing out removes the cookie from the browser", async () => {
+    const prisma = await db();
+    const user = { id: "out", email: "out@example.invalid", role: "VIEWER", sessionVersion: 0 };
+    const url = await authApp(() => ({ user, destroy: (cb: () => void) => cb() }));
+    await withPatched(prisma.user, { findUnique: async () => user }, async () => {
+      const res = await fetch(`${url}/api/auth/logout`, { method: "POST" });
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get("set-cookie") ?? "", /Expires=Thu, 01 Jan 1970.*; Secure/);
+    });
+  });
 });
 

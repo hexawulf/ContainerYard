@@ -89,9 +89,17 @@ async function destroyRevokedSession(req: Request, res: Response): Promise<void>
     }
     req.session.destroy(() => resolve());
   });
+  clearSessionCookie(res);
+}
+
+/** With the attributes it was set with: a browser ignores the removal of a __Secure- cookie without Secure. */
+export function clearSessionCookie(res: Response): void {
   res.clearCookie(env.COOKIE_NAME, {
     domain: env.COOKIE_DOMAIN,
     path: "/",
+    httpOnly: true,
+    secure: true,
+    sameSite: env.COOKIE_SAMESITE,
   });
 }
 

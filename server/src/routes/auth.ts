@@ -3,10 +3,10 @@ import { randomBytes } from "crypto";
 import bcrypt from "bcrypt";
 import { z, ZodError } from "zod";
 import { prisma } from "../db/client";
-import { env } from "../config/env";
 import { HttpError } from "../lib/httpError";
 import { comparePassword } from "../lib/passwordGate";
 import {
+  clearSessionCookie,
   invalidateUserSessionCache,
   loginRateLimiter,
   loginNetworkRateLimiter,
@@ -353,10 +353,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         return next(err);
       }
 
-      res.clearCookie(env.COOKIE_NAME, {
-        domain: env.COOKIE_DOMAIN,
-        path: "/",
-      });
+      clearSessionCookie(res);
 
       return res.status(200).json({ success: true });
     });
