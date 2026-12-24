@@ -138,6 +138,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
           await recordAudit(req, {
             action: "auth.login",
             outcome: "failure",
+            target: err.account,
             detail: `google: ${reasonCode}`,
           });
           return res.status(err.status).json({ message: err.message });

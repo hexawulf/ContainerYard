@@ -12,6 +12,8 @@ export interface HttpErrorOptions {
   hostId?: string;
   originalError?: string;
   expose?: boolean;
+  /** The verified account a refused sign-in was for (audit log only). */
+  account?: string;
 }
 
 export class HttpError extends Error {
@@ -20,6 +22,7 @@ export class HttpError extends Error {
   readonly hostId?: string;
   readonly originalError?: string;
   readonly expose?: boolean;
+  readonly account?: string;
 
   constructor(message: string, status: number, options: HttpErrorOptions = {}) {
     super(message);
@@ -28,6 +31,7 @@ export class HttpError extends Error {
     if (options.hostId !== undefined) this.hostId = options.hostId;
     if (options.originalError !== undefined) this.originalError = options.originalError;
     if (options.expose !== undefined) this.expose = options.expose;
+    if (options.account !== undefined) this.account = options.account;
   }
 }
 

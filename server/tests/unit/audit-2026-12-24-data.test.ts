@@ -64,6 +64,11 @@ describe("audit log", () => {
     assert.match(rows[19].detail ?? "", /further refused attempts are not recorded/);
   });
 
+  test("LOGGING-004: a refused Google sign-in is recorded with the account", async () => {
+    const { verifyGoogleToken } = await googleVerifier();
+    await assert.rejects(verifyGoogleToken("stranger@example.invalid"), { code: "not_allowlisted", account: "stranger@example.invalid" });
+  });
+
   test("LOGGING-005: an empty retention value means the default, a typing mistake is reported", async () => {
     const prisma = await db();
     const { pruneAudit } = await import("../../src/services/audit");
