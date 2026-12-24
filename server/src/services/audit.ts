@@ -5,6 +5,7 @@
  */
 import type { Request } from "express";
 import { prisma } from "../db/client";
+import { retentionDays } from "../lib/retentionDays";
 import { log } from "../../vite";
 
 export type AuditOutcome = "success" | "failure" | "denied";
@@ -56,9 +57,9 @@ export async function listAudit(opts: { limit?: number; before?: number; action?
   });
 }
 
-export async function pruneAudit(retentionDays = Number(process.env.AUDIT_RETENTION_DAYS ?? 180)): Promise<number> {
-  if (!prisma || !Number.isFinite(retentionDays) || retentionDays <= 0) return 0;
-  const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000);
+export async function pruneAudit(days = retentionDays("AUDIT_RETENTION_DAYS", 180)): Promise<number> {
+  if (!prisma || days <= 0) return 0;
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const { count } = await prisma.auditLog.deleteMany({ where: { createdAt: { lt: cutoff } } });
   return count;
 }

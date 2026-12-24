@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../db/client";
+import { alertHistoryForRole } from "../lib/redact";
+import { closedAlertsBefore } from "../services/retention";
 import { parseIntParam } from "./alertShared";
 
 const router = Router();
@@ -61,7 +63,7 @@ router.delete("/history", async (req, res, next) => {
     const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
     const { count } = await prisma.alertHistory.deleteMany({
-      where: { createdAt: { lt: cutoff } },
+      where: closedAlertsBefore(cutoff),
     });
     res.json({ success: true, deleted: count, olderThanDays: days });
   } catch (error) {

@@ -50,6 +50,28 @@ describe("log lines", () => {
   });
 });
 
+describe("audit log", () => {
+  test("LOGGING-005: an empty retention value means the default, a typing mistake is reported", async () => {
+    const prisma = await db();
+    const { pruneAudit } = await import("../../src/services/audit");
+    const old = process.env.AUDIT_RETENTION_DAYS;
+    const cutoffs: number[] = [];
+    const text = await consoleText(() =>
+      withPatched(prisma.auditLog, { deleteMany: async (q: { where: { createdAt: { lt: Date } } }) => (cutoffs.push(Date.now() - q.where.createdAt.lt.getTime()), { count: 0 }) }, async () => {
+        process.env.AUDIT_RETENTION_DAYS = "";
+        await pruneAudit();
+        process.env.AUDIT_RETENTION_DAYS = "90 days";
+        await pruneAudit();
+      }),
+    );
+    if (old === undefined) delete process.env.AUDIT_RETENTION_DAYS;
+    else process.env.AUDIT_RETENTION_DAYS = old;
+    assert.deepEqual(cutoffs.map((ms) => Math.round(ms / 86_400_000)), [180]);
+    assert.match(text, /AUDIT_RETENTION_DAYS=90 days is not a number of days/);
+  });
+
+});
+
 /** verifyFirebaseLogin with a token checker that accepts everything. */
 async function googleVerifier() {
   const { verifyFirebaseLogin } = await import("../../src/services/firebaseAuth");
@@ -70,6 +92,21 @@ async function googleVerifier() {
     })) as never);
   return { verifyGoogleToken };
 }
+
+describe("stored rows", () => {
+  test("LOGIC-012: the clean-up keeps an alert that still fires", async () => {
+    const prisma = await db();
+    const { pruneMonitoring } = await import("../../src/services/retention");
+    let where: { OR?: unknown } = {};
+    await withPatched(prisma.containerMetricsHourly, { deleteMany: async () => ({ count: 0 }) }, () =>
+      withPatched(prisma.alertHistory, { deleteMany: async (q: { where: typeof where }) => ((where = q.where), { count: 0 }) }, async () => {
+        await pruneMonitoring({ ALERT_HISTORY_RETENTION_DAYS: "30" } as unknown as NodeJS.ProcessEnv);
+      }),
+    );
+    assert.deepEqual(where.OR, [{ resolvedAt: { not: null } }, { hostId: null }]);
+  });
+
+});
 
 describe("hourly metrics", () => {
   const container = { id: "c1", hostId: "local", name: "web", state: "running" } as ContainerSummary;

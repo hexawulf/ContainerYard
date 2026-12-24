@@ -96,6 +96,12 @@ export function alertRuleForRole<T extends { containerFilter: string | null }>(r
   return { ...rule, containerFilter: JSON.stringify({ ...filter, labels }) };
 }
 
+/** The e-mail address of an admin is a login name; a VIEWER sees only that somebody acknowledged the alert. */
+export function alertHistoryForRole<T extends { acknowledgedBy: string | null }>(row: T, role: string | undefined): T {
+  if (role === "ADMIN" || row.acknowledgedBy === null) return row;
+  return { ...row, acknowledgedBy: HIDDEN_VALUE };
+}
+
 function hideValues(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(hideValues);
   if (value !== null && typeof value === "object") {
