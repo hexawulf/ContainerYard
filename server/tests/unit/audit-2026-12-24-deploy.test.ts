@@ -33,6 +33,21 @@ describe("image", () => {
     assert.equal(new Set(from).size, 1);
   });
 
+  test("CICD-001: a failed step of the dependency stage fails the build", () => {
+    const text = read("Dockerfile");
+    const run = text.slice(text.indexOf("RUN npm ci --omit=dev") + 4, text.indexOf("# --- Stage 3"));
+    const dir = temp();
+    const bin = path.join(dir, "bin");
+    const prisma = path.join(dir, "node_modules/.bin");
+    for (const d of [bin, prisma]) fs.mkdirSync(d, { recursive: true });
+    for (const name of ["npm", "node", "rm", "find"]) stub(bin, name, `[ "$FAIL" != ${name} ]`);
+    stub(prisma, "prisma", '[ "$FAIL" != prisma ]');
+    const code = (FAIL: string) => spawnSync("/bin/sh", ["-fc", run], { cwd: dir, env: { PATH: bin, FAIL } }).status;
+    assert.equal(code("nothing"), 0);
+    assert.equal(code("find"), 0, "the clean-up may fail");
+    for (const name of ["npm", "node", "prisma"]) assert.notEqual(code(name), 0, name);
+  });
+
 });
 
 describe("workflows", () => {

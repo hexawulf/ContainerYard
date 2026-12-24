@@ -41,18 +41,19 @@ COPY server/prisma ./server/prisma
 
 # Install prod dependencies without running postinstall yet, then install the
 # matching Prisma CLI from package-lock.json so runtime `prisma db push --skip-generate`
-# works without fetching from npm at container boot.
+# works without fetching from npm at container boot. Only the clean-up may fail:
+# its `|| true` is inside the braces, so it does not hide a failed install.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && PRISMA_VER="$(node -p "require('./node_modules/@prisma/client/package.json').version")" \
     && npm install --no-save --omit=dev --ignore-scripts --no-audit --no-fund "prisma@${PRISMA_VER}" \
     && ./node_modules/.bin/prisma generate --schema=server/prisma/schema.prisma \
     && node -e "require('bcrypt'); require('@prisma/client'); console.log('Native addons verified');" \
     && rm -rf /root/.npm /tmp/* \
-    && find node_modules/@prisma/engines -type f \( -name "*introspection-engine*" -o -name "*prisma-fmt*" -o -name "*migration-engine*" \) -delete 2>/dev/null || true \
+    && { find node_modules/@prisma/engines -type f \( -name "*introspection-engine*" -o -name "*prisma-fmt*" -o -name "*migration-engine*" \) -delete 2>/dev/null || true; } \
     && rm -rf \
        node_modules/prisma/build/public \
        node_modules/@prisma/studio-core \
-       node_modules/typescript 2>/dev/null || true
+       node_modules/typescript
 
 # --- Stage 3: minimal production runtime --------------------------------------
 FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runtime

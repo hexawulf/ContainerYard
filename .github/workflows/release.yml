@@ -249,6 +249,49 @@ jobs:
           pull: true
           cache-from: type=gha
 
+      # The tests ran on another build and only on amd64. Start both images with
+      # throwaway settings; arm64 runs in QEMU, which is slow.
+      - name: Start the image
+        timeout-minutes: 12
+        run: |
+          redis=$(sed -nE 's/^ +image: (redis:.*)$/\1/p' docker-compose.yml)
+          docker network create cy-start
+          docker run -d --name cy-start-redis --network cy-start "$redis" redis-server --requirepass start-test-only
+          for arch in amd64 arm64; do
+            docker run -d --name "cy-start-$arch" --platform "linux/$arch" --network cy-start --tmpfs /data:uid=1000,mode=0700 \
+              -e "SESSION_SECRET=$(openssl rand -hex 32)" \
+              -e "ADMIN_PASSWORD=$(openssl rand -hex 16)" \
+              -e ADMIN_EMAIL=start-test@example.invalid \
+              -e DATABASE_URL=file:/data/app.db \
+              -e REDIS_URL=redis://:start-test-only@cy-start-redis:6379/0 \
+              -e ALLOWED_ORIGINS=http://127.0.0.1:5008 \
+              "containeryard:scan-$arch"
+            for i in $(seq 1 60); do
+              if docker exec "cy-start-$arch" node -e "fetch('http://127.0.0.1:5008/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
+                echo "linux/$arch is healthy"
+                break
+              fi
+              if [ "$i" -eq 60 ] || [ "$(docker inspect -f '{{.State.Running}}' "cy-start-$arch")" != true ]; then
+                echo "::error::the linux/$arch image does not start"
+                docker logs "cy-start-$arch"
+                exit 1
+              fi
+              sleep 5
+            done
+            docker stop "cy-start-$arch"
+          done
+
+      # Trivy and Dependabot say nothing about an outdated Node version.
+      - name: Node security releases
+        continue-on-error: true
+        run: |
+          have=$(docker run --rm --entrypoint node containeryard:scan-amd64 --version)
+          want=$(curl -fsS https://nodejs.org/dist/index.json | jq -r "[.[] | select(.security and (.version | startswith(\"${have%%.*}.\")))][0].version")
+          echo "image: $have, newest security release: $want"
+          if [ "$(printf '%s\n%s\n' "$want" "$have" | sort -V | tail -n 1)" != "$have" ]; then
+            echo "::warning::the image has Node $have, and $want is a security release: update the digest in the Dockerfile"
+          fi
+
       # Trivy runs from its official image pinned by digest (not trivy-action).
       # .trivyignore in the repo root is honoured because /src is the workdir.
       - name: Trivy report
