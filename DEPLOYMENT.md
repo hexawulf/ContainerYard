@@ -118,7 +118,7 @@ A new release is signed for its tag, the Monday rebuild and a manual republish f
 
 If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys. It refuses that option for later releases. If GitHub's attestation service is down, `--attestation-outage` deploys without the check.
 
-After a deploy, put the version into `.env` as `CY_TAG`, so that a plain `docker compose up -d` starts the same one; the script reminds you. If the container is gone (`docker compose down`), the script takes the version that last used the database from its own note in `~/backups/containeryard`, or from `--from <X.Y.Z>`.
+After a deploy, put the version into `.env` as `CY_TAG`, so that a plain `docker compose up -d` starts the same one; the script reminds you. If the container is gone (`docker compose down`), the script takes the version that last used the database from its own note in `~/.local/state/containeryard`, or from `--from <X.Y.Z>`.
 
 ### Upgrading from 6.2 to 7.0, and rolling back
 

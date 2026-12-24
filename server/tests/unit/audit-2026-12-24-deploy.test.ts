@@ -145,9 +145,10 @@ describe("docker-deploy.sh", () => {
     const [bin, home, repo] = ["bin", "home", "repo"].map((d) => path.join(dir, d));
     for (const d of [bin, home, path.join(repo, "scripts")]) fs.mkdirSync(d, { recursive: true });
     for (const f of ["scripts/docker-deploy.sh", "scripts/sqlite-backup.mjs"]) fs.copyFileSync(path.join(root, f), path.join(repo, f));
+    const note = path.join(home, ".local/state/containeryard/last-version-containeryard");
     if (opts.last) {
-      fs.mkdirSync(path.join(home, "backups/containeryard"), { recursive: true });
-      fs.writeFileSync(path.join(home, "backups/containeryard/last-version-containeryard"), opts.last);
+      fs.mkdirSync(path.dirname(note), { recursive: true });
+      fs.writeFileSync(note, opts.last);
     }
     const env = Object.fromEntries((opts.env ?? "").split("\n").filter(Boolean).map((l) => l.split(/=(.*)/)));
     fs.writeFileSync(path.join(repo, ".env"), opts.env ?? "");
@@ -188,14 +189,13 @@ exit 0`);
     });
     const file = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), "utf8").trim() : "");
     const logs = fs.readdirSync(path.join(home, "logs")).map((f) => fs.readFileSync(path.join(home, "logs", f), "utf8")).join("");
-    const last = path.join(home, "backups/containeryard/last-version-containeryard");
     return {
       ok: run.status === 0,
       text: run.stdout + run.stderr,
       logs,
       started: file("started"),
       calls: file("calls"),
-      last: fs.existsSync(last) ? fs.readFileSync(last, "utf8").trim() : "",
+      last: fs.existsSync(note) ? fs.readFileSync(note, "utf8").trim() : "",
     };
   }
 

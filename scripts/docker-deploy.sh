@@ -161,7 +161,7 @@ log "Log file: ${LOG}"
 ENV_FILE="${CY_ENV_FILE:-.env}"
 DATA_VOL="${PROJECT}_cy-data"
 BACKUP_DIR="$HOME/backups/containeryard"
-LAST_VERSION_FILE="${BACKUP_DIR}/last-version-${PROJECT}"
+LAST_VERSION_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/containeryard/last-version-${PROJECT}"
 
 # One value as Compose itself resolves it. The full output holds secrets, so
 # nothing but this value leaves the function, and its errors are not shown.
@@ -188,7 +188,7 @@ if [ -n "$RUNNING_CID" ]; then
 fi
 # Without a container, for example after `docker compose down`, the file written
 # at the end of the last deploy says which version used the database.
-if [ -z "$RUNNING_VER" ]; then
+if [ -z "$RUNNING_CID" ]; then
   RUNNING_VER="$FROM_VER"
   if [ -z "$RUNNING_VER" ] && [ -f "$LAST_VERSION_FILE" ]; then
     RUNNING_VER="$(head -n 1 "$LAST_VERSION_FILE")"
@@ -357,6 +357,7 @@ if [ "$DRY_RUN" -eq 0 ]; then
   if [ "$STARTED" != "$CHECKED" ]; then
     err "The running container uses image ${STARTED}, not the checked one (${CHECKED}).$(way_back)"
   fi
+  mkdir -p "$(dirname "$LAST_VERSION_FILE")"
   printf '%s\n' "$TAG" >"$LAST_VERSION_FILE"
 
   HEALTH_JSON="$(curl -fsS "http://127.0.0.1:${PORT}/health")"
