@@ -61,10 +61,14 @@ test.describe("Logs drawer against the demo workload", () => {
 
     await drawer.getByRole("button", { name: "Go Live" }).click();
     await expect(drawer.getByRole("button", { name: "Stop Live" })).toBeVisible();
-    const count = () => drawer.getByTestId("log-line").count();
-    const before = await count();
-    await expect
-      .poll(async () => (await count()) > before, { message: "live tail appends lines", timeout: 15000 })
-      .toBe(true);
+    // The page holds only the visible lines, so their number stays the same once the
+    // window is full. The api service numbers its requests: the newest one must move on.
+    const newest = async () => {
+      const lines = await drawer.getByTestId("log-line").allInnerTexts();
+      return Math.max(0, ...lines.map((line) => Number(/\/api\/items\/(\d+)/.exec(line)?.[1] ?? 0)));
+    };
+    await expect.poll(newest, { message: "the live tail shows the end of the log", timeout: 15000 }).toBeGreaterThan(0);
+    const before = await newest();
+    await expect.poll(newest, { message: "live tail appends lines", timeout: 15000 }).toBeGreaterThan(before);
   });
 });
