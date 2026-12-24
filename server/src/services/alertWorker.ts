@@ -2,7 +2,7 @@ import { relate, type AlertValue } from "../lib/alertCompare";
 import { log } from "../../vite";
 import { prisma } from "../db/client";
 import { parseContainerFilter, type AlertRule } from "@shared/schema";
-import { listContainers as listDockerContainers, getContainerStats as getDockerContainerStats, getContainerLogs } from "./docker";
+import { listContainers as listDockerContainers, getContainerStats as getDockerContainerStats, readContainerLogs } from "./docker";
 import { getCadvisorService } from "./cadvisor";
 import { getHost, listHosts, type HostConfig } from "../config/hosts";
 import { restartTracker } from "./restartTracker";
@@ -54,7 +54,8 @@ interface ChannelQueue {
   items: PendingNotification[];
   /** The message that is being sent; it is not dropped. */
   sending: PendingNotification | null;
-  busy: boolean;
+  /** The delivery that is under way. */
+  running: Promise<void> | null;
   /** Messages left out since the last delivery, because there were too many. */
   dropped: number;
 }
@@ -96,7 +97,7 @@ export interface AlertWorkerDeps {
   hosts(): HostConfig[];
   listContainers(host: HostConfig): Promise<ContainerSummary[]>;
   getStats(host: HostConfig, containerId: string): Promise<ContainerStats>;
-  getLogs(host: HostConfig, containerId: string, since: Date): Promise<string>;
+  getLogs(host: HostConfig, containerId: string, since: Date): Promise<{ content: string; truncated: boolean }>;
   getRestartCount(hostId: string, containerId: string, minutes: number): Promise<number>;
   trackRestarts(containers: ContainerSummary[]): Promise<unknown>;
   send(channel: ChannelLike, message: string): Promise<void>;
@@ -176,7 +177,7 @@ const defaultDeps: AlertWorkerDeps = {
     return found.stats;
   },
   getLogs: (host, id, since) =>
-    getContainerLogs(host, id, { tail: LOG_PATTERN_MAX_LINES, since: since.toISOString() }),
+    readContainerLogs(host, id, { tail: LOG_PATTERN_MAX_LINES, since: since.toISOString() }),
   getRestartCount: (hostId, id, minutes) => restartTracker.getRestartCount(hostId, id, minutes),
   trackRestarts: (containers) => restartTracker.trackContainers(containers),
   send: sendNotification,
@@ -236,8 +237,13 @@ export class AlertWorkerService {
 
   /** Before the process ends: one more try for what still waits, for a limited time. */
   async flush(limitMs: number): Promise<void> {
-    if (!this.deps.store) return;
-    await withTimeout(this.deliverPending(this.deps.store), limitMs, "Alerts still wait for delivery").catch((error) =>
+    const { store } = this.deps;
+    if (!store) return;
+    const rest = Array.from(this.queues, async ([channelId, queue]) => {
+      await queue.running;
+      await this.deliverQueue(store, channelId, queue);
+    });
+    await withTimeout(Promise.all(rest), limitMs, "Alerts still wait for delivery").catch((error) =>
       log("Not all alerts were sent before the shutdown", "warn", error),
     );
   }
@@ -402,8 +408,11 @@ export class AlertWorkerService {
     let late = false;
     // What the last check had no time for comes first, so that every container gets its turn.
     const waiting = this.unread.get(host.id) ?? new Set<string>();
-    const order = [...listed.filter((c) => waiting.has(c.id)), ...listed.filter((c) => !waiting.has(c.id))];
-    const unread = new Set(listed.map((c) => c.id));
+    // "waiting" is in the order of the last turns: who waits longest is first.
+    const byId = new Map(listed.map((c) => [c.id, c]));
+    const order = Array.from(waiting, (id) => byId.get(id)).filter((c) => c !== undefined);
+    order.push(...listed.filter((c) => !waiting.has(c.id)));
+    const unread = new Set(order.map((c) => c.id));
     this.unread.set(host.id, unread);
     const readOne = async (container: ContainerSummary) => {
       const key = containerKey(container);
@@ -419,9 +428,9 @@ export class AlertWorkerService {
       if (late || covering.length === 0) return;
       try {
         const cursor = await this.logCursor(store, container, covering);
-        const text = await this.deps.getLogs(host, container.id, new Date(cursor.sinceMs(this.deps.now())));
+        const { content, truncated } = await this.deps.getLogs(host, container.id, new Date(cursor.sinceMs(this.deps.now())));
         // Lines that come too late stay unread, for the next check.
-        if (!late) context.logLines.set(key, this.newLines(container, cursor, text));
+        if (!late) context.logLines.set(key, this.newLines(container, cursor, content, truncated));
       } catch (error) {
         log(`Error reading the log of container ${container.name}`, "error", error);
       }
@@ -448,10 +457,11 @@ export class AlertWorkerService {
     return cursor;
   }
 
-  private newLines(container: ContainerSummary, cursor: LogReadCursor, text: string): string[] {
+  private newLines(container: ContainerSummary, cursor: LogReadCursor, text: string, truncated: boolean): string[] {
     const lines = cursor.takeNew(text);
-    if (lines.length >= LOG_PATTERN_MAX_LINES) {
-      log(`Container ${container.name} wrote more than ${LOG_PATTERN_MAX_LINES} log lines since the last check; log rules saw only the newest`, "warn");
+    // Everything that was left out by size is older than the lines that are here.
+    if (lines.length >= LOG_PATTERN_MAX_LINES || (truncated && lines.length > 0 && lines.length === text.split("\n").filter(Boolean).length)) {
+      log(`Container ${container.name} wrote more than ${LOG_PATTERN_MAX_LINES} log lines or 4 MB since the last check; log rules saw only the newest`, "warn");
     }
     return lines;
   }
@@ -489,11 +499,19 @@ export class AlertWorkerService {
           // A container that is gone uses nothing: its alert resolves.
           if (container.state === "missing") return clear;
           const stats = context.stats.get(containerKey(container));
-          if (!stats) return { ...clear, outcome: "unknown" };
+          // An edited rule starts its window again.
+          const holdKey = `${rule.id}:${new Date(rule.updatedAt ?? 0).getTime()}:${container.hostId}:${container.id}`;
+          if (!stats) {
+            if (this.unread.get(container.hostId)?.has(container.id)) this.holds.skipped(holdKey, this.deps.now());
+            return { ...clear, outcome: "unknown" };
+          }
+          // Bytes without a limit say nothing about percent.
+          if (rule.conditionType === "memory_percent" && stats.memoryLimit <= 0 && stats.memoryUsage > 0) {
+            return { ...clear, outcome: "unknown" };
+          }
           value = rule.conditionType === "cpu_percent" ? stats.cpuPercent : stats.memoryPercent;
           triggered = this.holds.held(
-            // An edited rule starts its window again.
-            `${rule.id}:${new Date(rule.updatedAt ?? 0).getTime()}:${container.hostId}:${container.id}`,
+            holdKey,
             this.compareValues(value, rule.operator, threshold),
             this.deps.now(),
             rule.durationMinutes * 60 * 1000,
@@ -693,7 +711,7 @@ export class AlertWorkerService {
 
   private notify(channelId: number, message: Omit<PendingNotification, "attempts">): void {
     let queue = this.queues.get(channelId);
-    if (!queue) this.queues.set(channelId, (queue = { items: [], sending: null, busy: false, dropped: 0 }));
+    if (!queue) this.queues.set(channelId, (queue = { items: [], sending: null, running: null, dropped: 0 }));
     queue.items.push({ ...message, attempts: 0 });
     if (queue.items.length > PENDING_MAX) this.dropOne(queue);
   }
@@ -720,8 +738,16 @@ export class AlertWorkerService {
 
   /** One channel's notifications, oldest first, until one fails: that one stays for the next check. */
   private async deliverQueue(store: AlertStore, channelId: number, queue: ChannelQueue): Promise<void> {
-    if (queue.busy) return;
-    queue.busy = true;
+    if (queue.running) return;
+    queue.running = this.sendQueued(store, channelId, queue);
+    try {
+      await queue.running;
+    } finally {
+      queue.running = null;
+    }
+  }
+
+  private async sendQueued(store: AlertStore, channelId: number, queue: ChannelQueue): Promise<void> {
     try {
       while (queue.items.length > 0) {
         const item = (queue.sending = queue.items[0]);
@@ -746,7 +772,6 @@ export class AlertWorkerService {
       }
     } finally {
       queue.sending = null;
-      queue.busy = false;
     }
   }
 

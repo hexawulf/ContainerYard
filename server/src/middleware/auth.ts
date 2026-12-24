@@ -145,7 +145,14 @@ export async function verifySessionUser(req: Request, res: Response): Promise<bo
     res.status(401).json({ message: "Authentication required" });
     return false;
   }
-  req.session.loginAt ??= Date.now();
+  if (!req.session.loginAt) {
+    // Saved at once: a stream would write it back when it ends, also after the sign-out.
+    req.session.loginAt = Date.now();
+    await new Promise<void>((resolve, reject) => {
+      if (!req.session.save) return resolve();
+      req.session.save((error) => (error ? reject(error) : resolve()));
+    });
+  }
 
   if (!prisma) {
     res.status(503).json({ message: "Authentication service temporarily unavailable" });

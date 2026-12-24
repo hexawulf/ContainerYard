@@ -90,16 +90,17 @@ router.get("/:hostId/containers/:containerId/stats", requireAuth, async (req, re
       stats = await service.getStats(host, containerId);
     }
 
-    // Normalize all stats to numbers (never null/undefined)
+    // Every value is a finite number: JSON would turn others into null.
+    const number = (value: number) => (Number.isFinite(value) ? value : 0);
     const normalized: NormalizedStats = {
-      cpuPct: Number(stats.cpuPercent || 0),
-      memPct: Number(stats.memoryPercent || 0),
-      memBytes: Number(stats.memoryUsage || 0),
-      memLimitBytes: Number(stats.memoryLimit || 0),
-      blkRead: Number(stats.blockRead || 0),
-      blkWrite: Number(stats.blockWrite || 0),
-      netRx: Number(stats.networkRx || 0),
-      netTx: Number(stats.networkTx || 0),
+      cpuPct: number(stats.cpuPercent),
+      memPct: number(stats.memoryPercent),
+      memBytes: number(stats.memoryUsage),
+      memLimitBytes: number(stats.memoryLimit),
+      blkRead: number(stats.blockRead),
+      blkWrite: number(stats.blockWrite),
+      netRx: number(stats.networkRx),
+      netTx: number(stats.networkTx),
       ts: stats.timestamp || new Date().toISOString(),
       stopped: stats.stopped,
     };

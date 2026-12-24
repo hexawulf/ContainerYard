@@ -74,9 +74,34 @@ export function dockerClient(socketPath: string, call: DockerCall = "call"): Doc
   let client = clientCache.get(key);
   if (!client) {
     client = new Docker({ socketPath, timeout });
+    if (timeout > 0) limitWholeCalls(client, timeout * 1.5);
     clientCache.set(key, client);
   }
   return client;
+}
+
+type Dial = (options: { isStream?: boolean }, callback: (error: unknown, data?: unknown) => void) => void;
+
+/**
+ * The timeout of docker-modem ends a silent connection, but when the answer had
+ * already begun, or when Docker cuts the connection, the caller hears nothing.
+ * So each call that collects its answer also has a limit for the whole of it.
+ */
+function limitWholeCalls(client: DockerClient, limitMs: number): void {
+  const modem = client.modem as unknown as { dial: Dial };
+  const dial = modem.dial.bind(modem);
+  modem.dial = (options, callback) => {
+    if (options.isStream) return dial(options, callback);
+    let done = false;
+    const once = (error: unknown, data?: unknown) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      callback(error, data);
+    };
+    const timer = setTimeout(() => once(new Error("Docker did not finish its answer")), limitMs);
+    dial(options, once);
+  };
 }
 
 /** Docker omits IP and PublicPort for unpublished ports, whatever the typings say. */
