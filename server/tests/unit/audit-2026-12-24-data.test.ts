@@ -202,4 +202,37 @@ describe("hourly metrics", () => {
     return new MetricsAggregatorService(deps, { now });
   }
 
+  test("LOGIC-015: an hour that could not be saved is saved later, and a shutdown waits for a running save", async () => {
+    const rows: string[] = [];
+    let broken = true;
+    let now = new Date("2026-12-24T10:30:00Z");
+    const service = await aggregator(async (row) => {
+      if (broken) throw new Error("database is locked");
+      await new Promise((r) => setTimeout(r, 30));
+      rows.push(row.aggregatedAt.toISOString().slice(11, 16));
+    }, () => sample, () => now);
+    await consoleText(async () => {
+      await service.collectMetrics();
+      now = new Date("2026-12-24T11:01:00Z");
+      await service.saveCompletedHours();
+      broken = false;
+      await service.collectMetrics();
+      now = new Date("2026-12-24T12:01:00Z");
+      void service.saveCompletedHours();
+      await new Promise((r) => setTimeout(r, 5));
+      await service.flush();
+    });
+    assert.deepEqual(rows.sort(), ["10:00", "11:00"]);
+  });
+
+  test("LOGIC-016: one odd sample does not spoil the hour", async () => {
+    const rows: HourlyMetricsRow[] = [];
+    const samples = [sample, { ...sample, memoryUsage: Number.NaN }, { ...sample, cpuPercent: "x" as unknown as number }, sample];
+    const service = await aggregator(async (row) => void rows.push(row), () => samples.shift()!, () => new Date("2026-12-24T10:30:00Z"));
+    await consoleText(async () => {
+      for (let i = 0; i < 4; i++) await service.collectMetrics();
+      await service.flush();
+    });
+    assert.deepEqual([rows[0].avgMemoryBytes, rows[0].avgCpuPercent, rows[0].sampleCount], ["1000", "10.00", 2]);
+  });
 });

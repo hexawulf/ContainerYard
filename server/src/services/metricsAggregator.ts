@@ -8,6 +8,8 @@ import type { HostSummary } from "@shared/monitoring";
 import { log } from "../../vite";
 
 const DEFAULT_DOCKER_CONCURRENCY = 5;
+/** Hours kept in memory while they cannot be saved: a day of about 80 containers. */
+const MAX_UNSAVED_WINDOWS = 2000;
 
 interface MetricsAccumulator {
   hostId: string;
@@ -198,12 +200,15 @@ function startOfUtcHour(d: Date): Date {
 export class MetricsAggregatorService {
   private interval: NodeJS.Timeout | null = null;
   private collectionInterval: NodeJS.Timeout | null = null;
-  private aggregationIntervalMs = 60 * 60 * 1000; // 1 hour
+  /** An hour is saved within this time after it ends. */
+  private aggregationIntervalMs = 5 * 60 * 1000;
   private metricsAccumulators = new Map<string, MetricsAccumulator>();
   /** Windows whose hour ended while their container kept running; saved by the next aggregation. */
   private closedAccumulators: MetricsAccumulator[] = [];
   private lastCounters = new Map<string, CounterSnapshot>();
   private isCollecting = false;
+  /** The save that runs now; a shutdown and the next save wait for it. */
+  private saving: Promise<void> = Promise.resolve();
   private readonly deps: MetricsAggregatorDeps;
   private readonly dockerConcurrency: number;
   private readonly now: () => Date;
@@ -259,6 +264,7 @@ export class MetricsAggregatorService {
    * collected since the last aggregation.
    */
   async flush(): Promise<void> {
+    await this.saving;
     const hasSamples = [...this.closedAccumulators, ...Array.from(this.metricsAccumulators.values())].some(
       (a) => a.sampleCount > 0,
     );
@@ -337,6 +343,9 @@ export class MetricsAggregatorService {
   }
 
   private accumulateMetrics(container: ContainerSummary, stats: ContainerStats) {
+    // One odd value would turn the averages of the whole hour into NaN.
+    if (![stats.cpuPercent, stats.memoryPercent, stats.memoryUsage].every(Number.isFinite)) return;
+
     const key = `${container.hostId}:${container.id}`;
     const windowStart = startOfUtcHour(this.now());
 
@@ -397,7 +406,12 @@ export class MetricsAggregatorService {
   }
 
   /** Saves the collected windows; with `before`, only those that started earlier. */
-  async aggregateAndSave(before?: Date) {
+  aggregateAndSave(before?: Date): Promise<void> {
+    this.saving = this.saving.then(() => this.saveWindows(before));
+    return this.saving;
+  }
+
+  private async saveWindows(before?: Date): Promise<void> {
     if (this.deps === defaultDeps && !prisma) return;
     try {
       // Taken out before the first await, so samples collected meanwhile are kept.
@@ -408,6 +422,7 @@ export class MetricsAggregatorService {
         due.push(accumulator);
         this.metricsAccumulators.delete(key);
       }
+      if (due.length === 0) return;
       log(`Aggregating ${due.length} hourly metric windows...`);
 
       const activeKeys = new Set<string>(this.metricsAccumulators.keys());
@@ -450,6 +465,8 @@ export class MetricsAggregatorService {
           log(`Saved hourly metrics for ${accumulator.containerName}`);
         } catch (error) {
           log(`Error saving metrics for container ${key}`, "error", error);
+          // Tried again with the next save, unless the database has been gone for long.
+          if (this.closedAccumulators.length < MAX_UNSAVED_WINDOWS) this.closedAccumulators.push(accumulator);
         }
       }
 
