@@ -110,8 +110,9 @@ test("cadvisor: a real container path is requested and its CPU is computed", asy
   }) as typeof fetch;
   try {
     const stats = await getCadvisorService(cadHost)!.getStats(cadHost, `/docker/${ID}`);
-    assert.equal(urls.length, 1);
-    assert.ok(urls[0].endsWith(`/api/v1.3/containers/docker/${ID}`), urls[0]);
+    const asked = urls.filter((url) => !url.endsWith("/api/v1.3/machine"));
+    assert.equal(asked.length, 1);
+    assert.ok(asked[0].endsWith(`/api/v1.3/containers/docker/${ID}`), asked[0]);
     assert.equal(stats.cpuPercent, 200); // was ~0.2 when divided by 1024 "cores"
   } finally {
     globalThis.fetch = realFetch;

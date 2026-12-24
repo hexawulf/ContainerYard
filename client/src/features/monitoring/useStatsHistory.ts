@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ContainerStats, HostProvider, NormalizedStats } from "@shared/monitoring";
+import { appendSample } from "@/lib/timeline";
 
 const HISTORY_POINTS = 30;
 
@@ -30,8 +31,7 @@ export function useStatsHistory(
 
     // Store normalized stats for sparklines
     setNormalizedStatsHistory((prev) => {
-      const history = [...(prev[key] ?? []), stats];
-      return { ...prev, [key]: history.slice(-HISTORY_POINTS) };
+      return { ...prev, [key]: appendSample(prev[key] ?? [], stats, (s) => s.ts, HISTORY_POINTS) };
     });
 
     // Convert to ContainerStats for backward compatibility
@@ -48,11 +48,11 @@ export function useStatsHistory(
       blockRead: stats.blkRead,
       blockWrite: stats.blkWrite,
       timestamp: stats.ts,
+      stopped: stats.stopped,
     };
 
     setStatsHistory((prev) => {
-      const history = [...(prev[key] ?? []), legacyStats];
-      return { ...prev, [key]: history.slice(-HISTORY_POINTS) };
+      return { ...prev, [key]: appendSample(prev[key] ?? [], legacyStats, (s) => s.timestamp, HISTORY_POINTS) };
     });
   }, [stats, selectedHostId, selectedContainerId, provider]);
 

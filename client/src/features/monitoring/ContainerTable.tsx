@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { FileText, Info } from "lucide-react";
 import type { ContainerSummary, ContainerStats, HostSummary } from "@shared/monitoring";
-import { formatPorts } from "@/lib/utils";
+import { formatMemory, formatPorts } from "@/lib/utils";
 import { ContainerActions } from "./ContainerActions";
 
 interface ContainerTableProps {
@@ -201,7 +201,9 @@ export function ContainerTable({
                   <div className="flex justify-end"><Meter value={stats?.cpuPercent} /></div>
                 </TableCell>
                 <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
-                  <div className="text-xs font-mono tabular-nums">{formatPercent(stats?.memoryPercent)}</div>
+                  <div className="text-xs font-mono tabular-nums">{stats
+                      ? formatMemory({ memPct: stats.memoryPercent, memBytes: stats.memoryUsage, memLimitBytes: stats.memoryLimit })
+                      : "—"}</div>
                   <div className="flex justify-end"><Meter value={stats?.memoryPercent} /></div>
                 </TableCell>
                 <TableCell className="px-2 py-1 sm:px-3 text-right">

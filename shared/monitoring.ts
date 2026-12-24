@@ -74,6 +74,8 @@ interface BaseStats {
   blockRead: number;
   blockWrite: number;
   timestamp: string;
+  /** Docker answers for a stopped container too: all values are 0. */
+  stopped?: boolean;
 }
 
 export interface ContainerStats extends BaseStats {}
@@ -108,6 +110,8 @@ export interface NormalizedStats {
   netRx: number;
   netTx: number;
   ts: string;
+  /** The container is not running, so the values say nothing. */
+  stopped?: boolean;
 }
 
 /** One line of the disk usage card. Sizes are bytes. */

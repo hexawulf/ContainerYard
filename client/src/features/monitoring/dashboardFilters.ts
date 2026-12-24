@@ -20,6 +20,18 @@ export interface SummaryContainerStat {
 }
 
 /**
+ * The container the dashboard shows: the chosen one while it is in the list,
+ * otherwise the first running one, because a stopped one has nothing to show.
+ */
+export function pickContainerId(
+  containers: Array<Pick<ContainerSummary, "id" | "state">>,
+  chosen: string | null,
+): string | null {
+  if (chosen && containers.some((c) => c.id === chosen)) return chosen;
+  return (containers.find((c) => c.state === "running") ?? containers[0])?.id ?? null;
+}
+
+/**
  * Combines per-container stats from the 4s host summary poll with fresher 2s
  * per-container samples from `statsHistory`, so every running row shows live
  * CPU/Memory and supports accurate sorting immediately.

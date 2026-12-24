@@ -1,322 +1,279 @@
-import { useMemo } from 'react';
-import { Activity, HardDrive, Network, PlayCircle, StopCircle, AlertCircle, CheckCircle } from 'lucide-react';
-import type { EventTone } from '@/lib/eventKind';
-import type { StatsDataPoint } from '@shared/schema';
+import { useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Activity, AlertCircle, CheckCircle, HardDrive, Network, PlayCircle, StopCircle } from "lucide-react";
+import type { EventTone } from "@/lib/eventKind";
+import { formatBytes, formatRate } from "@/lib/utils";
+import {
+  gapLimit,
+  lineSegments,
+  networkRates,
+  scaleMax,
+  scaleMaxBytes,
+  timelineSpan,
+  type TimelineSample,
+} from "@/lib/timeline";
 
-interface TimelineStripProps {
-  stats: StatsDataPoint[];
-  events?: Array<{ ts: string; type: 'start' | 'stop' | 'health' | 'restart'; label: string; tone?: EventTone }>;
-  onSpikeClick?: (timestamp: string, metric: 'cpu' | 'mem' | 'net') => void;
-  onTimestampClick?: (timestamp: string, metric?: 'cpu' | 'mem' | 'net') => void;
+export type TimelineMetric = "cpu" | "mem" | "net";
+
+export interface TimelineEvent {
+  ts: string;
+  type: "start" | "stop" | "health" | "restart";
+  label: string;
+  tone?: EventTone;
 }
 
-type Metric = 'cpu' | 'mem' | 'net';
+interface TimelineStripProps {
+  samples: TimelineSample[];
+  events?: TimelineEvent[];
+  /** Opens the logs at a time. Left out for hosts whose logs cannot be read here. */
+  onPick?: (timestamp: string, metric: TimelineMetric) => void;
+}
 
-/**
- * One small line chart as a plain SVG polyline (no chart library): the strip
- * renders when the dashboard opens, so it must not pull in recharts. Each
- * data point gets an invisible hover/click segment with a native <title>
- * tooltip; clicking a segment jumps the logs to that point's time.
- */
-function MiniChart({
-  chartData,
-  pick,
-  color,
-  domainMax,
-  metric,
-  onPick,
-}: {
-  chartData: Array<{ tsISO: string; label: string; value: number }>;
-  pick: (d: { tsISO: string; label: string; value: number }) => number;
+interface Graph {
+  metric: TimelineMetric;
+  title: string;
+  shortTitle: string;
+  icon: ReactNode;
   color: string;
-  domainMax: number;
-  metric: Metric;
-  onPick: (tsISO: string, metric: Metric) => void;
-}) {
-  const n = chartData.length;
-  const points = chartData
-    .map((d, i) => {
-      const x = n > 1 ? (i / (n - 1)) * 100 : 0;
-      const v = Math.max(0, Math.min(pick(d), domainMax));
-      const y = 70 - (v / domainMax) * 70;
-      return `${x.toFixed(2)},${y.toFixed(2)}`;
-    })
-    .join(' ');
-  const segW = 100 / n;
+  values: Array<number | null>;
+  max: number;
+  format: (value: number) => string;
+}
 
+const clock = (ts: number) =>
+  new Date(ts).toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+const percent = (value: number) => `${value.toFixed(1)}%`;
+const known = (values: Array<number | null>) => values.filter((v): v is number => v !== null);
+
+const TONE_CLASS: Record<EventTone, string> = {
+  running: "text-status-running",
+  danger: "text-status-danger",
+  warning: "text-status-warning",
+  muted: "text-muted-foreground",
+};
+
+function EventIcon({ type, tone = "muted" }: { type: TimelineEvent["type"]; tone?: EventTone }) {
+  // A healthy transition is good news: check icon; only an unhealthy one gets the alert icon.
+  const Icon =
+    type === "start"
+      ? PlayCircle
+      : type === "stop"
+        ? StopCircle
+        : type === "restart"
+          ? Activity
+          : tone === "running"
+            ? CheckCircle
+            : AlertCircle;
+  return <Icon className={`h-3 w-3 ${TONE_CLASS[tone]}`} aria-hidden="true" />;
+}
+
+function buildGraphs(samples: TimelineSample[]): Graph[] {
+  const of = (pick: (s: TimelineSample) => number) => samples.map((s) => (s.stopped ? null : pick(s)));
+  const cpu = of((s) => s.cpuPercent);
+  const net = networkRates(samples);
+  // Nothing says how much memory the container may use: bytes instead of percent.
+  const inBytes = samples.every((s) => s.stopped || s.memoryLimit <= 0) && samples.some((s) => s.memoryUsage > 0);
+  const mem = of((s) => (inBytes ? s.memoryUsage : s.memoryPercent));
+  return [
+    {
+      metric: "cpu",
+      title: "CPU",
+      shortTitle: "CPU",
+      icon: <Activity className="h-3 w-3 text-[hsl(var(--chart-1))]" />,
+      color: "hsl(var(--chart-1))",
+      values: cpu,
+      max: scaleMax(known(cpu), 5),
+      format: percent,
+    },
+    {
+      metric: "mem",
+      title: "Memory",
+      shortTitle: "Mem",
+      icon: <HardDrive className="h-3 w-3 text-[hsl(var(--chart-2))]" />,
+      color: "hsl(var(--chart-2))",
+      values: mem,
+      max: inBytes ? scaleMaxBytes(known(mem), 1024 * 1024) : scaleMax(known(mem), 1),
+      format: inBytes ? formatBytes : percent,
+    },
+    {
+      metric: "net",
+      title: "Network",
+      shortTitle: "Net",
+      icon: <Network className="h-3 w-3 text-[hsl(var(--chart-5))]" />,
+      color: "hsl(var(--chart-5))",
+      values: net,
+      max: scaleMaxBytes(known(net)),
+      format: formatRate,
+    },
+  ];
+}
+
+/** Lines as plain SVG (no chart library): the strip renders when the dashboard opens. */
+function Lines({ graph, times, x }: { graph: Graph; times: number[]; x: (ts: number) => number }) {
+  const segments = lineSegments(
+    times.map((ts, i) => ({ ts, value: graph.values[i] })),
+    gapLimit(times),
+  );
+  const y = (value: number) => 100 - (Math.max(0, value) / graph.max) * 100;
   return (
-    <svg viewBox="0 0 100 70" preserveAspectRatio="none" className="h-[70px] w-full">
-      <polyline
-        points={points}
-        fill="none"
-        stroke={color}
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      {chartData.map((d, i) => (
-        <rect
-          key={i}
-          x={i * segW}
-          y={0}
-          width={segW}
-          height={70}
-          fill="transparent"
-          onClick={() => onPick(d.tsISO, metric)}
-        >
-          <title>{`${d.label}  ${pick(d).toFixed(1)}${metric === 'net' ? ' KB/s' : '%'}`}</title>
-        </rect>
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className="absolute inset-0 h-full w-full overflow-visible"
+      aria-hidden="true"
+    >
+      {segments.map((segment) => (
+        // A piece with one sample is a line without length: its round ends draw a dot.
+        <polyline
+          key={segment[0].ts}
+          points={(segment.length > 1 ? segment : [segment[0], segment[0]])
+            .map((p) => `${x(p.ts).toFixed(2)},${y(p.value).toFixed(2)}`)
+            .join(" ")}
+          data-samples={segment.length}
+          fill="none"
+          stroke={graph.color}
+          strokeWidth={segment.length > 1 ? 2 : 5}
+          vectorEffect="non-scaling-stroke"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
       ))}
     </svg>
   );
 }
 
-export function TimelineStrip({ stats, events = [], onSpikeClick, onTimestampClick }: TimelineStripProps) {
-  const chartData = useMemo(() => {
-    return stats.map((stat, idx) => ({
-      ts: new Date(stat.ts).getTime(),
-      tsISO: stat.ts,
-      cpu: stat.cpuPct,
-      mem: stat.memPct,
-      net: ((stat.netRx + stat.netTx) / 1024) || 0,
-      label: new Date(stat.ts).toLocaleTimeString('en-US', { 
-        hour12: false, 
-        hour: '2-digit', 
-        minute: '2-digit', 
-        second: '2-digit' 
-      }),
-      idx,
-    }));
-  }, [stats]);
+/**
+ * CPU, memory and network of the selected container over the last samples.
+ * Everything is placed by time: lines, gaps and event marks. A click, or Enter
+ * after choosing a time with the arrow keys, opens the logs at that time.
+ */
+export function TimelineStrip({ samples, events = [], onPick }: TimelineStripProps) {
+  const usable = useMemo(() => samples.filter((s) => Number.isFinite(Date.parse(s.timestamp))), [samples]);
+  const times = useMemo(() => usable.map((s) => Date.parse(s.timestamp)), [usable]);
+  const graphs = useMemo(() => buildGraphs(usable), [usable]);
+  const [activeTime, setActiveTime] = useState<number | null>(null);
+  const [spoken, setSpoken] = useState("");
 
-  const handlePointClick = (tsISO: string, metric: Metric) => {
-    if (onTimestampClick) {
-      onTimestampClick(tsISO, metric);
-    } else if (onSpikeClick) {
-      onSpikeClick(tsISO, metric);
-    }
-  };
-
-  const netMax = useMemo(
-    () => Math.max(...chartData.map((d) => d.net), 1),
-    [chartData],
-  );
-
-  // Detect spikes: data points significantly higher than local average
-  const spikes = useMemo(() => {
-    const detected: Array<{ idx: number; metric: Metric; value: number; ts: string }> = [];
-    const window = 5; // Look at 5 neighbors on each side
-    const threshold = 1.5; // 50% higher than local average
-
-    chartData.forEach((point, idx) => {
-      if (idx < window || idx >= chartData.length - window) return;
-
-      // Check CPU spike
-      const cpuLocalAvg = chartData
-        .slice(idx - window, idx + window + 1)
-        .filter((_, i) => i !== window)
-        .reduce((sum, p) => sum + p.cpu, 0) / (window * 2);
-      if (point.cpu > cpuLocalAvg * threshold && point.cpu > 30) {
-        detected.push({ idx, metric: 'cpu', value: point.cpu, ts: point.tsISO });
-      }
-
-      // Check Memory spike
-      const memLocalAvg = chartData
-        .slice(idx - window, idx + window + 1)
-        .filter((_, i) => i !== window)
-        .reduce((sum, p) => sum + p.mem, 0) / (window * 2);
-      if (point.mem > memLocalAvg * threshold && point.mem > 30) {
-        detected.push({ idx, metric: 'mem', value: point.mem, ts: point.tsISO });
-      }
-
-      // Check Network spike
-      const netLocalAvg = chartData
-        .slice(idx - window, idx + window + 1)
-        .filter((_, i) => i !== window)
-        .reduce((sum, p) => sum + p.net, 0) / (window * 2);
-      if (point.net > netLocalAvg * threshold && point.net > 10) {
-        detected.push({ idx, metric: 'net', value: point.net, ts: point.tsISO });
-      }
-    });
-
-    return detected;
-  }, [chartData]);
-
-  const eventMarkers = useMemo(() => {
-    return events.map(event => ({
-      ...event,
-      ts: new Date(event.ts).getTime(),
-    }));
-  }, [events]);
-
-  const getEventIcon = (type: string, tone?: EventTone) => {
-    const color =
-      tone === 'running'
-        ? 'text-status-running'
-        : tone === 'danger'
-          ? 'text-status-danger'
-          : tone === 'warning'
-            ? 'text-status-warning'
-            : 'text-muted-foreground';
-    switch (type) {
-      case 'start':
-        return <PlayCircle className={`h-3 w-3 ${color}`} />;
-      case 'stop':
-        return <StopCircle className={`h-3 w-3 ${color}`} />;
-      case 'health':
-        // A healthy transition is good news: check icon in the running
-        // colour; only an unhealthy transition gets the alert icon.
-        return tone === 'running' ? (
-          <CheckCircle className={`h-3 w-3 ${color}`} />
-        ) : (
-          <AlertCircle className={`h-3 w-3 ${color}`} />
-        );
-      case 'restart':
-        return <Activity className={`h-3 w-3 ${color}`} />;
-      default:
-        return null;
-    }
-  };
-
-  if (chartData.length === 0) {
+  if (!usable.some((s) => !s.stopped)) {
     return (
-      <div className="h-32 border-b bg-card/50 backdrop-blur-sm flex items-center justify-center text-muted-foreground text-sm">
-        No metrics data available
+      <div className="flex h-32 items-center justify-center bg-card/50 text-sm text-muted-foreground" data-testid="timeline-strip">
+        Waiting for the first values
       </div>
     );
   }
 
-  const charts: Array<{ metric: Metric; title: string; icon: React.ReactNode; color: string; pick: (d: (typeof chartData)[number]) => number; domainMax: number }> = [
-    {
-      metric: 'cpu',
-      title: 'CPU %',
-      icon: <Activity className="h-3 w-3 text-[hsl(var(--chart-1))]" />,
-      color: 'hsl(var(--chart-1))',
-      pick: (d) => d.cpu,
-      domainMax: 100,
-    },
-    {
-      metric: 'mem',
-      title: 'Memory %',
-      icon: <HardDrive className="h-3 w-3 text-[hsl(var(--chart-2))]" />,
-      color: 'hsl(var(--chart-2))',
-      pick: (d) => d.mem,
-      domainMax: 100,
-    },
-    {
-      metric: 'net',
-      title: 'Network KB/s',
-      icon: <Network className="h-3 w-3 text-[hsl(var(--chart-5))]" />,
-      color: 'hsl(var(--chart-5))',
-      pick: (d) => d.net,
-      domainMax: netMax,
-    },
-  ];
+  const marks = events.map((event) => ({ ...event, time: Date.parse(event.ts) }));
+  const { start, end } = timelineSpan(times, marks.map((m) => m.time));
+  const x = (ts: number) => ((ts - start) / (end - start)) * 100;
+  const last = times.length - 1;
+  const found = activeTime === null ? -1 : times.indexOf(activeTime);
+  const active = found === -1 ? null : found;
+
+  const nearest = (event: MouseEvent<HTMLElement>): number => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const at = start + ((event.clientX - box.left) / box.width) * (end - start);
+    return times.reduce((best, ts, i) => (Math.abs(ts - at) < Math.abs(times[best] - at) ? i : best), 0);
+  };
+  const text = (graph: Graph, index: number) => {
+    const value = graph.values[index];
+    return value === null ? "—" : graph.format(value);
+  };
+  const onKeyDown = (event: KeyboardEvent, graph: Graph) => {
+    const from = active ?? last;
+    const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: last }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const index = Math.max(0, Math.min(last, to));
+    setActiveTime(times[index]);
+    setSpoken(`${clock(times[index])}, ${text(graph, index)}`);
+  };
 
   return (
-    <div className="h-32 border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10" data-testid="timeline-strip">
-      <div className="grid grid-cols-3 h-full">
-        {charts.map((chart, i) => (
-          <div
-            key={chart.metric}
-            className={`${i < charts.length - 1 ? 'border-r' : ''} p-2 cursor-crosshair group transition-colors hover:bg-accent/10`}
-            title="Click to jump logs to this time"
-          >
-            <div className="flex items-center gap-2 mb-1">
-              {chart.icon}
-              <span className="text-xs text-muted-foreground">{chart.title}</span>
-            </div>
-            <MiniChart
-              chartData={chartData.map((d) => ({ tsISO: d.tsISO, label: d.label, value: chart.pick(d) }))}
-              pick={(d) => d.value}
-              color={chart.color}
-              domainMax={chart.domainMax}
-              metric={chart.metric}
-              onPick={handlePointClick}
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* Event Markers */}
-       {Array.isArray(eventMarkers) && eventMarkers.length > 0 && (
-        <div className="absolute top-0 left-0 right-0 h-full pointer-events-none">
-          {eventMarkers.map((event, idx) => {
-             const rawPercentage = Array.isArray(chartData) && chartData.length > 0 
-               ? ((event.ts - chartData[0].ts) / (chartData[chartData.length - 1].ts - chartData[0].ts)) * 100
-               : 0;
-            // B4: clamp into the chart range — an event outside the stats
-            // window must not stick out and overflow the page horizontally.
-            const percentage = Math.max(0, Math.min(100, rawPercentage));
-            
-            return (
-              <div
-                key={idx}
-                className="absolute top-0 bottom-0 w-0.5 bg-border pointer-events-auto group"
-                style={{ left: `${percentage}%` }}
-                title={event.label}
-              >
-                <div className="absolute top-1 left-1/2 -translate-x-1/2">
-                  {getEventIcon(event.type, event.tone)}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Spike Indicators */}
-       {Array.isArray(spikes) && spikes.length > 0 && onSpikeClick && (
-        <div className="absolute top-0 left-0 right-0 h-full pointer-events-none">
-          {spikes.map((spike, idx) => {
-            const spikeData = chartData[spike.idx];
-            if (!spikeData) return null;
-
-             const percentage = Array.isArray(chartData) && chartData.length > 0 
-               ? ((spikeData.ts - chartData[0].ts) / (chartData[chartData.length - 1].ts - chartData[0].ts)) * 100
-               : 0;
-            
-            const getColor = (metric: string) => {
-              switch (metric) {
-                case 'cpu': return 'hsl(var(--chart-1))';
-                case 'mem': return 'hsl(var(--chart-2))';
-                case 'net': return 'hsl(var(--chart-5))';
-                default: return 'hsl(var(--primary))';
-              }
-            };
-
-            const getYPosition = (metric: string) => {
-              switch (metric) {
-                case 'cpu': return '15%';
-                case 'mem': return '48%';
-                case 'net': return '82%';
-                default: return '50%';
-              }
-            };
-
-            return (
-              <div
-                key={`${spike.metric}-${idx}`}
-                className="absolute pointer-events-auto cursor-pointer hover-elevate active-elevate-2 transition-all"
-                style={{ 
-                  left: `${percentage}%`,
-                  top: getYPosition(spike.metric),
-                  transform: 'translate(-50%, -50%)',
-                }}
-                onClick={() => onSpikeClick(spike.ts, spike.metric)}
-                title={`${spike.metric?.toUpperCase() || 'METRIC'} spike: ${spike.value.toFixed(1)}${spike.metric === 'net' ? ' KB/s' : '%'}\nClick to view logs`}
-                data-testid={`spike-${spike.metric}-${spike.idx}`}
-              >
-                <div 
-                  className="w-3 h-3 rounded-full border-2 bg-background"
-                  style={{ borderColor: getColor(spike.metric) }}
+    <div className="h-32 bg-card/50" data-testid="timeline-strip">
+      <div className="grid h-full grid-cols-3 divide-x">
+        {graphs.map((graph) => {
+          const index = active ?? last;
+          const plot = (
+            <>
+              <span className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
+              <Lines graph={graph} times={times} x={x} />
+              {marks
+                .filter((mark) => mark.time >= start && mark.time <= end)
+                .map((mark, i) => (
+                  <span
+                    key={`${mark.ts}-${i}`}
+                    className="absolute inset-y-0 w-px bg-muted-foreground/50"
+                    style={{ left: `${x(mark.time)}%` }}
+                    title={`${clock(mark.time)} ${mark.label}`}
+                    data-testid="timeline-mark"
+                    data-time={mark.time}
+                  >
+                    <span className="absolute bottom-0 left-1/2 -translate-x-1/2 rounded-full bg-card">
+                      <EventIcon type={mark.type} tone={mark.tone} />
+                    </span>
+                  </span>
+                ))}
+              {active !== null && (
+                <span
+                  className="pointer-events-none absolute inset-y-0 w-px bg-foreground/60"
+                  style={{ left: `${x(times[active])}%` }}
                 />
+              )}
+              <span className="pointer-events-none absolute left-0 top-0.5 rounded-sm bg-card/80 px-0.5 font-mono text-[10px] leading-3 text-muted-foreground">
+                {active === null ? `max ${graph.format(graph.max).replace(".0", "")}` : clock(times[active])}
+              </span>
+            </>
+          );
+          const shared = {
+            className: "relative mt-1.5 block w-full min-h-0 flex-1 rounded-sm text-left",
+            onMouseMove: (event: MouseEvent<HTMLElement>) => setActiveTime(times[nearest(event)]),
+            onMouseLeave: () => setActiveTime(null),
+            "data-testid": `timeline-${graph.metric}`,
+            "data-start": start,
+            "data-end": end,
+          };
+          return (
+            <div key={graph.metric} className="flex min-w-0 flex-col p-2">
+              <div className="flex h-4 items-center gap-1.5 text-xs">
+                <span className="hidden sm:inline" aria-hidden="true">{graph.icon}</span>
+                <span className="text-muted-foreground">
+                  <span className="sm:hidden">{graph.shortTitle}</span>
+                  <span className="hidden sm:inline">{graph.title}</span>
+                </span>
+                <span className="ml-auto truncate font-mono tabular-nums" data-testid={`timeline-value-${graph.metric}`}>
+                  {text(graph, index)}
+                </span>
               </div>
-            );
-          })}
-        </div>
-      )}
+              {onPick ? (
+                <button
+                  type="button"
+                  {...shared}
+                  className={`${shared.className} cursor-crosshair hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+                  aria-label={`${graph.title} ${text(graph, index)} at ${clock(times[index])}. Open the logs at this time. The arrow keys choose another time.`}
+                  onKeyDown={(event) => onKeyDown(event, graph)}
+                  onBlur={() => setActiveTime(null)}
+                  onClick={(event) => {
+                    // detail 0 is a click from the keyboard: it has no position.
+                    const picked = event.detail === 0 ? index : nearest(event);
+                    onPick(usable[picked].timestamp, graph.metric);
+                  }}
+                >
+                  {plot}
+                </button>
+              ) : (
+                <div
+                  {...shared}
+                  role="img"
+                  aria-label={`${graph.title}: ${text(graph, last)} at ${clock(times[last])}`}
+                >
+                  {plot}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <span className="sr-only" aria-live="polite">{spoken}</span>
     </div>
   );
 }

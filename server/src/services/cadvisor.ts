@@ -1,5 +1,11 @@
 import { HttpError, errorInfo, errorMessage } from "../lib/httpError";
-import { parseCadvisorContainer, readCadvisorJson, type CadvisorContainer } from "../lib/cadvisorData";
+import {
+  effectiveMemoryLimit,
+  parseCadvisorContainer,
+  parseMachineMemory,
+  readCadvisorJson,
+  type CadvisorContainer,
+} from "../lib/cadvisorData";
 import type { HostConfig } from "../config/hosts";
 import { statsCache } from "../lib/ttlCache";
 import { scrubUrlCredentials } from "../lib/scrubUrl";
@@ -17,6 +23,42 @@ import type {
  */
 const MAX_CONTAINERS = 1000;
 const crowdedHosts = new Set<string>();
+
+const HOST_MEMORY_TTL_MS = 60 * 60_000;
+/** A host that does not say how much memory it has is asked again after this time. */
+const HOST_MEMORY_RETRY_MS = 5 * 60_000;
+const hostMemories = new Map<string, { until: number; bytes: Promise<number | undefined> }>();
+
+/** Memory of the machine behind a cAdvisor address, or undefined when it does not say. Never fails. */
+function hostMemory(baseUrl: string): Promise<number | undefined> {
+  const base = baseUrl.replace(/\/+$/, "");
+  const now = Date.now();
+  const known = hostMemories.get(base);
+  if (known && now < known.until) return known.bytes;
+
+  const entry = { until: now + HOST_MEMORY_TTL_MS, bytes: readHostMemory(base) };
+  hostMemories.set(base, entry);
+  void entry.bytes.then((bytes) => {
+    if (bytes === undefined) entry.until = Date.now() + HOST_MEMORY_RETRY_MS;
+  });
+  return entry.bytes;
+}
+
+async function readHostMemory(base: string): Promise<number | undefined> {
+  try {
+    const response = await fetch(`${base}/api/v1.3/machine`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return undefined;
+    }
+    return parseMachineMemory(await readCadvisorJson(response));
+  } catch {
+    return undefined;
+  }
+}
 
 /** The Docker containers in an answer, with checked values. */
 function dockerContainersOf(data: unknown, hostLabel: string): CadvisorContainer[] {
@@ -191,7 +233,12 @@ function assertContainerPath(containerId: string): void {
   }
 }
 
-function computeStats(host: HostConfig, containerId: string, container: CadvisorContainer): ContainerStats {
+function computeStats(
+  host: HostConfig,
+  containerId: string,
+  container: CadvisorContainer,
+  machineMemory: number | undefined,
+): ContainerStats {
   const { stats } = container;
   const latest = stats[stats.length - 1];
   const previous = stats[stats.length - 2];
@@ -199,7 +246,7 @@ function computeStats(host: HostConfig, containerId: string, container: Cadvisor
   const cpuPercent = cpuPercentFromSamples(previous, latest);
 
   const memoryUsage = latest?.memory?.working_set ?? latest?.memory?.usage ?? 0;
-  const memoryLimit = container.spec?.memory?.limit ?? 0;
+  const memoryLimit = effectiveMemoryLimit(container.spec?.memory?.limit, machineMemory);
   const memoryPercent = memoryLimit > 0 ? (memoryUsage / memoryLimit) * 100 : 0;
 
   let networkRx = 0;
@@ -356,9 +403,10 @@ class CadvisorService {
   ): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
     try {
       const endpoint = await this.probeEndpoint();
-      return dockerContainersOf(await this.fetchJson(endpoint), `host ${host.id}`).map((container) => ({
+      const [answer, machineMemory] = await Promise.all([this.fetchJson(endpoint), hostMemory(this.baseUrl)]);
+      return dockerContainersOf(answer, `host ${host.id}`).map((container) => ({
         container: toSummary(host, container),
-        stats: computeStats(host, container.name, container),
+        stats: computeStats(host, container.name, container, machineMemory),
       }));
     } catch (error: unknown) {
       const { message, status } = errorInfo(error);
@@ -419,8 +467,11 @@ class CadvisorService {
     return statsCache.get(`cadvisor:ctr:${host.id}:${containerId}`, async () => {
       try {
         // containerId is the full cAdvisor path
-        const container = await this.fetchContainer(containerId);
-        return computeStats(host, containerId, container);
+        const [container, machineMemory] = await Promise.all([
+          this.fetchContainer(containerId),
+          hostMemory(this.baseUrl),
+        ]);
+        return computeStats(host, containerId, container, machineMemory);
       } catch (error: unknown) {
         if (shouldLogError(host.id)) {
           log(`[cAdvisor] Failed to get container stats for host ${host.id}, container ${containerId}`, "error", error);
@@ -467,7 +518,10 @@ type CadStat = {
 
 async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
-  const response = await requestContainers(`${normalizedBase}/api/v1.3/subcontainers`);
+  const [response, machineMemory] = await Promise.all([
+    requestContainers(`${normalizedBase}/api/v1.3/subcontainers`),
+    hostMemory(baseUrl),
+  ]);
   if (!response.ok) throw new Error(`cAdvisor upstream returned HTTP ${response.status}`);
   
   const out: CadStat[] = [];
@@ -478,7 +532,7 @@ async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
     const last = c.stats[c.stats.length - 1];
     const prev = c.stats[c.stats.length - 2];
     const mem = last?.memory?.working_set ?? last?.memory?.usage ?? 0;
-    const lim = c.spec?.memory?.limit ?? 0;
+    const lim = effectiveMemoryLimit(c.spec?.memory?.limit, machineMemory);
     
     out.push({
       name, id, cgroupPath: c.name, image: c.spec?.image,
