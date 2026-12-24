@@ -66,9 +66,10 @@ updates:
         update-types: [version-update:semver-major]
 
   # Images that only the workflows and scripts use: Dependabot does not read them
-  # there, so .github/tool-images/Dockerfile lists them.
+  # there, so docker/tool-images/Dockerfile lists them. The list cannot be in
+  # .github: Dependabot may not change files there, except workflows.
   - package-ecosystem: docker
-    directory: /.github/tool-images
+    directory: /docker/tool-images
     schedule:
       interval: weekly
       day: monday

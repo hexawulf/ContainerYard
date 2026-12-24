@@ -90,7 +90,9 @@ describe("workflows", () => {
   const release = () => read(".github/workflows/release.yml");
 
   test("DEPS-003: the images that build a release are pinned, and Dependabot watches the same ones", () => {
-    const watched = read(".github/tool-images/Dockerfile");
+    const dir = /directory: (\/\S*tool-images)\n/.exec(read(".github/dependabot.yml"))?.[1] ?? "";
+    assert.doesNotMatch(dir, /^\/\.github\//, "Dependabot may not change files there");
+    const watched = read(`${dir.slice(1)}/Dockerfile`);
     const files = release() + read("Dockerfile").split("\n")[0] + read("scripts/test-visual.sh");
     const images = Array.from(watched.matchAll(/^FROM (\S+?)(@sha256:[0-9a-f]{64})/gm));
     assert.ok(images.length >= 5);

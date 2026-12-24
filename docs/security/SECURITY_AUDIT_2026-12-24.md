@@ -28,8 +28,9 @@ Swarm findings: 103. After merging duplicates and adding one finding of the veri
    all alerts, without a log line.
 
 **Manual actions required:**
-- **CICD-002:** release runs from before this fix can be started again and use the old workflow. Limit the tag pattern of
-  the `release` environment, or delete the runs of versions 6.2.x until they expire (about 2027-01-10).
+- **CICD-002:** release runs from before this fix can be started again for 30 days and use the old workflow. Done for tags on
+  2026-12-25: the `release` environment accepts only tags from v7.1.2 on. The weekly rebuilds run on `main` and are not
+  covered; the last one with the old workflow expires on 2027-01-20.
 - **Operators with an own proxy:** if you added a temporary rule against compressed bodies for API-001, you can remove it
   after the update.
 - **Bare-metal installs (CRYPTO-001):** if the first account was created with the password of `.env.example`, change it in
@@ -344,7 +345,7 @@ flowchart LR
 
 - **Location:** `Dockerfile:1`, `.github/workflows/release.yml:198-202`
 - **Class:** CWE-829, A08:2021; confidence: confirmed
-- **Fix:** BuildKit, the QEMU helper and the Dockerfile syntax came from tags that can change. They are pinned, and .github/tool-images lists them for Dependabot.
+- **Fix:** BuildKit, the QEMU helper and the Dockerfile syntax came from tags that can change. They are pinned, and docker/tool-images lists them for Dependabot (first in .github, where Dependabot may not change files).
 - **Status:** Fixed in feeb5f8
 
 ### [LOW] INFRA-002 — Anonymous CSRF sessions share the Redis eviction pool with login sessions, so a client with many addresses can push idle users out
