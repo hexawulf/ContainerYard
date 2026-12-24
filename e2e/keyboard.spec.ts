@@ -115,6 +115,24 @@ test.describe("keyboard walk (B8)", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(logsButton).toBeFocused();
+
+    // The graphs open the logs too: the arrow keys choose a time, Enter opens it.
+    await page.getByRole("row", { name: new RegExp(name) }).click();
+    const graph = page.getByTestId("timeline-cpu");
+    const samples = () => graph.locator("polyline").evaluateAll((l) => l.reduce((n, e) => n + Number(e.getAttribute("data-samples")), 0));
+    await expect.poll(samples, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+    await page.getByTestId("timeline-mem").focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(graph).toBeFocused();
+    await expectVisibleFocus(page, "CPU graph");
+    const newest = await graph.getAttribute("aria-label");
+    await page.keyboard.press("Home");
+    await expect(graph).not.toHaveAttribute("aria-label", newest!);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Jumped to moment:")).toBeVisible();
+    await escapeFrom(page, dialog);
+    await expect(graph).toBeFocused();
   });
 
   test("alert forms: rule dialog operable by keyboard, focus returns on close", async ({ page }) => {
