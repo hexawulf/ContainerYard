@@ -131,7 +131,13 @@ function StackCard({
       const response = await apiRequest("POST", `/api/hosts/${hostId}/stacks/${encodeURIComponent(stack.name)}/action`, { action });
       return response.json();
     },
-    onSuccess: (_data, { action }) => {
+    onSuccess: (data: { success?: boolean; message?: string }, { action }) => {
+      if (data.success === false) {
+        // 207: some containers changed and some did not.
+        toast({ title: "Not all containers changed", description: data.message, variant: "destructive" });
+        queryClient.invalidateQueries({ queryKey: ["/api/hosts", hostId] });
+        return;
+      }
       toast({
         title: "Success",
         description: `${stack.name} stack ${action === "stop" ? "stopped" : `${action}ed`} successfully`,

@@ -182,3 +182,64 @@ describe("Docker calls", () => {
   });
 });
 
+describe("container actions", () => {
+  test("LOGIC-013: ContainerYard and its Redis cannot be stopped from the page", async (t) => {
+    t.mock.method(os, "hostname", () => OWN.slice(0, 12));
+    const redisUrl = process.env.REDIS_URL;
+    process.env.REDIS_URL = "redis://:pw@redis:6379/0";
+    t.after(() => (process.env.REDIS_URL = redisUrl));
+    for (const [ref, action] of [[OWN, "stop"], ["containeryard", "remove"], [REDIS, "stop"], [REDIS, "pause"]] as const) {
+      await assert.rejects(docker.performAction(host, ref, action), { status: 409 }, `${action} ${ref}`);
+    }
+    assert.deepEqual(engine.requests.filter((r) => r.method !== "GET"), []);
+    engine.containers.get(REDIS)!.labels = compose("shop", "redis");
+    await docker.performAction(host, REDIS, "stop"); // the Redis of another project
+    await docker.performAction(host, OWN, "restart");
+  });
+
+  test("LOGIC-014: a stack action tells which containers changed", async () => {
+    intercept((req, res) => {
+      if (!req.url?.includes(`/containers/${DB}/stop`)) return false;
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: "secret detail" }));
+      return true;
+    });
+    await withLocalHost(async (audit) => {
+      const res = await post(`${await appFor({ id: "ops", role: "ADMIN" })}/stacks/shop/action`, "stop");
+      assert.equal(res.status, 207);
+      const body = (await res.json()) as { success: boolean; results: Array<{ name: string; outcome: string }> };
+      assert.equal(body.success, false);
+      assert.deepEqual(body.results.map((r) => [r.name, r.outcome]), [["web", "success"], ["db", "failed"]]);
+      assert.doesNotMatch(JSON.stringify(body), /secret detail/);
+      assert.equal(audit.length, 1);
+      assert.equal(audit[0].outcome, "failure");
+      assert.match(String(audit[0].detail), /1 of 2 containers: web; db failed/);
+    });
+  });
+
+  test("LOGIC-017: an action hits the container that was looked up, also when its name moves", async () => {
+    intercept((req) => {
+      if (req.method === "POST") return false;
+      const [web, db] = [engine.containers.get(WEB)!, engine.containers.get(DB)!];
+      if (req.url?.endsWith("/containers/web/json")) setImmediate(() => ([web.name, db.name] = ["web-old", "web"]));
+      return false;
+    });
+    const result = await docker.performAction(host, "web", "stop");
+    assert.equal(result.id, WEB);
+    assert.deepEqual([engine.containers.get(WEB)!.state, engine.containers.get(DB)!.state], ["exited", "running"]);
+  });
+
+  test("LOGGING-001: an action is in the audit log before it runs", async () => {
+    await withLocalHost(async (audit) => {
+      const url = await appFor({ id: "ops2", role: "ADMIN" });
+      let seen: unknown;
+      intercept((req) => {
+        if (req.url?.includes("/stop")) seen = audit[0]?.outcome;
+        return false;
+      });
+      assert.equal((await post(`${url}/containers/${WEB}/actions`, "stop")).status, 200);
+      assert.equal(seen, "started");
+      assert.deepEqual(audit.map((r) => [r.outcome, r.target, r.detail]), [["success", "web", "state: exited"]]);
+    });
+  });
+});

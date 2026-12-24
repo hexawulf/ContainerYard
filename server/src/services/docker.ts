@@ -7,6 +7,7 @@ import { DockerLogDemuxer } from "../lib/dockerDemux";
 import { grepFilter } from "../lib/grepFilter";
 import { LineSplitter } from "../lib/lineSplitter";
 import { statsCache } from "../lib/ttlCache";
+import { ownPart } from "./ownContainers";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import type { ContainerAction } from "@shared/schema";
 import { log } from "../../vite";
@@ -481,24 +482,31 @@ export async function streamContainerLogs(
   }
 }
 
-export async function performBulkAction(host: HostConfig, containerIds: string[], action: ContainerAction): Promise<void> {
-  const results = await Promise.allSettled(
-    containerIds.map(async (containerId) => {
-      try {
-        await performAction(host, containerId, action);
-      } catch (error) {
-        log(`Failed to ${action} container ${containerId}`, "error", error);
-        throw error;
-      }
-    })
-  );
+export interface BulkActionResult {
+  id: string;
+  name: string;
+  outcome: "success" | "failed";
+  /** Why it failed, as far as the user may know. */
+  reason?: string;
+}
 
-  const failures = results.filter(result => result.status === "rejected");
-  if (failures.length > 0) {
-    const failureCount = failures.length;
-    const totalCount = containerIds.length;
-    throw new Error(`Failed to ${action} ${failureCount} of ${totalCount} containers`);
-  }
+/** The same action on several containers; one that fails does not hide what happened to the others. */
+export async function performBulkAction(
+  host: HostConfig,
+  containers: Array<{ id: string; name: string }>,
+  action: ContainerAction,
+): Promise<BulkActionResult[]> {
+  return Promise.all(
+    containers.map(async ({ id, name }): Promise<BulkActionResult> => {
+      try {
+        await performAction(host, id, action);
+        return { id, name, outcome: "success" };
+      } catch (error) {
+        log(`Failed to ${action} container ${name}`, "error", error);
+        return { id, name, outcome: "failed", reason: publicErrorText(error, "Docker reported an error") };
+      }
+    }),
+  );
 }
 
 export interface ActionResult {
@@ -528,15 +536,19 @@ function invalidateHostStatsCache(host: HostConfig): void {
 }
 
 async function runAction(host: HostConfig, containerId: string, action: ContainerAction): Promise<ActionResult> {
-  const client = getDockerClientForHost(host);
-  const container = client.getContainer(containerId);
-
   let name: string | undefined;
   let id: string;
   try {
-    const info = await container.inspect();
+    const client = getDockerClientForHost(host);
+    const info = await client.getContainer(containerId).inspect();
     name = info.Name?.replace(/^\//, "");
     id = info.Id ?? containerId;
+    if (action === "stop" || action === "pause" || action === "remove") {
+      const part = await ownPart(client, { id, name, labels: info.Config?.Labels ?? {} });
+      if (part) {
+        throw new HttpError(`${name ?? id} is ${part}, and this page cannot start it again. Use the shell of the host.`, 409);
+      }
+    }
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
       throw new HttpError(`Container ${containerId} not found on host ${host.id}`, 404);
@@ -544,6 +556,8 @@ async function runAction(host: HostConfig, containerId: string, action: Containe
     throw error;
   }
 
+  // By id from here on: a name can move to another container at any time.
+  const container = getDockerClientForHost(host, "action").getContainer(id);
   let noop = false;
   try {
     switch (action) {

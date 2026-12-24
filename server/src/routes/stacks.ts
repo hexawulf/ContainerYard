@@ -10,7 +10,7 @@ import { groupContainersByStack, getStackByName } from "../models/stacks";
 import type { ContainerSummary } from "../models/containers";
 import type { ContainerAction } from "@shared/schema";
 import { verifySessionUser } from "../middleware/auth";
-import { recordAudit } from "../services/audit";
+import { recordAudit, startAudit } from "../services/audit";
 import { actionRateLimiter } from "./actions";
 
 const router = Router();
@@ -111,28 +111,34 @@ router.post("/:hostId/stacks/:name/action", actionRateLimiter, requireAdminStack
       return res.status(404).json({ error: "Stack not found" });
     }
 
-    // Get container IDs for the stack
-    const containerIds = stack.containers.map(container => container.id);
-    
-    if (containerIds.length === 0) {
-      return res.json({ success: true, message: "No containers to action" });
-    }
-
-    // Perform bulk action
-    await performBulkAction(host, containerIds, action as ContainerAction);
-    await recordAudit(req, {
+    const finishAudit = await startAudit(req, {
       action: `stack.${action}`,
-      outcome: "success",
       hostId,
       target: stackName,
-      detail: `${containerIds.length} containers`,
+      detail: `${stack.containers.length} containers`,
+    });
+    const results = await performBulkAction(host, stack.containers, action as ContainerAction);
+    const done = results.filter((r) => r.outcome === "success");
+    const failed = results.filter((r) => r.outcome === "failed");
+    await finishAudit(failed.length ? "failure" : "success", {
+      detail: [
+        `${done.length} of ${results.length} containers${done.length ? `: ${done.map((r) => r.name).join(", ")}` : ""}`,
+        ...failed.map((r) => `${r.name} failed (${r.reason})`),
+      ].join("; "),
     });
 
-    res.json({ 
-      success: true, 
-      message: `Successfully performed ${action} on ${containerIds.length} containers`,
-      affectedContainers: containerIds.length
-    });
+    const affectedContainers = done.length;
+    if (failed.length === 0) {
+      return res.json({
+        success: true,
+        message: `Successfully performed ${action} on ${done.length} containers`,
+        affectedContainers,
+        results,
+      });
+    }
+    const message = `${action} failed for ${failed.length} of ${results.length} containers: ${failed.map((r) => `${r.name} (${r.reason})`).join(", ")}`;
+    // 207: some containers did change.
+    res.status(done.length ? 207 : 500).json({ success: false, message, error: message, affectedContainers, results });
   } catch (error: unknown) {
     await recordAudit(req, {
       action: `stack.${action}`,

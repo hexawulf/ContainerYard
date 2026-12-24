@@ -40,7 +40,7 @@ The list below is checked against the code by `server/tests/unit/api-docs.test.t
   }
   ```
 - `GET /api/hosts/:hostId/containers/:id/inspect` — Full inspect data (env, mounts, command, labels; secrets redacted for non-admins).
-- `POST /api/hosts/:hostId/containers/:containerId/actions` — `ADMIN`, CSRF-protected, rate-limited (30/min), audited. Body `{ "action": "start" | "stop" | "restart" | "pause" | "unpause" | "remove" }`. Response `{ success, action, id, name, state, noop }`. Status codes: `400` invalid action/ref · `403` not `ADMIN` or bad CSRF · `404` unknown container · `409` state conflict · `501` read-only cAdvisor host.
+- `POST /api/hosts/:hostId/containers/:containerId/actions` — `ADMIN`, CSRF-protected, rate-limited (30/min), audited. Body `{ "action": "start" | "stop" | "restart" | "pause" | "unpause" | "remove" }`. Response `{ success, action, id, name, state, noop }`. Status codes: `400` invalid action/ref · `403` not `ADMIN` or bad CSRF · `404` unknown container · `409` state conflict, or stop, pause or remove of ContainerYard itself or its Redis · `501` read-only cAdvisor host.
 
 ## Container Logs
 
@@ -78,7 +78,7 @@ Combined logs of every container in a stack. Query: `tail` (default `500`, max `
 
 - `GET /api/hosts/:hostId/stacks` — Docker Compose stacks (grouped by `com.docker.compose.project`) with health (`healthy`, `unhealthy`, `partial`, `unknown`) plus `standaloneContainers`.
 - `GET /api/hosts/:hostId/stacks/:name` — Container list and aggregated metrics for one stack.
-- `POST /api/hosts/:hostId/stacks/:name/action` — `ADMIN`, CSRF-protected, audited. Body `{ "action": "start" | "stop" | "restart" | "remove" }`.
+- `POST /api/hosts/:hostId/stacks/:name/action` — `ADMIN`, CSRF-protected, audited. Body `{ "action": "start" | "stop" | "restart" | "remove" }`. Response `{ success, message, affectedContainers, results: [{ id, name, outcome, reason? }] }`; `207` with `success: false` when some containers changed and some did not, `500` when none did.
 
 ## Historical Metrics & Export
 
@@ -115,7 +115,7 @@ No endpoint deletes volumes or the build cache, and ContainerYard never calls a 
 
 ## Audit Log
 
-- `GET /api/audit?limit=100&before=<id>&action=container.` — `ADMIN` only. Cursor-paginated (`nextBefore`), newest first. Records `action` (`container.*`, `stack.*`, `image.*`, `auth.*`, `user.*`, `alert.*`, `hostlogs.*`), `outcome` (`success` | `failure` | `denied`), `userEmail`, `hostId`, `target`, `detail`, `ip`, `createdAt`.
+- `GET /api/audit?limit=100&before=<id>&action=container.` — `ADMIN` only. Cursor-paginated (`nextBefore`), newest first. Records `action` (`container.*`, `stack.*`, `image.*`, `auth.*`, `user.*`, `alert.*`, `hostlogs.*`), `outcome` (`started` | `success` | `failure` | `denied`; `started` stays when the app stopped before it could store the result), `userEmail`, `hostId`, `target`, `detail`, `ip`, `createdAt`.
 
 ## User Management
 
