@@ -173,6 +173,11 @@ describe("stored rows", () => {
     assert.deepEqual(where.OR, [{ resolvedAt: { not: null } }, { hostId: null }]);
   });
 
+  test("INJECTION-009: a CSV field with a semicolon is quoted", async () => {
+    const { escapeCsvField } = await import("../../src/routes/metrics");
+    assert.equal(escapeCsvField("web;=1+1"), '"web;=1+1"');
+      assert.equal(escapeCsvField("web-1"), "web-1");
+  });
 });
 
 describe("hourly metrics", () => {

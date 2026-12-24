@@ -26,11 +26,12 @@ export function safeParseInt(value: string | undefined, fallback: number, max = 
 /**
  * Quotes a CSV field and neutralises spreadsheet formulas: a field that starts
  * with = + - @ TAB or CR is prefixed with a single quote (OWASP CSV injection
- * guidance), because container names can come from a remote cAdvisor.
+ * guidance), because container names can come from a remote cAdvisor. Semicolons
+ * are quoted too: some spreadsheets split there.
  */
 export function escapeCsvField(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  if (/[",\n\r]/.test(safe)) {
+  if (/[",;\n\r]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }
   return safe;
