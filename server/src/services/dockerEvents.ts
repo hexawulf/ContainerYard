@@ -127,7 +127,7 @@ export function eventContainerId(msg: DockerEventMessage): string | null {
 }
 
 async function openDockerEventsStream(socketPath: string): Promise<EventStreamLike> {
-  const client = dockerClient(socketPath);
+  const client = dockerClient(socketPath, "stream");
   const stream = (await client.getEvents()) as unknown as EventStreamLike;
   return stream;
 }

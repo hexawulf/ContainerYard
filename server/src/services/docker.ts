@@ -25,7 +25,7 @@ const STATS_CONCURRENCY = 5;
 
 type DockerClient = InstanceType<typeof Docker>;
 
-// One Dockerode instance per unique socket path, created on first use.
+// One Dockerode instance per socket path and time limit, created on first use.
 const clientCache = new Map<string, DockerClient>();
 
 // Docker container IDs are hex; container names match [a-zA-Z0-9][a-zA-Z0-9_.-]+.
@@ -44,22 +44,34 @@ export function assertDockerContainerRef(containerId: string): void {
  * Returns a Dockerode client for the given host config.
  * Throws 400 if the host has no Docker socket (e.g. CADVISOR_ONLY hosts).
  */
-export function getDockerClientForHost(host: HostConfig): DockerClient {
+export function getDockerClientForHost(host: HostConfig, call: DockerCall = "call"): DockerClient {
   if (!host.docker?.socketPath) {
     throw new HttpError(
       `Host "${host.id}" (provider: ${host.provider}) does not have a Docker socket configured`,
       400,
     );
   }
-  return dockerClient(host.docker.socketPath);
+  return dockerClient(host.docker.socketPath, call);
 }
 
+/**
+ * How long Docker may be silent before a call fails. A call that never returns
+ * would stop the alert worker and the metrics for good, because each waits for
+ * its last round. Streams are quiet for hours, so they have no limit; an action
+ * waits for the container's own stop time.
+ */
+export const DOCKER_TIMEOUT_MS = { call: 20_000, diskUsage: 120_000, action: 10 * 60_000, stream: 0 };
+
+export type DockerCall = keyof typeof DOCKER_TIMEOUT_MS;
+
 /** Returns a cached Dockerode client for an explicit socket path. */
-export function dockerClient(socketPath: string): DockerClient {
-  let client = clientCache.get(socketPath);
+export function dockerClient(socketPath: string, call: DockerCall = "call"): DockerClient {
+  const timeout = DOCKER_TIMEOUT_MS[call];
+  const key = `${timeout}:${socketPath}`;
+  let client = clientCache.get(key);
   if (!client) {
-    client = new Docker({ socketPath });
-    clientCache.set(socketPath, client);
+    client = new Docker({ socketPath, timeout });
+    clientCache.set(key, client);
   }
   return client;
 }
@@ -383,7 +395,7 @@ export async function streamContainerLogs(
   assertDockerContainerRef(containerId);
   try {
     const { stdout = true, stderr = true, grep } = options;
-    const client = getDockerClientForHost(host);
+    const client = getDockerClientForHost(host, "stream");
     const container = client.getContainer(containerId);
     // Dockerode returns a Node.js stream despite the type signature saying ReadableStream
     const stream = await container.logs({

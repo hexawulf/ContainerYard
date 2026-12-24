@@ -96,7 +96,7 @@ export function normalizeDiskUsage(raw: RawDiskUsage): DiskUsage {
 }
 
 export function getDiskUsage(host: HostConfig): Promise<DiskUsage> {
-  const docker = getDockerClientForHost(host);
+  const docker = getDockerClientForHost(host, "diskUsage");
   return usageCache.get(`df:${host.id}`, async () => normalizeDiskUsage((await docker.df()) as RawDiskUsage));
 }
 
@@ -137,7 +137,7 @@ function hasName(tags: string[] | null | undefined): boolean {
  * a name or a container in the meantime stays.
  */
 export async function removeDanglingImages(host: HostConfig, ids: string[]): Promise<ImageCleanupResult[]> {
-  const docker = getDockerClientForHost(host);
+  const docker = getDockerClientForHost(host, "diskUsage");
   const results: ImageCleanupResult[] = [];
   const inUse = await imagesInUse(docker);
   for (const id of ids) results.push(await removeOne(docker, id, inUse));
