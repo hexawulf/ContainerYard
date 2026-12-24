@@ -85,7 +85,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
                 <LazyPart
                   load={loadTimelineStrip}
                   label="The performance timeline"
-                  fallback={<div className="h-16 bg-muted/20 animate-pulse" />}
+                  fallback={<div className="h-32 bg-muted/20 animate-pulse" />}
                   props={{ stats: timelineData, events: timelineEvents, onTimestampClick: onTimelineClick }}
                 />
               </div>
