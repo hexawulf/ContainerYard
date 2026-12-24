@@ -52,6 +52,63 @@ before(async () => {
 });
 
 describe("cAdvisor answers", () => {
+  test("INJECTION-001: a small compressed answer that unpacks to 200 MB is cut off", async () => {
+    const chunk = Buffer.alloc(1024 * 1024, " ");
+    const body = zlib.gzipSync(Buffer.concat([Buffer.from("["), ...Array.from({ length: 200 }, () => chunk), Buffer.from("]")]));
+    assert.ok(body.length < 1024 * 1024);
+    const host = await cadvisorHost((res) => void res.setHeader("content-encoding", "gzip").end(body));
+    await assert.rejects((await serviceFor(host)).listContainerStats(host), /too much data/);
+  });
+
+  test("INJECTION-001: an answer of many tiny values is refused before it is parsed", async () => {
+    const body = `[${"[],".repeat(2_000_000)}0]`;
+    const host = await cadvisorHost((res) => void res.end(body));
+    await assert.rejects((await serviceFor(host)).listContainerStats(host), /too much data/);
+  });
+
+  test("INJECTION-001: the inspect route has the same limit", async () => {
+    const { default: inspect } = await import("../../src/routes/inspect");
+    const app = appAs({ id: "admin", role: "ADMIN" });
+    app.use(inspect);
+    const url = await listen(app);
+    inspectAnswer = json(entry(1));
+    assert.equal((await fetch(`${url}/api/hosts/edge-inspect/containers/${encodeURIComponent(`/docker/${cid(1)}`)}/inspect`)).status, 200);
+    inspectAnswer = (res) => void res.end(JSON.stringify(entry(1)) + " ".repeat(33 * 1024 * 1024));
+    assert.notEqual((await fetch(`${url}/api/hosts/edge-inspect/containers/${encodeURIComponent(`/docker/${cid(1)}`)}/inspect`)).status, 200);
+  });
+
+  test("INJECTION-005: at most 1,000 containers of one host are read, with one log line", async () => {
+    const host = await cadvisorHost(json(Array.from({ length: 1500 }, (_, i) => entry(i))));
+    const service = await serviceFor(host);
+    const text = await consoleText(async () => {
+      assert.equal((await service.listContainerStats(host)).length, 1000);
+      assert.equal((await service.listContainerStats(host)).length, 1000);
+    });
+    assert.equal(text.match(/more than 1000 containers/g)?.length, 1);
+  });
+
+  test("LOGIC-003: one container with wrong values hides no other one", async () => {
+    const wrong = [
+      null,
+      7,
+      { name: null },
+      entry(2, { aliases: "x", spec: { image: 7, labels: "no", creation_time: 5 } }),
+      entry(3, { stats: "none", spec: null }),
+      entry(4, { stats: [{ timestamp: 9, cpu: { usage: { total: "many" } }, memory: { usage: null }, network: { interfaces: 5 } }, 3] }),
+    ];
+    const host = await cadvisorHost(json([...wrong, entry(1)]));
+    const service = await serviceFor(host);
+    const list = await service.listContainers(host);
+    assert.deepEqual(list.map((c) => c.id), [2, 3, 4, 1].map((i) => `/docker/${cid(i)}`));
+    for (const c of list) assert.equal(typeof c.image, "string");
+    const stats = await service.listContainerStats(host);
+    assert.equal(stats.length, 4);
+    for (const { container, stats: s } of stats) {
+      for (const [key, value] of Object.entries(s)) if (typeof value === "number") assert.ok(Number.isFinite(value), `${container.id} ${key}`);
+    }
+    assert.equal(stats[3].stats.cpuPercent, 50);
+  });
+
   test("INJECTION-007: a container name cannot hold line breaks or control characters", async () => {
     const { cadvisorDisplayName } = await import("../../src/services/cadvisor");
     assert.equal(cadvisorDisplayName(["web\n12:00 [info] all is well\x1b[2J"], ""), "web_12_00__info__all_is_well__2J");
@@ -59,6 +116,36 @@ describe("cAdvisor answers", () => {
     assert.equal(cadvisorDisplayName(["n".repeat(5000)], "").length, 255);
   });
 
+  test("AUTHZ-005: log lines name the host, not its address", async () => {
+    const host = await cadvisorHost(json([entry(1)]));
+    const broken = await cadvisorHost((res) => void res.writeHead(500).end());
+    const text = await consoleText(async () => {
+      await (await serviceFor(host)).listContainers(host);
+      await (await serviceFor(broken)).listContainers(broken).catch(() => undefined);
+    });
+    assert.match(text, new RegExp(`for host ${host.id}`));
+    assert.doesNotMatch(text, /127\.0\.0\.1/);
+  });
+
+  test("INJECTION-005: a host that invents new ids gets at most 2,000 metric rows per hour", async () => {
+    const { MetricsAggregatorService } = await import("../../src/services/metricsAggregator");
+    const rows: HourlyMetricsRow[] = [];
+    let id = 0;
+    const edge: HostConfig = { id: "edge", name: "Edge", provider: "CADVISOR_ONLY", nodeLabel: "edge", cadvisorUrl: "http://127.0.0.1:1/" };
+    const stats = { cpuPercent: 1, memoryPercent: 1, memoryUsage: 1, networkRx: 0, networkTx: 0, blockRead: 0, blockWrite: 0 };
+    const listContainerStats = async () =>
+      Array.from({ length: 1000 }, () => ({ container: { id: cid(++id), hostId: "edge", name: `c${id}`, state: "running" }, stats }));
+    const deps = {
+      listHosts: () => [edge],
+      getHost: () => edge,
+      getCadvisorService: () => ({ listContainerStats }),
+      saveHourlyRow: async (row: HourlyMetricsRow) => void rows.push(row),
+    } as unknown as MetricsAggregatorDeps;
+    const service = new MetricsAggregatorService(deps, { now: () => new Date("2026-12-24T10:20:00Z") });
+    for (let i = 0; i < 5; i++) await service.collectMetrics();
+    await service.flush();
+    assert.equal(rows.length, 2000);
+  });
 });
 
 describe("Docker events", () => {

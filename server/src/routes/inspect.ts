@@ -2,6 +2,7 @@ import { Router } from "express";
 import { getHost } from "../config/hosts";
 import { assertDockerContainerRef, dockerClient } from "../services/docker";
 import { cadvisorDisplayName, isDockerContainerPath } from "../services/cadvisor";
+import { parseCadvisorContainer, readCadvisorJson, type CadvisorContainer } from "../lib/cadvisorData";
 import { requireAuth } from "../middleware/auth";
 import { errorInfo } from "../lib/httpError";
 import { labelsForRole } from "../lib/redact";
@@ -10,22 +11,8 @@ const r = Router();
 
 const CADVISOR_TIMEOUT_MS = 10_000;
 
-/** The parts of a cAdvisor v1.3 container response the inspect view reads. */
-export interface CadvisorInspectRaw {
-  id?: string;
-  name?: string;
-  aliases?: string[];
-  spec?: {
-    image?: string;
-    labels?: Record<string, string>;
-    memory?: { limit?: number };
-    cpu?: { limit?: number };
-  };
-  stats?: Array<{ memory?: { limit?: number } }>;
-}
-
 /** Reduced, non-sensitive spec for a cAdvisor-only container. */
-export function cadvisorInspectSpec(data: CadvisorInspectRaw | null | undefined, id: string) {
+export function cadvisorInspectSpec(data: Partial<CadvisorContainer> | null | undefined, id: string) {
   const last = data?.stats?.[data.stats.length - 1];
   return {
     id: data?.id || id,
@@ -78,7 +65,7 @@ r.get("/api/hosts/:hostId/containers/:id/inspect", requireAuth, async (req, res)
         signal: AbortSignal.timeout(CADVISOR_TIMEOUT_MS),
       });
       if (!resp.ok) return res.status(404).json({ error: "not_found" });
-      const data = (await resp.json()) as CadvisorInspectRaw | null;
+      const data = parseCadvisorContainer(await readCadvisorJson(resp));
       const spec = cadvisorInspectSpec(data, id);
       return res.json({
         provider: "CADVISOR_ONLY",

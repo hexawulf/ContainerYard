@@ -251,6 +251,8 @@ ContainerYard accesses the local Docker daemon via `/var/run/docker.sock`.
 
 Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.ts` and `server/src/config/hosts.ts`) use the `CADVISOR_ONLY` provider:
 - `CY_REMOTE_HOSTS` is a JSON array of objects: `[{"id":"edge-01","name":"Edge 01","cadvisorUrl":"http://cadvisor.example.internal:8080","dozzleUrl":"https://dozzle.example.internal"}]`.
+- **cAdvisor has no login:** anyone who can reach its port sees every container of that host. Bind it to a private or VPN address and allow only the ContainerYard host in the firewall.
+- ContainerYard reads at most 32 MB and 1,000 containers per answer; wrong values in one container do not hide the others.
 - ContainerYard queries each remote host's `cadvisorUrl` for container lists and real-time CPU/memory/network telemetry.
 - Lifecycle actions (start/stop/restart) are disabled on `CADVISOR_ONLY` hosts (`501`).
 - If `dozzleUrl` is set on a remote host entry, ContainerYard links out to Dozzle for remote container logs (`<dozzleUrl>/container/<short id>`).

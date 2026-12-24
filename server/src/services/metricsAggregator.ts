@@ -10,6 +10,8 @@ import { log } from "../../vite";
 const DEFAULT_DOCKER_CONCURRENCY = 5;
 /** Hours kept in memory while they cannot be saved: a day of about 80 containers. */
 const MAX_UNSAVED_WINDOWS = 2000;
+/** Containers of one host that get a row for the same hour. */
+const MAX_WINDOWS_PER_HOUR = 2000;
 
 interface MetricsAccumulator {
   hostId: string;
@@ -205,6 +207,7 @@ export class MetricsAggregatorService {
   private metricsAccumulators = new Map<string, MetricsAccumulator>();
   /** Windows whose hour ended while their container kept running; saved by the next aggregation. */
   private closedAccumulators: MetricsAccumulator[] = [];
+  private openedWindows = new Map<string, { hour: number; count: number }>();
   private lastCounters = new Map<string, CounterSnapshot>();
   private isCollecting = false;
   /** The save that runs now; a shutdown and the next save wait for it. */
@@ -356,6 +359,7 @@ export class MetricsAggregatorService {
     }
 
     if (!this.metricsAccumulators.has(key)) {
+      if (!this.mayOpenWindow(container.hostId, windowStart)) return;
       this.metricsAccumulators.set(key, {
         hostId: container.hostId,
         containerId: container.id,
@@ -395,6 +399,17 @@ export class MetricsAggregatorService {
       blockRead: currRead,
       blockWrite: currWrite,
     });
+  }
+
+  /** False when a host already has MAX_WINDOWS_PER_HOUR containers in this hour: made-up ids would fill the table. */
+  private mayOpenWindow(hostId: string, windowStart: Date): boolean {
+    const hour = windowStart.getTime();
+    let opened = this.openedWindows.get(hostId);
+    if (opened?.hour !== hour) this.openedWindows.set(hostId, (opened = { hour, count: 0 }));
+    if (++opened.count === MAX_WINDOWS_PER_HOUR + 1) {
+      log(`Host ${hostId} has more than ${MAX_WINDOWS_PER_HOUR} containers in this hour; no metrics are kept for the others`, "warn");
+    }
+    return opened.count <= MAX_WINDOWS_PER_HOUR;
   }
 
   /**

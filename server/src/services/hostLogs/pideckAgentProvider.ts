@@ -11,6 +11,7 @@
  * - Agent `file` paths (if present) are never exposed in `HostLogSource`.
  */
 import type { RemoteHostLogsConfig } from "../../config/remoteHosts";
+import { readBoundedText } from "../../lib/boundedBody";
 import { TtlCache } from "../../lib/ttlCache";
 import {
   HostLogSourceError,
@@ -81,36 +82,6 @@ export interface PideckAgentProviderOptions {
 
 function isValidKind(k: unknown): k is HostLogKind {
   return k === "file" || k === "journal" || k === "docker" || k === "pm2";
-}
-
-async function readBoundedText(res: Response, maxBytes: number): Promise<string> {
-  const lenHeader = res.headers.get("content-length");
-  if (lenHeader) {
-    const declared = Number(lenHeader);
-    if (Number.isFinite(declared) && declared > maxBytes) {
-      await res.body?.cancel().catch(() => undefined);
-      throw new AgentFetchError("agent_error", 200);
-    }
-  }
-  if (!res.body) return "";
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        throw new AgentFetchError("agent_error", 200);
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  return Buffer.concat(chunks, total).toString("utf8");
 }
 
 export function createPideckAgentProvider(opts: PideckAgentProviderOptions): HostLogProvider {
@@ -209,7 +180,7 @@ export function createPideckAgentProvider(opts: PideckAgentProviderOptions): Hos
 
     recordSuccess();
 
-    const text = await readBoundedText(res, MAX_RESPONSE_BYTES);
+    const text = await readBoundedText(res, MAX_RESPONSE_BYTES, () => new AgentFetchError("agent_error", 200));
     try {
       return JSON.parse(text) as T;
     } catch {

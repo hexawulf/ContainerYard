@@ -12,7 +12,7 @@ test("cAdvisor inspect: alias name, image, labels and the latest memory limit", 
       name: ID,
       aliases: ["/docker/plex", "0123456789abcdef"],
       spec: { image: "plexinc/pms-docker", labels: { a: "b" }, memory: { limit: 1 }, cpu: { limit: 1024 } },
-      stats: [{ memory: { limit: 100 } }, { memory: { limit: 200 } }],
+      stats: [{ timestamp: "", memory: { limit: 100 } }, { timestamp: "", memory: { limit: 200 } }],
     },
     ID,
   );

@@ -89,6 +89,18 @@ describe("alert checks", () => {
     await check;
   });
 
+  test("LOGIC-003: a filter that cannot be compared does not stop the other rules", async () => {
+    const { w, check } = setup();
+    w.rules = [
+      rule({ id: 1, name: "broken", threshold: "exited", containerFilter: '{"images":["nginx"]}' }),
+      rule({ id: 2, name: "good", threshold: "exited" }),
+    ];
+    w.containers.local = [container({ state: "exited", image: 7 as unknown as string })];
+    await check();
+    assert.equal(w.sent.length, 1);
+    assert.match(w.sent[0], /good/);
+  });
+
   test("VERIFY-001: a log rule sees a line that 300 others follow", async () => {
     const { w, check } = setup();
     w.rules = [rule({ conditionType: "log_pattern", threshold: "PANIC", operator: "contains" })];
