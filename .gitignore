@@ -16,6 +16,7 @@ vite.config.ts.*
 .env.*
 !.env.example
 !deploy/**/.env.*.example
+*.env
 
 # Keys and credentials (Firebase service accounts, TLS keys)
 *.pem
@@ -35,7 +36,10 @@ lerna-debug.log*
 
 # Database
 *.db
+*.db-*
+*.db.*
 *.sqlite
+*.sqlite-*
 *.sqlite3
 
 # Tests and reports

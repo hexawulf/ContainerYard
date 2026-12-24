@@ -15,6 +15,8 @@
 import { StringDecoder } from "string_decoder";
 
 const HEADER_SIZE = 8;
+/** Docker writes frames of about 16 KB. */
+const MAX_FRAME = 4 * 1024 * 1024;
 
 type Mode = "unknown" | "multiplexed" | "raw";
 
@@ -62,6 +64,11 @@ export class DockerLogDemuxer {
     while (buf.length - offset >= HEADER_SIZE) {
       const stream = buf[offset];
       const size = buf.readUInt32BE(offset + 4);
+      if (size > MAX_FRAME) {
+        // Not a frame: a TTY container wrote bytes that look like a header. Waiting for the rest would collect everything.
+        this.mode = "raw";
+        return out + this.decoder(1).write(buf.subarray(offset));
+      }
       const start = offset + HEADER_SIZE;
       const end = start + size;
       if (end > buf.length) break; // frame incomplete: wait for more data

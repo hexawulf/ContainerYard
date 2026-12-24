@@ -5,11 +5,16 @@
 #              backup, no deploy). The pulled digest must pass
 #              `gh attestation verify` (signed by this repository's release
 #              workflow) before anything is changed.
-#              Usage: scripts/docker-deploy.sh <X.Y.Z> [--dry-run] [--allow-unattested]
-#              --allow-unattested: only for releases before 6.2.4, which have
-#              no GitHub artifact attestation (e.g. a rollback to 6.2.3).
+#              Usage: scripts/docker-deploy.sh <X.Y.Z> [options]
+#              --dry-run             show what would happen
+#              --from <X.Y.Z>        the version that last used the database; only
+#                                    needed when its container is gone
+#              --allow-unattested    only for releases before 6.2.4, which have
+#                                    no GitHub artifact attestation
+#              --attestation-outage  deploy a newer release without the check, for
+#                                    the time that GitHub's service is down
 # Created: 2026-11-09
-# Modified: 2026-12-20
+# Modified: 2026-12-24
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -31,15 +36,31 @@ fi
 TAG=""
 DRY_RUN=0
 ALLOW_UNATTESTED=0
-USAGE="Usage: $0 <X.Y.Z> [--dry-run] [--allow-unattested]"
+ATTESTATION_OUTAGE=0
+FROM_VER=""
+USAGE="Usage: $0 <X.Y.Z> [--dry-run] [--from <X.Y.Z>] [--allow-unattested | --attestation-outage]"
 
-for arg in "$@"; do
+while [ "$#" -gt 0 ]; do
+  arg="$1"
+  shift
   case "$arg" in
     --dry-run)
       DRY_RUN=1
       ;;
     --allow-unattested)
       ALLOW_UNATTESTED=1
+      ;;
+    --attestation-outage)
+      ATTESTATION_OUTAGE=1
+      ;;
+    --from)
+      FROM_VER="${1:-}"
+      FROM_VER="${FROM_VER#v}"
+      if ! printf '%s' "$FROM_VER" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+'; then
+        echo -e "${C_ERR}--from needs a version, e.g. --from 7.1.1${C_RESET}" >&2
+        exit 1
+      fi
+      shift
       ;;
     -h|--help)
       echo "$USAGE"
@@ -110,7 +131,6 @@ IMAGE="${IMAGE_REPO}:${TAG}"
 SOURCE_REPO="hexawulf/ContainerYard"
 SIGNER_WORKFLOW="${SOURCE_REPO}/.github/workflows/release.yml"
 PROJECT="${CY_COMPOSE_PROJECT:-containeryard}"
-PORT="${CY_PORT:-5008}"
 COMPOSE_FILES=(-f docker-compose.yml)
 if [ -f deploy/hostlogs/docker-compose.hostlogs.yml ] && [ "${CY_USE_HOSTLOGS_OVERRIDE:-1}" = "1" ]; then
   COMPOSE_FILES+=(-f deploy/hostlogs/docker-compose.hostlogs.yml)
@@ -139,11 +159,43 @@ log "Log file: ${LOG}"
 #    newer tables hold data, and the container never starts. The flag must be in
 #    the env file, not only in this shell, so a later `docker compose up` has it.
 ENV_FILE="${CY_ENV_FILE:-.env}"
-SKIP_DB_PUSH="$(grep -E '^CY_SKIP_DB_PUSH=' "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d "\r\"' " || true)"
+DATA_VOL="${PROJECT}_cy-data"
+BACKUP_DIR="$HOME/backups/containeryard"
+LAST_VERSION_FILE="${XDG_STATE_HOME:-$HOME/.local/state}/containeryard/last-version-${PROJECT}"
+
+# One value as Compose itself resolves it. The full output holds secrets, so
+# nothing but this value leaves the function, and its errors are not shown.
+config_value() {
+  docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" config 2>/dev/null \
+    | sed -nE "s/^[[:space:]]+(- )?$1: *[\"']?([^\"']*)[\"']?\$/\\2/p" | head -n 1 || true
+}
+if ! docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" config --quiet >/dev/null 2>&1; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    warn "Docker Compose cannot read its configuration; is ${ENV_FILE} complete?"
+  else
+    err "Docker Compose cannot read its configuration; is ${ENV_FILE} complete? Run 'docker compose config --quiet' to see why. Nothing was changed."
+  fi
+fi
+SKIP_DB_PUSH="$(config_value CY_SKIP_DB_PUSH)"
+DB_URL="$(config_value DATABASE_URL)"
+PORT="$(config_value published)"
+PORT="${PORT:-5008}"
+
 RUNNING_CID="$(docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" ps -a -q app 2>/dev/null | head -n 1 || true)"
 RUNNING_VER=""
 if [ -n "$RUNNING_CID" ]; then
   RUNNING_VER="$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$RUNNING_CID" 2>/dev/null || true)"
+fi
+# Without a container, for example after `docker compose down`, the file written
+# at the end of the last deploy says which version used the database.
+if [ -z "$RUNNING_CID" ]; then
+  RUNNING_VER="$FROM_VER"
+  if [ -z "$RUNNING_VER" ] && [ -f "$LAST_VERSION_FILE" ]; then
+    RUNNING_VER="$(head -n 1 "$LAST_VERSION_FILE")"
+  fi
+  if [ -z "$RUNNING_VER" ] && docker volume inspect "$DATA_VOL" >/dev/null 2>&1; then
+    err "There is a database (volume ${DATA_VOL}) but no container, so the version that last used it is unknown. Add --from <X.Y.Z>. Nothing was changed."
+  fi
 fi
 minor_line() { printf '%s' "$1" | grep -oE '^[0-9]+\.[0-9]+' || true; }
 FROM_LINE="$(minor_line "$RUNNING_VER")"
@@ -198,30 +250,63 @@ verify_attestation() {
     echo "gh CLI not found; it is needed for gh attestation verify" >>"$LOG"
     return 1
   fi
-  gh attestation verify "oci://index.docker.io/${IMAGE_REPO}@${INDEX_DIGEST}" \
-    --repo "$SOURCE_REPO" \
-    --signer-workflow "$SIGNER_WORKFLOW" \
-    --deny-self-hosted-runners >>"$LOG" 2>&1
+  # A release is signed for its tag, the weekly rebuild and a manual republish
+  # for main. The workflow on any other branch or tag may have been changed.
+  local ref
+  for ref in "refs/tags/v${TAG}" refs/heads/main; do
+    if gh attestation verify "oci://index.docker.io/${IMAGE_REPO}@${INDEX_DIGEST}" \
+      --repo "$SOURCE_REPO" \
+      --signer-workflow "$SIGNER_WORKFLOW" \
+      --source-ref "$ref" \
+      --deny-self-hosted-runners >>"$LOG" 2>&1; then
+      return 0
+    fi
+  done
+  return 1
 }
+
+# True for releases that carry an attestation (6.2.4 and later).
+has_attestation() { [ "$(printf '%s\n%s\n' 6.2.4 "$TAG" | sort -V | head -n 1)" = 6.2.4 ]; }
+
+if [ "$ALLOW_UNATTESTED" -eq 1 ] && has_attestation; then
+  err "--allow-unattested is only for releases before 6.2.4; ${TAG} must have an attestation. If GitHub's attestation service is down, use --attestation-outage. Nothing was changed."
+fi
+if [ "$ALLOW_UNATTESTED" -eq 0 ] && [ "$ATTESTATION_OUTAGE" -eq 0 ] && ! gh auth token >/dev/null 2>&1; then
+  err "The gh command is missing or not signed in; it is needed to verify the image (gh auth login). Nothing was changed."
+fi
 
 log "Verifying the GitHub artifact attestation of ${IMAGE} (${INDEX_DIGEST:-digest unknown})..."
 if verify_attestation; then
   ok "Attestation verified: ${INDEX_DIGEST} was built and signed by ${SIGNER_WORKFLOW}"
 elif [ "$ALLOW_UNATTESTED" -eq 1 ]; then
   warn "Attestation NOT verified for ${IMAGE}; continuing only because --allow-unattested was given."
+elif [ "$ATTESTATION_OUTAGE" -eq 1 ]; then
+  warn "Attestation NOT verified for ${IMAGE}; continuing only because --attestation-outage was given. Verify it later: ${INDEX_DIGEST:-digest unknown}"
 else
   err "Attestation NOT verified for ${IMAGE} (${INDEX_DIGEST:-digest unknown}); refusing to deploy. Details: ${LOG}. Releases before 6.2.4 have no attestation; deploy those with --allow-unattested."
 fi
 
+# From here on the image is named by the digest that was checked: a tag can be
+# moved in between.
+IMAGE_REF="$IMAGE"
+if [ -n "$INDEX_DIGEST" ]; then
+  IMAGE_REF="${IMAGE_REPO}@${INDEX_DIGEST}"
+fi
+
 # 2. Back up the cy-data SQLite database volume if it exists
-DATA_VOL="${PROJECT}_cy-data"
-BACKUP_DIR="$HOME/backups/containeryard"
 # Backups hold password hashes: owner-only directory and files.
 run mkdir -p "$BACKUP_DIR"
 run chmod 700 "$BACKUP_DIR"
 
 if docker volume inspect "$DATA_VOL" >/dev/null 2>&1; then
   BACKUP_FILE="${BACKUP_DIR}/app.db.bak-${TS}"
+  DB_PATH="${DB_URL#file:}"
+  DB_PATH="${DB_PATH%%\?*}"
+  DB_PATH="${DB_PATH:-/data/app.db}"
+  case "$DB_PATH" in
+    /data/*) ;;
+    *) err "The database is at ${DB_PATH}, outside the volume ${DATA_VOL} that this script backs up. Nothing was changed." ;;
+  esac
   log "Backing up SQLite database from volume ${DATA_VOL} to ${BACKUP_FILE}..."
   # SQLite makes the copy, not cp: the app keeps writing during the backup. The
   # old container still runs at this point, so a failure here changes nothing.
@@ -229,15 +314,24 @@ if docker volume inspect "$DATA_VOL" >/dev/null 2>&1; then
     -v "${DATA_VOL}:/data:ro" \
     -v "${BACKUP_DIR}:/backup" \
     --entrypoint node \
-    "$IMAGE" --no-warnings --input-type=module - /data/app.db "/backup/app.db.bak-${TS}" <scripts/sqlite-backup.mjs; then
+    "$IMAGE_REF" --no-warnings --input-type=module - "$DB_PATH" "/backup/app.db.bak-${TS}" <scripts/sqlite-backup.mjs; then
     err "The database backup failed; ${PROJECT} was not changed. Details: ${LOG}"
   fi
 else
   warn "Volume ${DATA_VOL} does not exist yet; skipping volume DB backup."
 fi
 
-# 3. Bring up the Compose stack with the requested tag
+# 3. Bring up the Compose stack with the checked image
 export CY_TAG="$TAG"
+export CY_IMAGE="$IMAGE_REF"
+
+# What to do when the new version does not start.
+way_back() {
+  if [ -z "$RUNNING_VER" ]; then return 0; fi
+  local flag=""
+  if [ "$FROM_LINE" != "$TO_LINE" ]; then flag="set CY_SKIP_DB_PUSH=1 in ${ENV_FILE}, then run: "; fi
+  echo " To go back: ${flag}scripts/docker-deploy.sh ${RUNNING_VER}.${BACKUP_FILE:+ The database from before the deploy is in ${BACKUP_FILE}.}"
+}
 run docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" up -d --no-build --remove-orphans
 
 # 4. Wait for healthy and verify /health
@@ -253,13 +347,27 @@ if [ "$DRY_RUN" -eq 0 ]; then
       break
     fi
     if [ "$i" -eq 30 ]; then
-      err "Container ${APP_CID} failed to become healthy within 60s (status=${status})"
+      err "Container ${APP_CID} failed to become healthy within 60s (status=${status}).$(way_back)"
     fi
     sleep 2
   done
 
+  STARTED="$(docker inspect -f '{{.Image}}' "$APP_CID")"
+  CHECKED="$(docker image inspect -f '{{.Id}}' "$IMAGE_REF")"
+  if [ "$STARTED" != "$CHECKED" ]; then
+    err "The running container uses image ${STARTED}, not the checked one (${CHECKED}).$(way_back)"
+  fi
+  mkdir -p "$(dirname "$LAST_VERSION_FILE")"
+  printf '%s\n' "$TAG" >"$LAST_VERSION_FILE"
+
   HEALTH_JSON="$(curl -fsS "http://127.0.0.1:${PORT}/health")"
   ok "Health check passed on http://127.0.0.1:${PORT}/health -> ${HEALTH_JSON}"
+
+  # A later `docker compose up` without this script takes the version from .env.
+  SAVED_TAG="$(unset CY_TAG CY_IMAGE; config_value image)"
+  if [ "$SAVED_TAG" != "$IMAGE" ]; then
+    warn "A plain 'docker compose up' would start ${SAVED_TAG:-another image}. Set CY_TAG=${TAG} in ${ENV_FILE}."
+  fi
 else
   ok "Dry-run complete. No containers or volumes were modified."
 fi

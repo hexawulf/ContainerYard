@@ -151,6 +151,8 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByText(/7 of 8 containers running/)).toBeVisible();
 
     const row = page.locator("tr", { hasText: "shop-db-1" }).first();
+    await row.click();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible();
     await openRowMenu(page, "shop-db-1");
     await page.getByTestId("button-stop-shop-db-1").click({ force: true });
     const confirm = page.getByTestId("button-confirm-stop");
@@ -158,6 +160,16 @@ test.describe("demo actions and stream limits (§5)", () => {
 
     await expect(row).toContainText("exited");
     await expect(page.getByText(/6 of 8 containers running/)).toBeVisible({ timeout: 15000 });
+    // The graphs go when a container stops, and one that ended long ago has none.
+    await expect(page.getByTestId("timeline-not-running")).toBeVisible({ timeout: 15000 });
+    await page.locator("tr", { hasText: "shop-migrate-1" }).first().click();
+    await expect(page.getByText("shop-migrate-1 •")).toBeVisible();
+    await page.waitForTimeout(6000); // the first samples have arrived
+    await expect(page.getByTestId("timeline-not-running")).toBeVisible();
+    await expect(page.getByTestId("timeline-strip")).toHaveCount(0);
+    // Back to a running one: the next step needs that nothing selects shop-migrate-1.
+    await page.locator("tr", { hasText: "shop-web-1" }).first().click();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible();
 
     // §5.5 second half, on the same page: remove the exited shop-migrate-1
     // while nothing selects it; after the confirmed remove the focus must land
@@ -214,6 +226,17 @@ test.describe("demo actions and stream limits (§5)", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("log-line")).toHaveCount(0);
     await expect(logBtn).toBeFocused({ timeout: 10000 });
+
+    // the NAS has no logs here: its graphs do not offer to open them
+    const hostSelect = page.getByRole("combobox", { name: "Host", exact: true });
+    await expect(page.getByText("Performance Timeline (Click to jump logs)")).toBeVisible();
+    await hostSelect.click();
+    await page.getByRole("option", { name: /NAS/ }).click();
+    await expect(page.getByRole("img", { name: /^CPU:/ })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("Performance Timeline", { exact: true })).toBeVisible();
+    await hostSelect.click();
+    await page.getByRole("option", { name: /Web server/ }).click();
+    await expect(page.getByRole("button", { name: /^CPU .*Open the logs/ })).toBeVisible({ timeout: 10000 });
 
     // the metrics export is not JSON and still downloads
     await page.getByRole("button", { name: /Historical Metrics/i }).click();
@@ -440,17 +463,21 @@ test.describe("demo contract: same fields and types as the real API", () => {
     await expect(page.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({ timeout: 20000 });
     const hostIds = await page.evaluate(async () => {
       const hosts = (await (await fetch("/api/hosts")).json()) as Array<{ id: string; provider: string }>;
+      const docker = hosts.find((h) => h.provider === "DOCKER")!.id;
+      const list = (await (await fetch(`/api/hosts/${docker}/containers`)).json()) as Array<{ id: string; state: string }>;
       return {
-        docker: hosts.find((h) => h.provider === "DOCKER")!.id,
+        docker,
         cad: hosts.find((h) => h.provider === "CADVISOR_ONLY")!.id,
+        container: list.find((c) => c.state === "running")!.id,
       };
     });
     // Host ids differ between the test stack and the demo (local/edge-01 vs
     // local/nas); the contract is about fields and types, so each side uses
     // its own ids.
-    const endpointsFor = (dockerId: string, cadId: string) => [
+    const endpointsFor = (dockerId: string, cadId: string, containerId: string) => [
       "/api/hosts",
       `/api/hosts/${encodeURIComponent(dockerId)}/containers`,
+      `/api/hosts/${encodeURIComponent(dockerId)}/containers/${encodeURIComponent(containerId)}/stats`,
       `/api/hosts/${encodeURIComponent(dockerId)}/summary`,
       `/api/hosts/${encodeURIComponent(dockerId)}/stacks`,
       `/api/hosts/${encodeURIComponent(cadId)}/containers`,
@@ -468,8 +495,7 @@ test.describe("demo contract: same fields and types as the real API", () => {
       "/api/auth/me",
       "/api/health",
     ];
-    const realEndpoints = endpointsFor(hostIds.docker, hostIds.cad);
-    const demoEndpoints = endpointsFor("local", "nas");
+    const realEndpoints = endpointsFor(hostIds.docker, hostIds.cad, hostIds.container);
     const real: Record<string, unknown> = {};
     for (const ep of realEndpoints) {
       real[ep] = await page.evaluate(async (url) => {
@@ -483,6 +509,11 @@ test.describe("demo contract: same fields and types as the real API", () => {
     // in, so this page load does not use the anonymous budget either.
     await page.goto("/demo");
     await expect(page.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    const demoContainer = await page.evaluate(async () => {
+      const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ json: unknown }> }).__cyDemoFetch("/api/hosts/local/containers");
+      return (r.json as Array<{ id: string; state: string }>).find((c) => c.state === "running")!.id;
+    });
+    const demoEndpoints = endpointsFor("local", "nas", demoContainer);
     const demo: Record<string, unknown> = {};
     for (const ep of demoEndpoints) {
       demo[ep] = await page.evaluate(async (url) => {

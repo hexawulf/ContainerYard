@@ -39,6 +39,8 @@ export class WebhookBlockedError extends Error {
 const alwaysBlocked = new net.BlockList();
 alwaysBlocked.addSubnet("0.0.0.0", 8, "ipv4");
 alwaysBlocked.addSubnet("169.254.0.0", 16, "ipv4"); // link-local + cloud metadata
+alwaysBlocked.addAddress("100.100.100.200", "ipv4"); // Alibaba Cloud metadata
+alwaysBlocked.addSubnet("192.0.0.0", 24, "ipv4"); // protocol assignments, Oracle Cloud metadata
 alwaysBlocked.addSubnet("224.0.0.0", 4, "ipv4"); // multicast
 alwaysBlocked.addSubnet("240.0.0.0", 4, "ipv4"); // reserved + broadcast
 alwaysBlocked.addAddress("::", "ipv6");
@@ -47,9 +49,13 @@ alwaysBlocked.addRange("0:0:0:0:0:0:0:2", "0:0:0:0:0:0:ffff:ffff", "ipv6");
 alwaysBlocked.addSubnet("64:ff9b::", 96, "ipv6"); // RFC 6052 well-known NAT64
 alwaysBlocked.addSubnet("64:ff9b:1::", 48, "ipv6"); // RFC 8215 local-use NAT64
 alwaysBlocked.addSubnet("2002::", 16, "ipv6"); // 6to4
+alwaysBlocked.addSubnet("2001::", 32, "ipv6"); // Teredo
 alwaysBlocked.addSubnet("fe80::", 10, "ipv6"); // link-local
+alwaysBlocked.addSubnet("fec0::", 10, "ipv6"); // old site-local
+alwaysBlocked.addSubnet("::ffff:0:0:0", 96, "ipv6"); // RFC 2765 IPv4-translated
 alwaysBlocked.addSubnet("ff00::", 8, "ipv6"); // multicast
 alwaysBlocked.addAddress("fd00:ec2::254", "ipv6"); // AWS IMDS v6
+alwaysBlocked.addAddress("fd20:ce::254", "ipv6"); // Google Cloud metadata v6
 
 // Blocked unless WEBHOOK_ALLOW_PRIVATE=true.
 const privateRanges = new net.BlockList();
@@ -218,7 +224,12 @@ export async function postWebhook(
     // A plain timer, not the socket's idle timeout: a receiver that keeps
     // sending single bytes would reset that one for good.
     const deadline = setTimeout(() => req.destroy(new Error(`Webhook timed out after ${timeoutMs} ms`)), timeoutMs);
-    req.on("close", () => clearTimeout(deadline));
+    req.on("close", () => {
+      clearTimeout(deadline);
+      // No effect after an answer or an error. Without them (the receiver answered
+      // 101, for example) nothing else would end the wait.
+      reject(new Error("Webhook connection closed without an answer"));
+    });
     req.on("error", reject);
     req.end(payload);
   });

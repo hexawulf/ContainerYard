@@ -1,10 +1,13 @@
 import Docker from "dockerode";
 import type { HostConfig } from "../config/hosts";
-import { parseContainerInstant, type RawDockerStats } from "../lib/parseDockerStats";
+import { dockerTime, parseContainerInstant, type RawDockerStats } from "../lib/parseDockerStats";
 import { mapWithConcurrency } from "../lib/concurrency";
-import { HttpError, errorInfo } from "../lib/httpError";
-import { DockerLogDemuxer, demuxDockerLogs } from "../lib/dockerDemux";
+import { HttpError, errorInfo, publicErrorText } from "../lib/httpError";
+import { DockerLogDemuxer } from "../lib/dockerDemux";
+import { grepFilter } from "../lib/grepFilter";
+import { LineSplitter } from "../lib/lineSplitter";
 import { statsCache } from "../lib/ttlCache";
+import { ownPart } from "./ownContainers";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import type { ContainerAction } from "@shared/schema";
 import { log } from "../../vite";
@@ -25,7 +28,7 @@ const STATS_CONCURRENCY = 5;
 
 type DockerClient = InstanceType<typeof Docker>;
 
-// One Dockerode instance per unique socket path, created on first use.
+// One Dockerode instance per socket path and time limit, created on first use.
 const clientCache = new Map<string, DockerClient>();
 
 // Docker container IDs are hex; container names match [a-zA-Z0-9][a-zA-Z0-9_.-]+.
@@ -44,24 +47,61 @@ export function assertDockerContainerRef(containerId: string): void {
  * Returns a Dockerode client for the given host config.
  * Throws 400 if the host has no Docker socket (e.g. CADVISOR_ONLY hosts).
  */
-export function getDockerClientForHost(host: HostConfig): DockerClient {
+export function getDockerClientForHost(host: HostConfig, call: DockerCall = "call"): DockerClient {
   if (!host.docker?.socketPath) {
     throw new HttpError(
       `Host "${host.id}" (provider: ${host.provider}) does not have a Docker socket configured`,
       400,
     );
   }
-  return dockerClient(host.docker.socketPath);
+  return dockerClient(host.docker.socketPath, call);
 }
 
+/**
+ * How long Docker may be silent before a call fails. A call that never returns
+ * would stop the alert worker and the metrics for good, because each waits for
+ * its last round. Streams are quiet for hours, so they have no limit; an action
+ * waits for the container's own stop time.
+ */
+export const DOCKER_TIMEOUT_MS = { call: 20_000, diskUsage: 120_000, action: 10 * 60_000, stream: 0 };
+
+export type DockerCall = keyof typeof DOCKER_TIMEOUT_MS;
+
 /** Returns a cached Dockerode client for an explicit socket path. */
-export function dockerClient(socketPath: string): DockerClient {
-  let client = clientCache.get(socketPath);
+export function dockerClient(socketPath: string, call: DockerCall = "call"): DockerClient {
+  const timeout = DOCKER_TIMEOUT_MS[call];
+  const key = `${timeout}:${socketPath}`;
+  let client = clientCache.get(key);
   if (!client) {
-    client = new Docker({ socketPath });
-    clientCache.set(socketPath, client);
+    client = new Docker({ socketPath, timeout });
+    if (timeout > 0) limitWholeCalls(client, timeout * 1.5);
+    clientCache.set(key, client);
   }
   return client;
+}
+
+type Dial = (options: { isStream?: boolean }, callback: (error: unknown, data?: unknown) => void) => void;
+
+/**
+ * The timeout of docker-modem ends a silent connection, but when the answer had
+ * already begun, or when Docker cuts the connection, the caller hears nothing.
+ * So each call that collects its answer also has a limit for the whole of it.
+ */
+function limitWholeCalls(client: DockerClient, limitMs: number): void {
+  const modem = client.modem as unknown as { dial: Dial };
+  const dial = modem.dial.bind(modem);
+  modem.dial = (options, callback) => {
+    if (options.isStream) return dial(options, callback);
+    let done = false;
+    const once = (error: unknown, data?: unknown) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      callback(error, data);
+    };
+    const timer = setTimeout(() => once(new Error("Docker did not finish its answer")), limitMs);
+    dial(options, once);
+  };
 }
 
 /** Docker omits IP and PublicPort for unpublished ports, whatever the typings say. */
@@ -244,7 +284,7 @@ export async function getContainerDetail(host: HostConfig, containerId: string):
       command: commandString(inspect.Config?.Cmd),
       env: normalizeEnv(inspect.Config?.Env ?? []),
       mounts: normalizeMounts(inspect.Mounts),
-      startedAt: inspect.State?.StartedAt ?? null,
+      startedAt: dockerTime(inspect.State?.StartedAt),
     };
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
@@ -280,6 +320,8 @@ async function loadContainerStats(host: HostConfig, containerId: string): Promis
       blockRead: parsed.blkRead,
       blockWrite: parsed.blkWrite,
       timestamp: parsed.ts,
+      // Docker answers for a stopped container too, with the time "never".
+      stopped: raw.read !== undefined && dockerTime(raw.read) === null,
     };
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
@@ -322,6 +364,8 @@ export interface LogOptions {
   stdout?: boolean;
   stderr?: boolean;
   grep?: string;
+  /** Most text to return (default MAX_LOG_BYTES); the end of the log is kept. */
+  maxBytes?: number;
 }
 
 export const MAX_LOG_TAIL = 5000;
@@ -336,35 +380,54 @@ export function clampLogTail(value: unknown, fallback = 500): number {
   return Math.min(Math.max(Math.trunc(n), 1), MAX_LOG_TAIL);
 }
 
+/** Most text one log answer holds. Docker counts lines, and one line can be 16 KB. */
+export const MAX_LOG_BYTES = 4 * 1024 * 1024;
+
 export async function getContainerLogs(host: HostConfig, containerId: string, options: LogOptions = {}): Promise<string> {
+  return (await readContainerLogs(host, containerId, options)).content;
+}
+
+/** The end of a container's log; `truncated` when the start was left out because of its size. */
+export async function readContainerLogs(
+  host: HostConfig,
+  containerId: string,
+  options: LogOptions = {},
+): Promise<{ content: string; truncated: boolean }> {
   assertDockerContainerRef(containerId);
   try {
-    const { tail = 500, since, stdout = true, stderr = true } = options;
-    const client = getDockerClientForHost(host);
-    const container = client.getContainer(containerId);
-    const logOpts: Docker.ContainerLogsOptions & { follow: false } = {
+    const { tail = 500, since, stdout = true, stderr = true, maxBytes = MAX_LOG_BYTES } = options;
+    const stream = await openLogSnapshot(getDockerClientForHost(host), containerId, {
       stdout,
       stderr,
       tail: clampLogTail(tail),
       timestamps: true,
       follow: false,
+      since: parseSince(since),
+    });
+
+    const demuxer = new DockerLogDemuxer();
+    let pieces: string[] = [];
+    let size = 0;
+    let truncated = false;
+    const keep = (text: string) => {
+      pieces.push(text);
+      size += text.length;
+      if (size < 2 * maxBytes) return;
+      pieces = [pieces.join("").slice(-maxBytes)];
+      size = maxBytes;
+      truncated = true;
     };
+    for await (const chunk of stream) keep(demuxer.push(chunk as Buffer));
+    keep(demuxer.end());
 
-    const sinceEpoch = parseSince(since);
-    if (sinceEpoch !== undefined) {
-      logOpts.since = sinceEpoch;
+    let content = pieces.join("");
+    if (truncated || content.length > maxBytes) {
+      truncated = true;
+      content = content.slice(-maxBytes);
+      content = content.slice(content.indexOf("\n") + 1); // the first line is only a part
     }
-
-    const raw = await container.logs(logOpts);
-    let logs = demuxDockerLogs(raw);
-
-    if (options.grep) {
-      const pattern = options.grep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(pattern, 'i');
-      logs = logs.split('\n').filter(line => regex.test(line)).join('\n');
-    }
-
-    return logs;
+    if (options.grep) content = content.split("\n").filter(grepFilter(options.grep)).join("\n");
+    return { content, truncated };
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
       throw new HttpError(`Container ${containerId} not found`, 404);
@@ -373,17 +436,39 @@ export async function getContainerLogs(host: HostConfig, containerId: string, op
   }
 }
 
+/** container.logs() of dockerode collects the whole answer unless it follows the log; this asks for the stream. */
+function openLogSnapshot(
+  client: DockerClient,
+  containerId: string,
+  options: Docker.ContainerLogsOptions,
+): Promise<NodeJS.ReadableStream> {
+  return new Promise((resolve, reject) => {
+    client.modem.dial(
+      {
+        path: `/containers/${containerId}/logs?`,
+        method: "GET",
+        isStream: true,
+        statusCodes: { 200: true, 404: "no such container", 500: "server error" },
+        options,
+      },
+      (error: unknown, stream: unknown) => (error ? reject(error) : resolve(stream as NodeJS.ReadableStream)),
+    );
+  });
+}
+
 export async function streamContainerLogs(
   host: HostConfig,
   containerId: string,
   options: LogOptions,
   onData: (line: string) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  /** Docker ended the log: the container stopped, restarted or was removed. */
+  onEnd: () => void,
 ): Promise<() => void> {
   assertDockerContainerRef(containerId);
   try {
     const { stdout = true, stderr = true, grep } = options;
-    const client = getDockerClientForHost(host);
+    const client = getDockerClientForHost(host, "stream");
     const container = client.getContainer(containerId);
     // Dockerode returns a Node.js stream despite the type signature saying ReadableStream
     const stream = await container.logs({
@@ -394,26 +479,24 @@ export async function streamContainerLogs(
       timestamps: true,
     }) as unknown as NodeJS.ReadableStream & { destroy(): void };
 
-    const pattern = grep ? new RegExp(grep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
-    
+    const keep = grepFilter(grep);
     // One demuxer per stream: frames can straddle chunk boundaries.
     const demuxer = new DockerLogDemuxer();
-    let buffer = '';
-    stream.on('data', (chunk: Buffer) => {
-      const text = demuxer.push(chunk);
-      buffer += text;
-      
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-      
-      for (const line of lines) {
-        if (line && (!pattern || pattern.test(line))) {
-          onData(line);
-        }
-      }
-    });
-
-    stream.on('error', onError);
+    const splitter = new LineSplitter();
+    const deliver = (lines: string[]) => {
+      for (const line of lines) if (line && keep(line)) onData(line);
+    };
+    stream.on("data", (chunk: Buffer) => deliver(splitter.push(demuxer.push(chunk))));
+    stream.on("error", onError);
+    let ended = false;
+    const finish = () => {
+      if (ended) return;
+      ended = true;
+      deliver([...splitter.push(demuxer.end()), ...splitter.end()]);
+      onEnd();
+    };
+    stream.on("end", finish);
+    stream.on("close", finish);
 
     return () => {
       stream.destroy();
@@ -426,24 +509,31 @@ export async function streamContainerLogs(
   }
 }
 
-export async function performBulkAction(host: HostConfig, containerIds: string[], action: ContainerAction): Promise<void> {
-  const results = await Promise.allSettled(
-    containerIds.map(async (containerId) => {
-      try {
-        await performAction(host, containerId, action);
-      } catch (error) {
-        log(`Failed to ${action} container ${containerId}`, "error", error);
-        throw error;
-      }
-    })
-  );
+export interface BulkActionResult {
+  id: string;
+  name: string;
+  outcome: "success" | "failed";
+  /** Why it failed, as far as the user may know. */
+  reason?: string;
+}
 
-  const failures = results.filter(result => result.status === "rejected");
-  if (failures.length > 0) {
-    const failureCount = failures.length;
-    const totalCount = containerIds.length;
-    throw new Error(`Failed to ${action} ${failureCount} of ${totalCount} containers`);
-  }
+/** The same action on several containers; one that fails does not hide what happened to the others. */
+export async function performBulkAction(
+  host: HostConfig,
+  containers: Array<{ id: string; name: string }>,
+  action: ContainerAction,
+): Promise<BulkActionResult[]> {
+  return Promise.all(
+    containers.map(async ({ id, name }): Promise<BulkActionResult> => {
+      try {
+        await performAction(host, id, action);
+        return { id, name, outcome: "success" };
+      } catch (error) {
+        log(`Failed to ${action} container ${name}`, "error", error);
+        return { id, name, outcome: "failed", reason: publicErrorText(error, "Docker reported an error") };
+      }
+    }),
+  );
 }
 
 export interface ActionResult {
@@ -473,15 +563,19 @@ function invalidateHostStatsCache(host: HostConfig): void {
 }
 
 async function runAction(host: HostConfig, containerId: string, action: ContainerAction): Promise<ActionResult> {
-  const client = getDockerClientForHost(host);
-  const container = client.getContainer(containerId);
-
   let name: string | undefined;
   let id: string;
   try {
-    const info = await container.inspect();
+    const client = getDockerClientForHost(host);
+    const info = await client.getContainer(containerId).inspect();
     name = info.Name?.replace(/^\//, "");
     id = info.Id ?? containerId;
+    if (action === "stop" || action === "pause" || action === "remove") {
+      const part = await ownPart(client, { id, name, labels: info.Config?.Labels ?? {} });
+      if (part) {
+        throw new HttpError(`${name ?? id} is ${part}, and this page cannot start it again. Use the shell of the host.`, 409);
+      }
+    }
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
       throw new HttpError(`Container ${containerId} not found on host ${host.id}`, 404);
@@ -489,6 +583,8 @@ async function runAction(host: HostConfig, containerId: string, action: Containe
     throw error;
   }
 
+  // By id from here on: a name can move to another container at any time.
+  const container = getDockerClientForHost(host, "action").getContainer(id);
   let noop = false;
   try {
     switch (action) {

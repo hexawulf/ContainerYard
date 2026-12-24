@@ -48,7 +48,7 @@ const SAFE_LABEL_KEYS = new Set([
 ]);
 const SAFE_LABEL_PREFIXES = ["org.opencontainers.image."];
 
-function isSafeLabel(key: string): boolean {
+export function isSafeLabel(key: string): boolean {
   return SAFE_LABEL_KEYS.has(key) || SAFE_LABEL_PREFIXES.some((p) => key.startsWith(p));
 }
 
@@ -94,6 +94,12 @@ export function alertRuleForRole<T extends { containerFilter: string | null }>(r
   if (filter === null || typeof filter !== "object" || !("labels" in filter)) return rule;
   const labels = labelsForRole(filter.labels as Record<string, string>, role);
   return { ...rule, containerFilter: JSON.stringify({ ...filter, labels }) };
+}
+
+/** The e-mail address of an admin is a login name; a VIEWER sees only that somebody acknowledged the alert. */
+export function alertHistoryForRole<T extends { acknowledgedBy: string | null }>(row: T, role: string | undefined): T {
+  if (role === "ADMIN" || row.acknowledgedBy === null) return row;
+  return { ...row, acknowledgedBy: HIDDEN_VALUE };
 }
 
 function hideValues(value: unknown): unknown {

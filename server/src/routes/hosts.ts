@@ -1,4 +1,6 @@
-import { errorMessage } from "../lib/httpError";
+import { publicErrorText } from "../lib/httpError";
+import { MAX_GREP_CHARS } from "../lib/grepFilter";
+import { logReadSlot } from "../lib/logReadSlots";
 import { Router } from "express";
 import { getHost, getDozzleLink, listHosts } from "../config/hosts";
 import { dozzleContainerLink } from "../config/dozzle";
@@ -7,9 +9,9 @@ import {
   listContainers as listDockerContainers, 
   getContainerDetail as getDockerContainerDetail, 
   clampLogTail,
-  getContainerLogs,
   MAX_LOG_TAIL,
   getContainerStats as getDockerContainerStats,
+  readContainerLogs,
   streamContainerLogs,
   type LogOptions 
 } from "../services/docker";
@@ -17,9 +19,12 @@ import { getCadvisorService } from "../services/cadvisor";
 import { requireAuth } from "../middleware/auth";
 import { containerDetailForRole, summaryForRole } from "../lib/redact";
 import { acquireSseStreamSlot, isClientGone, isSseSessionValid, writeSse } from "../lib/sseGuard";
+import { log } from "../../vite";
 import type { NormalizedStats } from "@shared/monitoring";
 
 const router = Router();
+
+const LOGS_UNAVAILABLE = "Logs are not available for this container";
 
 router.get("/", requireAuth, (_req, res) => {
   // Return configured hosts only to authenticated sessions
@@ -85,17 +90,19 @@ router.get("/:hostId/containers/:containerId/stats", requireAuth, async (req, re
       stats = await service.getStats(host, containerId);
     }
 
-    // Normalize all stats to numbers (never null/undefined)
+    // Every value is a finite number: JSON would turn others into null.
+    const number = (value: number) => (Number.isFinite(value) ? value : 0);
     const normalized: NormalizedStats = {
-      cpuPct: Number(stats.cpuPercent || 0),
-      memPct: Number(stats.memoryPercent || 0),
-      memBytes: Number(stats.memoryUsage || 0),
-      memLimitBytes: Number(stats.memoryLimit || 0),
-      blkRead: Number(stats.blockRead || 0),
-      blkWrite: Number(stats.blockWrite || 0),
-      netRx: Number(stats.networkRx || 0),
-      netTx: Number(stats.networkTx || 0),
+      cpuPct: number(stats.cpuPercent),
+      memPct: number(stats.memoryPercent),
+      memBytes: number(stats.memoryUsage),
+      memLimitBytes: number(stats.memoryLimit),
+      blkRead: number(stats.blockRead),
+      blkWrite: number(stats.blockWrite),
+      netRx: number(stats.networkRx),
+      netTx: number(stats.networkTx),
       ts: stats.timestamp || new Date().toISOString(),
+      stopped: stats.stopped,
     };
 
     return res.json(normalized);
@@ -104,14 +111,14 @@ router.get("/:hostId/containers/:containerId/stats", requireAuth, async (req, re
   }
 });
 
-router.get("/:hostId/containers/:containerId/logs", requireAuth, async (req, res, next) => {
+router.get("/:hostId/containers/:containerId/logs", requireAuth, logReadSlot, async (req, res, next) => {
   try {
     const host = getHost(String(req.params.hostId));
     const containerId = String(req.params.containerId);
 
     if (host.provider === "DOCKER") {
       const since = req.query.since ? String(req.query.since) : undefined;
-      const grep = req.query.grep ? String(req.query.grep) : undefined;
+      const grep = req.query.grep ? String(req.query.grep).slice(0, MAX_GREP_CHARS) : undefined;
       const stdout = req.query.stdout !== 'false';
       const stderr = req.query.stderr !== 'false';
 
@@ -123,11 +130,11 @@ router.get("/:hostId/containers/:containerId/logs", requireAuth, async (req, res
         stderr,
       };
 
-      const logs = await getContainerLogs(host, containerId, options);
+      const { content, truncated } = await readContainerLogs(host, containerId, options);
       return res.json({ 
         mode: "docker",
-        content: logs,
-        truncated: options.tail === MAX_LOG_TAIL,
+        content,
+        truncated: truncated || options.tail === MAX_LOG_TAIL,
       });
     }
 
@@ -172,7 +179,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
 
     const stdout = req.query.stdout !== 'false';
     const stderr = req.query.stderr !== 'false';
-    const grep = req.query.grep ? String(req.query.grep) : undefined;
+    const grep = req.query.grep ? String(req.query.grep).slice(0, MAX_GREP_CHARS) : undefined;
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
@@ -209,7 +216,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
     // Registered before the await below: a client that goes away while the
     // Docker stream is still being opened would otherwise never be noticed,
     // leaving the heartbeat timer and the follow stream running for good.
-    req.on('close', closeStream);
+    res.on("close", closeStream);
 
     try {
       cleanup = await streamContainerLogs(
@@ -223,15 +230,17 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
         },
         (err) => {
           if (!res.writableEnded) {
-            writeSse(res, `event: error\ndata: ${err.message.replace(/[\r\n]+/g, " ")}\n\n`);
+            log(`Live log of container ${containerId} failed`, "error", err);
+            writeSse(res, `event: error\ndata: ${publicErrorText(err, LOGS_UNAVAILABLE)}\n\n`);
           }
           closeStream();
-        }
+        },
+        closeStream,
       );
     } catch (err: unknown) {
       if (!res.writableEnded) {
-        const msg = (errorMessage(err) ?? "Stream error").replace(/[\r\n]+/g, " ");
-        writeSse(res, `event: error\ndata: ${msg}\n\n`);
+        log(`Live log of container ${containerId} failed`, "error", err);
+        writeSse(res, `event: error\ndata: ${publicErrorText(err, LOGS_UNAVAILABLE)}\n\n`);
       }
       closeStream();
       return;

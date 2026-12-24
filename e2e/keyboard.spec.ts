@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import { demoByService, waitForDemo } from "./demo";
 
 /**
  * B8 keyboard walk: the dashboard, the log drawer, the alert forms and the
@@ -12,6 +13,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ADMIN = path.join(__dirname, ".auth", "admin.json");
+const SERVICES = ["web", "api", "worker", "flaky", "migrate", "burner"];
 
 /** The focused element must show a visible focus indicator (outline or ring). */
 async function expectVisibleFocus(page: Page, label: string) {
@@ -82,10 +84,11 @@ test.describe("keyboard walk (B8)", () => {
   test("log drawer: opens by keyboard, scroll region focusable, Escape returns focus", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard");
-    const rows = page.getByTestId("container-list-scroll").locator("tbody tr");
-    await expect(rows.first()).toBeVisible({ timeout: 15000 });
-
-    const logsButton = rows.first().getByRole("button", { name: /^View logs for / });
+    // The demo "api" writes a line every few seconds. The first row can be any
+    // container of the test host, also a stopped one with an empty log.
+    const { name } = demoByService(await waitForDemo(page, SERVICES), "api");
+    const logsButton = page.getByRole("button", { name: `View logs for ${name}`, exact: true });
+    await expect(logsButton).toBeVisible({ timeout: 15000 });
     await logsButton.scrollIntoViewIfNeeded();
     await logsButton.focus();
     await page.keyboard.press("Enter");
@@ -112,6 +115,24 @@ test.describe("keyboard walk (B8)", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(logsButton).toBeFocused();
+
+    // The graphs open the logs too: the arrow keys choose a time, Enter opens it.
+    await page.getByRole("row", { name: new RegExp(name) }).click();
+    const graph = page.getByTestId("timeline-cpu");
+    const samples = () => graph.locator("polyline").evaluateAll((l) => l.reduce((n, e) => n + Number(e.getAttribute("data-samples")), 0));
+    await expect.poll(samples, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+    await page.getByTestId("timeline-mem").focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(graph).toBeFocused();
+    await expectVisibleFocus(page, "CPU graph");
+    const newest = await graph.getAttribute("aria-label");
+    await page.keyboard.press("Home");
+    await expect(graph).not.toHaveAttribute("aria-label", newest!);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("Jumped to moment:")).toBeVisible();
+    await escapeFrom(page, dialog);
+    await expect(graph).toBeFocused();
   });
 
   test("alert forms: rule dialog operable by keyboard, focus returns on close", async ({ page }) => {

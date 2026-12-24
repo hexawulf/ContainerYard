@@ -5,13 +5,17 @@
  * upgrade never deletes alert history on its own.
  */
 import { prisma } from "../db/client";
+import { retentionDays } from "../lib/retentionDays";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function retentionDays(raw: string | undefined, fallback: number): number {
-  if (raw === undefined || raw.trim() === "") return fallback;
-  const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+/**
+ * Alerts from before the date that are over. One that still fires stays: its row
+ * is what tells the worker after a restart that it was already sent. Rows from
+ * before 7.0 have no host and no resolved state.
+ */
+export function closedAlertsBefore(date: Date) {
+  return { createdAt: { lt: date }, OR: [{ resolvedAt: { not: null } }, { hostId: null }] };
 }
 
 export async function pruneMonitoring(
@@ -21,7 +25,7 @@ export async function pruneMonitoring(
   const result = { metrics: 0, alertHistory: 0 };
   if (!prisma) return result;
 
-  const metricsDays = retentionDays(env.METRICS_RETENTION_DAYS, 90);
+  const metricsDays = retentionDays("METRICS_RETENTION_DAYS", 90, env);
   if (metricsDays > 0) {
     const { count } = await prisma.containerMetricsHourly.deleteMany({
       where: { aggregatedAt: { lt: new Date(now - metricsDays * DAY_MS) } },
@@ -29,10 +33,10 @@ export async function pruneMonitoring(
     result.metrics = count;
   }
 
-  const historyDays = retentionDays(env.ALERT_HISTORY_RETENTION_DAYS, 0);
+  const historyDays = retentionDays("ALERT_HISTORY_RETENTION_DAYS", 0, env);
   if (historyDays > 0) {
     const { count } = await prisma.alertHistory.deleteMany({
-      where: { createdAt: { lt: new Date(now - historyDays * DAY_MS) } },
+      where: closedAlertsBefore(new Date(now - historyDays * DAY_MS)),
     });
     result.alertHistory = count;
   }

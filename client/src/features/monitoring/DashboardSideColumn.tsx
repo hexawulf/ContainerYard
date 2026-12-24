@@ -19,6 +19,20 @@ interface DashboardSideColumnProps {
   eventsState: EventsStreamState;
 }
 
+/** Six empty chips with the line heights of StatsChips, so the page keeps its height when they load. */
+function StatsChipsPlaceholder() {
+  return (
+    <div className="grid grid-cols-3 gap-2" aria-hidden="true">
+      {["cpu", "mem", "rx", "tx", "read", "write"].map((chip) => (
+        <div key={chip} className="space-y-0.5 rounded-md border bg-muted/20 px-2 py-1.5 sm:px-3 sm:py-2 animate-pulse">
+          <div className="text-xs">&nbsp;</div>
+          <div className="text-sm">&nbsp;</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Right column of the dashboard: real-time chips, the container detail panel and the events list. */
 export function DashboardSideColumn({
   normalizedHistory,
@@ -41,7 +55,7 @@ export function DashboardSideColumn({
             <LazyPart
               load={loadStatsChips}
               label="The real-time metrics"
-              fallback={<div className="h-24 bg-muted/20 animate-pulse rounded" />}
+              fallback={<StatsChipsPlaceholder />}
               props={{ statsHistory: normalizedHistory }}
             />
           </CardContent>

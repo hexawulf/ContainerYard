@@ -1,93 +1,10 @@
 import "./_testEnv";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AlertWorkerService, type AlertStore, type AlertWorkerDeps } from "../../src/services/alertWorker";
-import type { AlertRule } from "@shared/schema";
-import type { HostConfig } from "../../src/config/hosts";
-import type { ContainerStats, ContainerSummary } from "../../src/models/containers";
+import type { AlertWorkerDeps } from "../../src/services/alertWorker";
+import { container, dockerHost, remoteHost, rule, setup, type Row } from "./_alertWorker";
 
 /** The alert worker as a whole, against an in-memory store, host and receiver. */
-
-const dockerHost: HostConfig = { id: "local", name: "Local", provider: "DOCKER", nodeLabel: "local", docker: { socketPath: "/x.sock" } };
-const remoteHost: HostConfig = { id: "edge", name: "Edge", provider: "CADVISOR_ONLY", nodeLabel: "edge", cadvisorUrl: "http://127.0.0.1:1/" };
-
-function container(over: Partial<ContainerSummary> = {}): ContainerSummary {
-  return {
-    id: "c1", hostId: "local", provider: "DOCKER", name: "web", image: "nginx:1", state: "running", status: "Up",
-    node: "local", createdAt: "2026-12-18T00:00:00.000Z", labels: {}, networks: [], ports: [], ...over,
-  };
-}
-
-function rule(over: Partial<AlertRule> = {}): AlertRule {
-  return {
-    id: 1, name: "r1", description: null, conditionType: "container_status", operator: "==", threshold: "exited",
-    durationMinutes: 0, containerFilter: null, channelId: 7, enabled: "true", createdAt: new Date(0), updatedAt: new Date(0), ...over,
-  };
-}
-
-interface Row { id: number; ruleId: number; hostId: string | null; containerId: string; containerName: string; resolved: boolean }
-
-function setup(over: { hosts?: HostConfig[]; rows?: Row[] } = {}) {
-  const w = {
-    rules: [rule()],
-    containers: { local: [container()], edge: [] } as Record<string, ContainerSummary[] | Error>,
-    cpu: 0 as number | Error,
-    logs: "",
-    logReads: 0,
-    rows: over.rows ?? [],
-    sent: [] as string[],
-    sendFails: false,
-    createFails: false,
-    now: 1_000_000_000,
-  };
-  const store: AlertStore = {
-    enabledRules: async () => w.rules,
-    channel: async (id) => ({ id, name: "hook", type: "webhook", config: "{}", enabled: "true" }),
-    unresolved: async () => w.rows.filter((r) => !r.resolved).sort((a, b) => b.id - a.id),
-    createHistory: async (row) => {
-      if (w.createFails) throw new Error("database is locked");
-      const id = w.rows.length + 1;
-      w.rows.push({ id, resolved: false, ruleId: row.ruleId, hostId: row.hostId, containerId: row.containerId, containerName: row.containerName });
-      return id;
-    },
-    resolveHistory: async (ids) => {
-      for (const r of w.rows) if (ids.includes(r.id)) r.resolved = true;
-    },
-  };
-  const deps: AlertWorkerDeps = {
-    store,
-    hosts: () => over.hosts ?? [dockerHost],
-    listContainers: async (h) => {
-      const list = w.containers[h.id];
-      if (list instanceof Error) throw list;
-      return list;
-    },
-    getStats: async () => {
-      if (w.cpu instanceof Error) throw w.cpu;
-      return { cpuPercent: w.cpu, memoryPercent: 0 } as ContainerStats;
-    },
-    getLogs: async () => {
-      w.logReads += 1;
-      return w.logs;
-    },
-    getRestartCount: async () => 0,
-    trackRestarts: async () => undefined,
-    send: async (_channel, message) => {
-      if (w.sendFails) throw new Error("receiver is down");
-      w.sent.push(message);
-    },
-    now: () => w.now,
-  };
-  const worker = new AlertWorkerService(deps);
-  /** One check, 30 seconds after the last one. */
-  const check = async (times = 1) => {
-    for (let i = 0; i < times; i++) {
-      await worker.checkAlerts();
-      w.now += 30_000;
-    }
-  };
-  return { w, check, worker, newWorker: () => new AlertWorkerService(deps) };
-}
 
 test("a rule fires once and resolves once", async () => {
   const { w, check } = setup();

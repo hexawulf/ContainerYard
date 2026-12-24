@@ -1,16 +1,5 @@
 import { z } from "zod";
 
-// Stats Data Point
-const statsDataPointSchema = z.object({
-  ts: z.string(),
-  cpuPct: z.number(),
-  memPct: z.number(),
-  netRx: z.number(),
-  netTx: z.number(),
-});
-
-export type StatsDataPoint = z.infer<typeof statsDataPointSchema>;
-
 // Container Action
 export const containerActionSchema = z.enum(['start', 'stop', 'restart', 'pause', 'unpause', 'remove']);
 export type ContainerAction = z.infer<typeof containerActionSchema>;

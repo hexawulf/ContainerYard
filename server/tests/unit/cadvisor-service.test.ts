@@ -62,7 +62,8 @@ async function fakeCadvisor(answer: (method: string, path: string) => [number, u
   const hits: string[] = [];
   const server = http.createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
-    hits.push(`${req.method} ${path}`);
+    // The memory of the machine is asked for once an hour; the tests here count the other requests.
+    if (path !== "/api/v1.3/machine") hits.push(`${req.method} ${path}`);
     const [status, body] = answer(req.method ?? "GET", path);
     if (body === undefined) return void res.writeHead(status).end();
     res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
@@ -188,6 +189,8 @@ async function sampling(postStatus = 200) {
     let body = "";
     for await (const part of req) body += part;
     if (req.method === "HEAD") return void res.writeHead(200).end();
+    // The memory of the machine is asked for once an hour, not for samples.
+    if (req.url?.endsWith("/machine")) return void res.writeHead(404).end();
     if (req.method === "POST" && postStatus !== 200) {
       asked.push(`POST ${postStatus}`);
       return void res.writeHead(postStatus).end();

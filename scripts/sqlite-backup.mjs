@@ -4,7 +4,7 @@
 //              file. The copy must pass integrity_check, otherwise it is removed and the exit code
 //              is 1. Runs inside the ContainerYard image, which has Node but no sqlite3 command.
 // Usage:       node --input-type=module - <database> <new-file> < scripts/sqlite-backup.mjs
-// Modified:    2026-12-20
+// Modified:    2026-12-24
 import console from "node:console";
 import fs from "node:fs";
 import process from "node:process";
@@ -24,7 +24,9 @@ try {
 
   const copy = new DatabaseSync(to, { readOnly: true });
   const result = copy.prepare("PRAGMA integrity_check").get().integrity_check;
+  const users = copy.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'User'").get().n;
   copy.close();
+  if (users !== 1) throw new Error("this is not a ContainerYard database: it has no User table");
   if (result !== "ok") throw new Error(`integrity_check: ${result}`);
   console.log(`${to}: integrity_check ok, ${fs.statSync(to).size} bytes`);
 } catch (error) {

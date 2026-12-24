@@ -3,11 +3,14 @@ import { randomBytes } from "crypto";
 import bcrypt from "bcrypt";
 import { z, ZodError } from "zod";
 import { prisma } from "../db/client";
-import { env } from "../config/env";
 import { HttpError } from "../lib/httpError";
+import { comparePassword } from "../lib/passwordGate";
 import {
+  clearSessionCookie,
   invalidateUserSessionCache,
   loginRateLimiter,
+  loginNetworkRateLimiter,
+  newSessionRateLimiter,
   passwordChangeRateLimiter,
   requireAuth,
 } from "../middleware/auth";
@@ -63,7 +66,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     return res.json({ firebase: getFirebasePublicConfig(getEnv()) });
   });
 
-  router.post("/login", rateLimitMiddleware, async (req, res, next) => {
+  router.post("/login", rateLimitMiddleware, loginNetworkRateLimiter, async (req, res, next) => {
     try {
       const { email, password } = loginSchema.parse(req.body);
 
@@ -75,7 +78,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
       const user =
         (await prisma.user.findUnique({ where: { email: normalizedEmail } })) ??
         (normalizedEmail !== email ? await prisma.user.findUnique({ where: { email } }) : null);
-      const passwordMatch = await bcrypt.compare(password, user ? user.password : await getDummyHash());
+      const passwordMatch = await comparePassword(password, user ? user.password : await getDummyHash());
       if (!user || !passwordMatch) {
         await recordAudit(req, { action: "auth.login", outcome: "failure", target: email.slice(0, 254) });
         return res.status(401).json({ message: "Invalid credentials" });
@@ -98,6 +101,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         sessionVersion: user.sessionVersion,
         authMethod: "password",
       };
+      req.session.loginAt = Date.now();
       req.session.csrfToken = randomBytes(24).toString("hex");
 
       const publicUser = {
@@ -114,7 +118,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     }
   });
 
-  router.post("/firebase-login", rateLimitMiddleware, async (req, res, next) => {
+  router.post("/firebase-login", rateLimitMiddleware, loginNetworkRateLimiter, async (req, res, next) => {
     try {
       const parsed = firebaseLoginSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -135,6 +139,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
           await recordAudit(req, {
             action: "auth.login",
             outcome: "failure",
+            target: err.account,
             detail: `google: ${reasonCode}`,
           });
           return res.status(err.status).json({ message: err.message });
@@ -182,6 +187,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         sessionVersion: user.sessionVersion,
         authMethod: "google",
       };
+      req.session.loginAt = Date.now();
       req.session.csrfToken = randomBytes(24).toString("hex");
 
       const publicUser = {
@@ -256,7 +262,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
           return res.status(401).json({ message: "Authentication required" });
         }
 
-        const currentMatches = await bcrypt.compare(currentPassword, user.password);
+        const currentMatches = await comparePassword(currentPassword, user.password);
         if (!currentMatches) {
           await recordAudit(req, {
             action: "auth.password_change",
@@ -295,6 +301,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         invalidateUserSessionCache(updated.id);
 
         const previousCsrfToken = req.session?.csrfToken;
+        const previousLoginAt = req.session?.loginAt;
         await new Promise<void>((resolve, reject) => {
           req.session.regenerate((err) => {
             if (err) {
@@ -312,6 +319,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
           sessionVersion: updated.sessionVersion,
           authMethod: previousAuthMethod,
         };
+        req.session.loginAt = previousLoginAt ?? Date.now();
         req.session.csrfToken = previousCsrfToken ?? randomBytes(24).toString("hex");
 
         await new Promise<void>((resolve, reject) => {
@@ -351,10 +359,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         return next(err);
       }
 
-      res.clearCookie(env.COOKIE_NAME, {
-        domain: env.COOKIE_DOMAIN,
-        path: "/",
-      });
+      clearSessionCookie(res);
 
       return res.status(200).json({ success: true });
     });
@@ -372,7 +377,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     });
   });
 
-  router.get("/csrf", (req, res, next) => {
+  router.get("/csrf", newSessionRateLimiter, (req, res, next) => {
     try {
       // Ensure session exists and has CSRF token
       if (!req.session.csrfToken) {

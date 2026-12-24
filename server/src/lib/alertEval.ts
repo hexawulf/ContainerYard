@@ -25,16 +25,18 @@ export function matchesContainerFilter(container: ContainerSummary, raw: string 
   return true;
 }
 
+const SKIPPED_MAX_MS = 10 * 60_000;
+
 /**
  * "For N minutes" means the condition held at every check for at least N
  * minutes. Only the start of the current streak is stored, so the length of a
  * rule's window is not limited by how many samples are kept.
  */
 export class HoldTimer {
-  private readonly streaks = new Map<string, { since: number; last: number }>();
+  private readonly streaks = new Map<string, { since: number; last: number; read: number }>();
 
-  /** maxGapMs: a longer pause between two checks starts the streak again. */
-  constructor(private readonly maxGapMs: number) {}
+  /** maxGapMs: a longer pause between two checks starts the streak again. A slow check may raise it. */
+  constructor(public maxGapMs: number) {}
 
   /** Record one check; true when the condition has now held for durationMs. */
   held(key: string, ok: boolean, now: number, durationMs: number): boolean {
@@ -44,8 +46,14 @@ export class HoldTimer {
     }
     const streak = this.streaks.get(key);
     const since = streak && now - streak.last <= this.maxGapMs ? streak.since : now;
-    this.streaks.set(key, { since, last: now });
+    this.streaks.set(key, { since, last: now, read: now });
     return now - since >= durationMs;
+  }
+
+  /** This check had no time to read the value: the streak goes on, for ten minutes at most. */
+  skipped(key: string, now: number): void {
+    const streak = this.streaks.get(key);
+    if (streak && now - streak.last <= this.maxGapMs && now - streak.read <= SKIPPED_MAX_MS) streak.last = now;
   }
 
   /** Drop streaks that were not checked within the allowed gap. */
@@ -57,7 +65,7 @@ export class HoldTimer {
 }
 
 /** Bounds for log-pattern rules: read only new lines, limited in size and time. */
-export const LOG_PATTERN_MAX_LINES = 200;
+export const LOG_PATTERN_MAX_LINES = 5000;
 const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
 
 /**
@@ -66,7 +74,12 @@ const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
  * more than LOG_PATTERN_MAX_LINES per check.
  */
 export class LogReadCursor {
-  private newest = 0;
+  private newest: number;
+
+  /** startMs: lines up to this time were already looked at, before a restart of the app. */
+  constructor(startMs = 0) {
+    this.newest = startMs;
+  }
 
   /** Epoch milliseconds to pass as "since" for the next read. */
   sinceMs(now: number): number {

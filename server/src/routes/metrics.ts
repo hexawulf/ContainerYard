@@ -5,7 +5,7 @@ import rateLimit from "express-rate-limit";
 import type { ContainerMetricsHourly } from "@prisma/client";
 import { prisma } from "../db/client";
 import { errorInfo } from "../lib/httpError";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { rateLimitUserKey } from "../lib/rateLimitKey";
 import { log } from "../../vite";
 
 const router = Router();
@@ -26,11 +26,12 @@ export function safeParseInt(value: string | undefined, fallback: number, max = 
 /**
  * Quotes a CSV field and neutralises spreadsheet formulas: a field that starts
  * with = + - @ TAB or CR is prefixed with a single quote (OWASP CSV injection
- * guidance), because container names can come from a remote cAdvisor.
+ * guidance), because container names can come from a remote cAdvisor. Semicolons
+ * are quoted too: some spreadsheets split there.
  */
 export function escapeCsvField(value: string): string {
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  if (/[",\n\r]/.test(safe)) {
+  if (/[",;\n\r]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }
   return safe;
@@ -86,7 +87,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const exportRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: 20,
   standardHeaders: "draft-7",
   legacyHeaders: false,

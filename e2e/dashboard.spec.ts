@@ -90,9 +90,33 @@ test.describe("Dashboard against the demo workload", () => {
     const host = await waitForDemo(page, SERVICES);
     const web = demoByService(host, "web");
 
+    // A running container is shown first, wherever it is in the list.
+    await expect(page.locator('tr[aria-selected="true"]')).toContainText(/running|healthy/);
+
+    // A stopped one has no graphs, and a manual choice of it stays.
+    await rowFor(page, demoByService(host, "migrate").name).click();
+    await expect(page.getByTestId("timeline-not-running")).toHaveText("Not running");
+    await expect(page.getByTestId("timeline-strip")).toHaveCount(0);
+
     await rowFor(page, web.name).click();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
     // The overview card description reads "<name> • <node label>".
     await expect(page.getByText(new RegExp(`${esc(web.name)} •`))).toBeVisible();
+  });
+
+  test("a container that runs again shows its graphs before its details are read again", async ({ page }) => {
+    const now = () => new Date().toISOString();
+    await page.route(/\/containers\/[^/]+\/stats/, (route) =>
+      route.fulfill({
+        json: { cpuPct: 5, memPct: 1, memBytes: 1e6, memLimitBytes: 1e8, blkRead: 0, blkWrite: 0, netRx: 0, netTx: 0, ts: now(), stopped: false },
+      }),
+    );
+    await page.goto("/dashboard");
+    const host = await waitForDemo(page, SERVICES);
+    await rowFor(page, demoByService(host, "migrate").name).click();
+    await expect(page.getByText(new RegExp(`${esc(demoByService(host, "migrate").name)} •`))).toBeVisible();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("timeline-not-running")).toHaveCount(0);
   });
 
   test("stacks view lists the demo workload", async ({ page }) => {

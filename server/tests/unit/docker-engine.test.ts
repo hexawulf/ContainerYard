@@ -228,7 +228,7 @@ describe("streamContainerLogs", () => {
   test("emits complete lines across split frames, filters with grep, and stops cleanly", async () => {
     const lines: string[] = [];
     const errors: Error[] = [];
-    const stop = await streamContainerLogs(host, WEB, { grep: "get" }, (l) => lines.push(l), (e) => errors.push(e));
+    const stop = await streamContainerLogs(host, WEB, { grep: "get" }, (l) => lines.push(l), (e) => errors.push(e), () => {});
 
     // Wait for the follow connection, then push one frame split in two writes.
     for (let i = 0; i < 50 && engine.followers.size === 0; i++) await new Promise((r) => setTimeout(r, 10));
@@ -299,10 +299,10 @@ describe("performAction", () => {
     // to console.error (stderr) and keep the error detail (message + stack)
     // on the following lines of the same call.
     const logged = t.mock.method(console, "error", () => {});
-    await assert.rejects(
-      performBulkAction(host, [WEB, "ghost-1", "ghost-2"], "restart"),
-      /Failed to restart 2 of 3 containers/,
-    );
+    const ref = (id: string) => ({ id, name: id });
+    const results = await performBulkAction(host, [WEB, "ghost-1", "ghost-2"].map(ref), "restart");
+    assert.deepEqual(results.map((r) => r.outcome), ["success", "failed", "failed"]);
+    assert.match(results[1].reason ?? "", /ghost-1 not found/);
     const messages = logged.mock.calls.map((c) => String(c.arguments[0]));
     assert.ok(
       messages.some((m) => m.includes("Failed to restart container ghost-1")),
@@ -316,7 +316,8 @@ describe("performAction", () => {
       messages.some((m) => m.includes("Failed to restart container ghost-1") && m.includes("not found")),
       "ghost-1 error detail is kept with the log line",
     );
-    await performBulkAction(host, [WEB, DB], "restart");
+    const good = await performBulkAction(host, [WEB, DB].map(ref), "restart");
+    assert.ok(good.every((r) => r.outcome === "success"));
   });
 });
 

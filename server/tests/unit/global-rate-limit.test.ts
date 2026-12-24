@@ -9,6 +9,7 @@ import { globalRateLimiter } from "../../src/middleware/auth";
  * The global limiter allows more requests for signed-in sessions. Both kinds
  * come from the same address, so each needs its own counter: dashboard polling
  * must not use up what the same client may request anonymously after logout.
+ * Signed-in requests are counted per account.
  */
 
 test("signed-in requests do not use up the anonymous allowance of the same address", async (t) => {
@@ -39,6 +40,6 @@ test("signed-in requests do not use up the anonymous allowance of the same addre
   }
   assert.deepEqual(await limits(), { limit: 1000, remaining: 999 });
   assert.deepEqual(await limits(), { limit: 1000, remaining: 998 });
-  // A second account on the same address shares the signed-in counter.
-  assert.deepEqual(await limits("u2"), { limit: 10000, remaining: 9996 });
+  // A second account on the same address has a counter of its own: one user must not lock out another.
+  assert.deepEqual(await limits("u2"), { limit: 10000, remaining: 9999 });
 });

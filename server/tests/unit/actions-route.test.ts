@@ -47,8 +47,10 @@ before(async () => {
   Object.assign(prisma.auditLog, {
     create: async ({ data }: { data: AuditRow }) => {
       audits.push(data);
-      return data;
+      return { ...data, id: audits.length };
     },
+    update: async ({ where, data }: { where: { id: number }; data: Partial<AuditRow> }) =>
+      Object.assign(audits[where.id - 1], data),
   });
 
   const app = express();

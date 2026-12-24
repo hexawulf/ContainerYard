@@ -46,6 +46,12 @@ updates:
       # TypeScript 6/7 (stricter checks, new compiler): plan the migration on purpose.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # The Node types follow the Node major of the image, which stays on 22 LTS.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # tailwind-merge 3 is for Tailwind 4; it goes with that migration.
+      - dependency-name: tailwind-merge
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker
     directory: /
@@ -57,6 +63,33 @@ updates:
     ignore:
       # stay on Node 22 LTS until a deliberate major upgrade
       - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  # Images that only the workflows and scripts use: Dependabot does not read them
+  # there, so .github/tool-images/Dockerfile lists them.
+  - package-ecosystem: docker
+    directory: /.github/tool-images
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Asia/Taipei
+    groups:
+      tool-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /e2e
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Asia/Taipei
+    ignore:
+      # Redis 8 has another licence and data format; plan that change on purpose.
+      - dependency-name: redis
         update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions

@@ -6,19 +6,22 @@ import { LazyPart } from "@/components/LazyPart";
 import { Separator } from "@/components/ui/separator";
 import type { ContainerDetail, ContainerStats, HostSummary } from "@shared/monitoring";
 import { formatBytes, startedLabel } from "@/lib/utils";
-import type { StatsDataPoint } from "@shared/schema";
 import type { HostEventItem } from "@/hooks/useHostEvents";
-import { eventLabel, eventTone, timelineMarkType, type EventTone } from "@/lib/eventKind";
+import type { TimelineEvent, TimelineMetric } from "@/components/TimelineStrip";
+import { eventLabel, eventTone, timelineMarkType } from "@/lib/eventKind";
 
 /** Stable loader for LazyPart (C5): a fresh lazy component per retry attempt. */
 const loadTimelineStrip = () =>
   import("@/components/TimelineStrip").then((m) => ({ default: m.TimelineStrip }));
 
+/** States in which a container has no values. While it restarts, its graphs stay. */
+const NOT_RUNNING = new Set(["created", "exited", "dead", "removing"]);
+
 interface StatsPanelProps {
   host: HostSummary | null;
   detail: ContainerDetail | null | undefined;
   statsHistory: ContainerStats[];
-  onTimelineClick?: (timestamp: string, metric?: "cpu" | "mem" | "net") => void;
+  onTimelineClick?: (timestamp: string, metric?: TimelineMetric) => void;
   /** B4: recent host events; the ones for the shown container become timeline marks. */
   events?: HostEventItem[];
 }
@@ -36,22 +39,16 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
         return type ? { ts: e.createdAt, type, label: eventLabel(e), tone: eventTone(e.action) } : null;
       })
       .filter(
-        (m): m is { ts: string; type: "start" | "stop" | "health" | "restart"; label: string; tone: EventTone } =>
-          m !== null,
+        (m): m is Required<TimelineEvent> => m !== null,
       );
   }, [events, detail]);
 
-  const timelineData: StatsDataPoint[] = useMemo(
-    () =>
-      statsHistory.map((item) => ({
-        ts: item.timestamp,
-        cpuPct: item.cpuPercent,
-        memPct: item.memoryPercent,
-        netRx: item.networkRx,
-        netTx: item.networkTx,
-      })),
-    [statsHistory],
+  // The newest sample knows best: the details are only read again after an event of this container.
+  const notRunning = Boolean(
+    detail && detail.state !== "restarting" && (latestStats?.stopped ?? NOT_RUNNING.has(detail.state)),
   );
+  // cAdvisor has no logs, so there is nothing to jump to.
+  const canPick = Boolean(onTimelineClick && host?.provider === "DOCKER");
 
   return (
     <Card className="flex-1">
@@ -76,20 +73,23 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
               </span>
             </div>
 
-            {/* Metric Timeline - New Integration */}
-             {timelineData.length > 0 && (
-              <div className="border rounded-lg overflow-hidden my-2 sm:my-4">
-                <div className="bg-muted/50 px-3 py-1 text-[10px] uppercase font-bold text-muted-foreground border-b">
-                  Performance Timeline (Click to jump logs)
+            <div className="border rounded-lg overflow-hidden my-2 sm:my-4">
+              <div className="bg-muted/50 px-3 py-1 text-[10px] uppercase font-bold text-muted-foreground border-b">
+                Performance Timeline{canPick && !notRunning ? " (Click to jump logs)" : ""}
+              </div>
+              {notRunning ? (
+                <div className="flex h-32 items-center justify-center bg-card/50 text-sm text-muted-foreground" data-testid="timeline-not-running">
+                  Not running
                 </div>
+              ) : (
                 <LazyPart
                   load={loadTimelineStrip}
                   label="The performance timeline"
-                  fallback={<div className="h-16 bg-muted/20 animate-pulse" />}
-                  props={{ stats: timelineData, events: timelineEvents, onTimestampClick: onTimelineClick }}
+                  fallback={<div className="h-32 bg-muted/20 animate-pulse" />}
+                  props={{ samples: statsHistory, sampledByHost: host?.provider === "CADVISOR_ONLY", events: timelineEvents, onPick: canPick ? onTimelineClick : undefined }}
                 />
-              </div>
-            )}
+              )}
+            </div>
 
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div>

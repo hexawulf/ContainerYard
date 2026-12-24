@@ -13,8 +13,8 @@ import rateLimit from "express-rate-limit";
 import { containerActionSchema } from "@shared/schema";
 import { getHost } from "../config/hosts";
 import { performAction } from "../services/docker";
-import { recordAudit } from "../services/audit";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { recordAudit, startAudit } from "../services/audit";
+import { rateLimitUserKey } from "../lib/rateLimitKey";
 
 const router = Router();
 
@@ -23,7 +23,7 @@ const CONTAINER_REF = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/;
 
 export const actionRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: 30,
   standardHeaders: "draft-7",
   legacyHeaders: false,
@@ -77,25 +77,17 @@ router.post(
       return res.status(501).json({ error: `Host ${hostId} is read-only (provider ${host.provider})` });
     }
 
+    const finishAudit = await startAudit(req, { action: `container.${action}`, hostId, target: containerId });
     try {
       const result = await performAction(host, containerId, action);
-      await recordAudit(req, {
-        action: `container.${action}`,
-        outcome: "success",
-        hostId,
+      await finishAudit("success", {
         target: result.name ?? containerId,
         detail: result.noop ? `no-op: container already ${result.state}` : `state: ${result.state ?? "removed"}`,
       });
       return res.json({ success: true, action, ...result });
     } catch (error: unknown) {
       const { message, status } = errorInfo(error);
-      await recordAudit(req, {
-        action: `container.${action}`,
-        outcome: "failure",
-        hostId,
-        target: containerId,
-        detail: message,
-      });
+      await finishAudit("failure", { detail: message });
       return res.status(status ?? 500).json({ error: message || `Failed to ${action} container` });
     }
   },

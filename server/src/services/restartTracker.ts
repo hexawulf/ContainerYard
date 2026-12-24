@@ -103,23 +103,15 @@ class RestartTrackerService {
   }
 
   /**
-   * Get restart count for a container in the specified time window
+   * Get restart count for a container in the specified time window. Throws when
+   * the database does not answer: "unknown" must not look like "no restarts".
    */
   async getRestartCount(hostId: string, containerId: string, minutes: number): Promise<number> {
     if (!prisma) return 0;
-    try {
-      const cutoffTime = new Date(Date.now() - minutes * 60 * 1000);
-      return await prisma.containerRestart.count({
-        where: {
-          hostId,
-          containerId,
-          createdAt: { gte: cutoffTime },
-        },
-      });
-    } catch (error) {
-      log(`Failed to get restart count for ${containerId}`, "error", error);
-      return 0;
-    }
+    const cutoffTime = new Date(Date.now() - minutes * 60 * 1000);
+    return prisma.containerRestart.count({
+      where: { hostId, containerId, createdAt: { gte: cutoffTime } },
+    });
   }
 
   /**

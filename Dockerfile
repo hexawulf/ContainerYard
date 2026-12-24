@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # ContainerYard — multi-arch production image (linux/amd64, linux/arm64).
 #
 # Stage 1 (`build`) runs on $BUILDPLATFORM because the Vite client bundle and
@@ -7,10 +7,11 @@
 # Prisma engines + CLI for runtime `prisma db push --skip-generate`.
 # Stage 3 (`runtime`) is a minimal Debian Bookworm slim runtime running as uid 1000.
 
-ARG NODE_IMAGE=node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d
+# The base image is written out in every FROM line, because Dependabot does not
+# read it from an ARG. All three must name the same digest (a unit test checks it).
 
 # --- Stage 1: build client + server bundles on $BUILDPLATFORM -----------------
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 
 ARG SOURCE_DATE_EPOCH=
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
@@ -27,7 +28,7 @@ COPY . .
 RUN npm run build
 
 # --- Stage 2: target-arch production dependencies + Prisma CLI/engines --------
-FROM ${NODE_IMAGE} AS deps
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS deps
 
 WORKDIR /app
 
@@ -40,21 +41,22 @@ COPY server/prisma ./server/prisma
 
 # Install prod dependencies without running postinstall yet, then install the
 # matching Prisma CLI from package-lock.json so runtime `prisma db push --skip-generate`
-# works without fetching from npm at container boot.
+# works without fetching from npm at container boot. Only the clean-up may fail:
+# its `|| true` is inside the braces, so it does not hide a failed install.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && PRISMA_VER="$(node -p "require('./node_modules/@prisma/client/package.json').version")" \
     && npm install --no-save --omit=dev --ignore-scripts --no-audit --no-fund "prisma@${PRISMA_VER}" \
     && ./node_modules/.bin/prisma generate --schema=server/prisma/schema.prisma \
     && node -e "require('bcrypt'); require('@prisma/client'); console.log('Native addons verified');" \
     && rm -rf /root/.npm /tmp/* \
-    && find node_modules/@prisma/engines -type f \( -name "*introspection-engine*" -o -name "*prisma-fmt*" -o -name "*migration-engine*" \) -delete 2>/dev/null || true \
+    && { find node_modules/@prisma/engines -type f \( -name "*introspection-engine*" -o -name "*prisma-fmt*" -o -name "*migration-engine*" \) -delete 2>/dev/null || true; } \
     && rm -rf \
        node_modules/prisma/build/public \
        node_modules/@prisma/studio-core \
-       node_modules/typescript 2>/dev/null || true
+       node_modules/typescript
 
 # --- Stage 3: minimal production runtime --------------------------------------
-FROM ${NODE_IMAGE} AS runtime
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -93,8 +95,10 @@ COPY --chown=node:node docker/entrypoint.sh ./docker/entrypoint.sh
 
 RUN chmod 0755 /app/docker/entrypoint.sh
 
+# CHECKPOINT_DISABLE: the Prisma CLI asks its maker for updates at every start.
 ENV NODE_ENV=production \
-    PORT=5008
+    PORT=5008 \
+    CHECKPOINT_DISABLE=1
 
 EXPOSE 5008
 

@@ -57,7 +57,7 @@ export async function followRemoteAgent(
     });
   }, heartbeatMs);
 
-  req.on("close", closeStream);
+  res.on("close", closeStream);
 
   const scheduleNext = () => {
     if (closed) return;

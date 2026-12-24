@@ -187,10 +187,22 @@ test.describe("dashboard layout contract (7.0)", () => {
   });
 
   test("phone budget: page <= 2000px, first row inside the first 844px, stable height", async ({ page }) => {
+    const settledHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
+    // The parts that arrive last (the host summary and two lazy chunks) are held
+    // back, so the page is measured with their placeholders first.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    const held = new Set<string>();
+    for (const part of ["**/assets/TimelineStrip-*.js", "**/assets/StatsChips-*.js", "**/api/hosts/*/summary"]) {
+      await page.route(part, async (route) => {
+        held.add(part);
+        await released;
+        await route.continue();
+      });
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dashboard");
     const host = await waitForDemo(page, SERVICES);
-    // Wait for the summary cards to leave the skeleton state.
     await expect(page.getByTestId("summary-tiles")).toBeVisible();
 
     await waitForRows(page);
@@ -214,26 +226,33 @@ test.describe("dashboard layout contract (7.0)", () => {
     // over 10s, and the budget applies to the settled (taller) page.
     await expect(page.getByText("Real-time Metrics")).toBeVisible({ timeout: 15_000 });
     // B5: also wait for the selected container's detail sections (Mem Usage,
-    // Networks, Ports …) and for the stat chips themselves. The chips live in
-    // a lazy chunk (LazyPart): the card title and a 96px skeleton render
-    // first, and the real chips replace the skeleton when the chunk arrives —
-    // exactly the +80px growth seen failing in the full suite as "scrollHeight
-    // changed over 10s: 1781 -> 1861" (evidence/b5-ci-e2e.log,
-    // b5-phonebudget-fix2/3.log). "Disk Write" is the last chip label and
-    // renders only once the chunk has loaded. Measuring before that tests
-    // chunk loading, not layout stability; the stability rule below still
-    // compares the fully settled page over 10s (a DOM probe of the settled
-    // page shows no changes over 12s — evidence/b5-phone-probe.log,
-    // b5-phone-probe9.log).
+    // Networks, Ports …).
     await expect(page.getByText("Mem Usage")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Disk Write")).toBeVisible({ timeout: 15_000 });
 
-    const height1 = await page.evaluate(() => document.documentElement.scrollHeight);
+    // A placeholder has the height of what replaces it, on phone and desktop:
+    // the page must not move under the reader when a late part arrives.
+    await expect.poll(() => held.size, { message: "all three late parts must be held back" }).toBe(3);
+    await expect(page.getByText("Disk Write")).toHaveCount(0);
+    const withPlaceholders = { phone: await settledHeight(), desktop: 0 };
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByLabel("Filter by state")).toBeVisible();
+    withPlaceholders.desktop = await settledHeight();
+    release();
+    await expect(page.getByText("Disk Write")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("summary-cards")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
+    const loaded = { phone: 0, desktop: await settledHeight() };
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByLabel("Filter by state")).toHaveCount(0);
+    loaded.phone = await settledHeight();
+    expect(loaded, "the late parts must not change the height of the page").toEqual(withPlaceholders);
+
+    const height1 = await settledHeight();
     expect(height1, `phone page height ${height1}px must be <= 2000px`).toBeLessThanOrEqual(2000);
 
     // Rule: at 390px scrollHeight must not change over 10 seconds.
     await page.waitForTimeout(10000);
-    const height2 = await page.evaluate(() => document.documentElement.scrollHeight);
+    const height2 = await settledHeight();
     expect(height2, `scrollHeight changed over 10s: ${height1} -> ${height2}`).toBe(height1);
 
     await expect

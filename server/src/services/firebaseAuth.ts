@@ -319,6 +319,7 @@ export async function verifyFirebaseLogin(
   if (signInProvider !== "google.com") {
     throw new HttpError("Only Google sign-in is accepted on ContainerYard.", 403, {
       code: "unsupported_provider",
+      account: email,
     });
   }
 
@@ -326,12 +327,14 @@ export async function verifyFirebaseLogin(
   if (allowedEmails.length === 0) {
     throw new HttpError("No authorized accounts configured on ContainerYard.", 403, {
       code: "empty_allowlist",
+      account: email,
     });
   }
 
   if (!allowedEmails.includes(email)) {
     throw new HttpError(`Account ${email} is not authorized to access ContainerYard.`, 403, {
       code: "not_allowlisted",
+      account: email,
     });
   }
 

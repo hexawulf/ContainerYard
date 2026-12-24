@@ -39,10 +39,13 @@ The list below is checked against the code by `server/tests/unit/api-docs.test.t
     "netRx": 2048000, "netTx": 1024000, "ts": "2026-01-01T12:00:00.000Z"
   }
   ```
+  `memLimitBytes` is the most the container can use: its limit, or the memory of the host when it has none. It is `0`, and `memPct` too, when a cAdvisor host does not say how much memory it has. `blk*` and `net*` are totals since the start of the container. `stopped: true` marks the answer for a container that is not running.
 - `GET /api/hosts/:hostId/containers/:id/inspect` — Full inspect data (env, mounts, command, labels; secrets redacted for non-admins).
-- `POST /api/hosts/:hostId/containers/:containerId/actions` — `ADMIN`, CSRF-protected, rate-limited (30/min), audited. Body `{ "action": "start" | "stop" | "restart" | "pause" | "unpause" | "remove" }`. Response `{ success, action, id, name, state, noop }`. Status codes: `400` invalid action/ref · `403` not `ADMIN` or bad CSRF · `404` unknown container · `409` state conflict · `501` read-only cAdvisor host.
+- `POST /api/hosts/:hostId/containers/:containerId/actions` — `ADMIN`, CSRF-protected, rate-limited (30/min), audited. Body `{ "action": "start" | "stop" | "restart" | "pause" | "unpause" | "remove" }`. Response `{ success, action, id, name, state, noop }`. Status codes: `400` invalid action/ref · `403` not `ADMIN` or bad CSRF · `404` unknown container · `409` state conflict, or stop, pause or remove of ContainerYard itself or its Redis · `501` read-only cAdvisor host.
 
 ## Container Logs
+
+Log answers hold at most 4 MB of text (32 MB for a download); the newest part is kept. A user can have four of them open at a time, more get `429`.
 
 ### `GET /api/hosts/:hostId/containers/:containerId/logs`
 
@@ -76,7 +79,7 @@ Combined logs of every container in a stack. Query: `tail` (default `500`, max `
 
 - `GET /api/hosts/:hostId/stacks` — Docker Compose stacks (grouped by `com.docker.compose.project`) with health (`healthy`, `unhealthy`, `partial`, `unknown`) plus `standaloneContainers`.
 - `GET /api/hosts/:hostId/stacks/:name` — Container list and aggregated metrics for one stack.
-- `POST /api/hosts/:hostId/stacks/:name/action` — `ADMIN`, CSRF-protected, audited. Body `{ "action": "start" | "stop" | "restart" | "remove" }`.
+- `POST /api/hosts/:hostId/stacks/:name/action` — `ADMIN`, CSRF-protected, audited. Body `{ "action": "start" | "stop" | "restart" | "remove" }`. Response `{ success, message, affectedContainers, results: [{ id, name, outcome, reason? }] }`; `207` with `success: false` when some containers changed and some did not, `500` when none did.
 
 ## Historical Metrics & Export
 
@@ -87,9 +90,10 @@ Combined logs of every container in a stack. Query: `tail` (default `500`, max `
 
 ## Alerts
 
-- **Notification channels:** `GET /api/alerts/channels` · `POST /api/alerts/channels` · `GET /api/alerts/channels/:id` · `PATCH /api/alerts/channels/:id` · `DELETE /api/alerts/channels/:id` · `POST /api/alerts/channels/:id/test` (rate-limited 10/min). Types are `webhook` and `ntfy` only (the old `email`/`browser` types are rejected with 400; rows that still hold them answer 400 on test). Channel configs are redacted for non-admins; webhook and ntfy URLs are validated against internal/metadata addresses, and ntfy configs need a `topic`. An ntfy message is sent as JSON to the server's root URL; `title`, `priority` (1 to 5, or ntfy's names), `tags` and `headers` in the config are optional.
-- **Alert rules:** `GET /api/alerts/rules` · `POST /api/alerts/rules` · `GET /api/alerts/rules/:id` · `PATCH /api/alerts/rules/:id` · `DELETE /api/alerts/rules/:id`. Condition types: `container_status`, `unhealthy`, `restart_count`, `cpu_percent`, `memory_percent`, `log_pattern`. `containerFilter` must be a JSON object with optional `names`, `images` and `labels` keys — anything else is rejected with 400 and matches nothing in the worker. `durationMinutes` is the time a CPU or memory condition must hold, and the window that restarts are counted in. A `log_pattern` rule fires when a new log line contains the threshold text; its operator is not used.
-- **Alert history:** `GET /api/alerts/history?limit=100` · `POST /api/alerts/history/:id/acknowledge` · `DELETE /api/alerts/history?days=30` (prune old rows). Rows carry `acknowledgedAt`/`acknowledgedBy` and `resolvedAt` (set when the rule stops triggering or the container is removed; the worker sends one resolved notification) and `hostId` (null on rows from before 7.0).
+- **Notification channels:** `GET /api/alerts/channels` · `POST /api/alerts/channels` · `GET /api/alerts/channels/:id` · `PATCH /api/alerts/channels/:id` · `DELETE /api/alerts/channels/:id` · `POST /api/alerts/channels/:id/test` (rate-limited 10/min). Types are `webhook` and `ntfy` only (the old `email`/`browser` types are rejected with 400; rows that still hold them answer 400 on test). Channel configs are redacted for non-admins; webhook and ntfy URLs are validated against internal/metadata addresses, and ntfy configs need a `topic`. An ntfy message is sent as JSON to the server's root URL; `title`, `priority` (1 to 5, or ntfy's names), `tags` and `headers` in the config are optional. A channel that a rule still uses cannot be deleted (`409`).
+- **Alert rules:** `GET /api/alerts/rules` · `POST /api/alerts/rules` · `GET /api/alerts/rules/:id` · `PATCH /api/alerts/rules/:id` · `DELETE /api/alerts/rules/:id`. Condition types: `container_status`, `unhealthy`, `restart_count`, `cpu_percent`, `memory_percent`, `log_pattern`. `containerFilter` must be a JSON object with optional `names`, `images` and `labels` keys — anything else is rejected with 400 and matches nothing in the worker. `durationMinutes` is the time a CPU or memory condition must hold, and the window that restarts are counted in. A `log_pattern` rule fires when a new log line contains the threshold text; its operator is not used. `restart_count` and `log_pattern` work on Docker hosts only: cAdvisor reports neither restarts nor logs. `channelId` must be an existing channel (`400`).
+- **Delivery:** each channel has its own queue. A message that fails is tried again at the next check, up to ten times. When more than 200 messages wait for a channel, messages of the host with the most of them are left out ("resolved" first), and one message says how many. Log rules read at most the newest 5,000 lines (and 4 MB) per container and check. A `memory_percent` rule says nothing about a container without a limit while its cAdvisor host does not report the memory of the machine.
+- **Alert history:** `GET /api/alerts/history?limit=100` · `POST /api/alerts/history/:id/acknowledge` · `DELETE /api/alerts/history?days=30` (prune old rows; alerts that still fire stay). Rows carry `acknowledgedAt`/`acknowledgedBy` (the e-mail address, `[hidden]` for non-admins) and `resolvedAt` (set when the rule stops triggering or the container is removed; the worker sends one resolved notification) and `hostId` (null on rows from before 7.0).
 
 Reading alerts is open to any signed-in user; changing them requires `ADMIN`. Every change (and every refused attempt, rate-limited per user) is written to the audit log.
 
@@ -97,6 +101,7 @@ Reading alerts is open to any signed-in user; changing them requires `ADMIN`. Ev
 
 - `GET /api/bookmarks?containerId=…` · `POST /api/bookmarks` `{ containerId, timestamp, note?, filters? }` · `DELETE /api/bookmarks/:id`
 - `GET /api/saved-searches` · `POST /api/saved-searches` · `DELETE /api/saved-searches/:id`
+- A user can keep 500 bookmarks and 500 saved searches (`409` after that) and create 30 per minute.
 
 All per-user; one user cannot read or delete another user's rows.
 
@@ -112,7 +117,7 @@ No endpoint deletes volumes or the build cache, and ContainerYard never calls a 
 
 ## Audit Log
 
-- `GET /api/audit?limit=100&before=<id>&action=container.` — `ADMIN` only. Cursor-paginated (`nextBefore`), newest first. Records `action` (`container.*`, `stack.*`, `image.*`, `auth.*`, `user.*`, `alert.*`, `hostlogs.*`), `outcome` (`success` | `failure` | `denied`), `userEmail`, `hostId`, `target`, `detail`, `ip`, `createdAt`.
+- `GET /api/audit?limit=100&before=<id>&action=container.` — `ADMIN` only. Cursor-paginated (`nextBefore`), newest first. Records `action` (`container.*`, `stack.*`, `image.*`, `auth.*`, `user.*`, `alert.*`, `hostlogs.*`), `outcome` (`started` | `success` | `failure` | `denied`; `started` stays when the app stopped before it could store the result), `userEmail`, `hostId`, `target`, `detail`, `ip`, `createdAt`.
 
 ## User Management
 
