@@ -39,6 +39,7 @@ The list below is checked against the code by `server/tests/unit/api-docs.test.t
     "netRx": 2048000, "netTx": 1024000, "ts": "2026-01-01T12:00:00.000Z"
   }
   ```
+  `memLimitBytes` is the most the container can use: its limit, or the memory of the host when it has none. It is `0`, and `memPct` too, when a cAdvisor host does not say how much memory it has. `blk*` and `net*` are totals since the start of the container. `stopped: true` marks the answer for a container that is not running.
 - `GET /api/hosts/:hostId/containers/:id/inspect` — Full inspect data (env, mounts, command, labels; secrets redacted for non-admins).
 - `POST /api/hosts/:hostId/containers/:containerId/actions` — `ADMIN`, CSRF-protected, rate-limited (30/min), audited. Body `{ "action": "start" | "stop" | "restart" | "pause" | "unpause" | "remove" }`. Response `{ success, action, id, name, state, noop }`. Status codes: `400` invalid action/ref · `403` not `ADMIN` or bad CSRF · `404` unknown container · `409` state conflict, or stop, pause or remove of ContainerYard itself or its Redis · `501` read-only cAdvisor host.
 

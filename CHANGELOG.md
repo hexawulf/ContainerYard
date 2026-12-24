@@ -3,6 +3,41 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Before you update
+- **A login ends after seven days,** also when it is used every day. Until now it lived as long as it was used. A session from before the update gets its seven days at its next request.
+- **Request bodies may be 64 KB at most and may not be compressed** (415). Scripts that call the API are affected only if they compress what they send.
+- **`scripts/docker-deploy.sh` is stricter.** It starts exactly the image that was checked. `--allow-unattested` no longer works for releases that must have a signature; `--attestation-outage` is the way around an outage of GitHub. When the container is gone, a rollback needs `--from <version>`.
+- **Bare-metal installs:** `seed.js` refuses the password from `.env.example`. If your first account was created with it, change it in the app; a new value in `.env` has no effect on an existing account.
+
+### Security
+The full report of the audit is in `docs/security/SECURITY_AUDIT_2026-12-24.md`: no critical or high finding, 81 confirmed, 68 fixed and 4 fixed in part.
+- **Requests without a login can no longer use up the memory** with small compressed bodies, or stall the app with many logins from one IPv6 network. New sessions also have a limit per network.
+- **A monitored cAdvisor host is no longer trusted.** Answers, containers and rows per host have a limit, every value is checked, and one bad entry no longer stops the others.
+- **Log answers have a limit in bytes:** 4 MB for a view, 32 MB for a download by an admin, and four at a time per user. A line in the browser is cut at 16 KB with a note.
+- **Bookmarks and saved searches are limited** to 500 each per user. Limits for signed-in users count per account and no longer per address.
+- **Stored events are smaller and limited,** and API answers forbid every cache to keep them.
+- **Viewers no longer see** the login name of the admin who acknowledged an alert, or Docker's own error texts.
+- **ContainerYard and its Redis cannot be stopped, paused or removed from the page,** because nobody could start them again there. Restart works.
+- **Actions are in the audit log before they run,** and a refused Google sign-in shows the address.
+- **The image has Node.js 22.24.0** (was 22.23.4), and the release run reports newer Node security releases.
+- **Releases:** the published image is started before it is pushed, the general tags move last and never back, and Redis and all build images are pinned by digest with update PRs.
+
+### Changed
+- **The dashboard opens with a running container** when there is one. A container you choose stays, also a stopped one.
+- **A stack action that works for only some containers says so** (status 207) and names each container and its result.
+- **An alert channel that rules still use cannot be deleted** (409), and a rule needs a channel that exists. The rule form says which rules never fire on cAdvisor hosts.
+
+### Fixed
+- **The performance timeline shows real values.** Network is a rate and no longer the total since the start. Each graph has a scale that fits its data and shows its largest and current value, so an idle container has a visible line and 250 % CPU is not cut off. Lines, gaps and event marks are placed by time, and a stopped container says "Not running".
+- **The graphs open the logs from the keyboard too** (arrow keys choose the time, Enter opens it), and only on hosts that have logs.
+- **Memory of containers without a limit on cAdvisor hosts was always 0 %.** It is now the share of the host's memory, as Docker shows it, in the list, the tiles, the timeline, the history and for alert rules. If the host does not say how much memory it has, the size in bytes is shown.
+- **Alerts no longer get lost or arrive twice.** A slow host or receiver no longer delays the others, alerts that wait are sent before the app stops, and a restart no longer reports a stopped container as resolved. Log rules read the newest 5,000 lines per check (was 200).
+- **A Docker call that never answers no longer stops alerts and metrics.** It fails after 20 seconds.
+- **An hour of metrics is no longer lost** when saving it fails or the app stops at that moment.
+- **A live log ends when its container stops** instead of staying open without lines.
+
 ## [7.1.1] - 2026-12-20
 
 ### Fixed
