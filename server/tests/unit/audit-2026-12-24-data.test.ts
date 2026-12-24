@@ -35,6 +35,19 @@ describe("log lines", () => {
     assert.equal(scrubUrlCredentials("1https://u:p@h _redis://:pw@redis"), "1https://h _redis://redis");
   });
 
+  test("INJECTION-007: a message cannot write a line of its own, drive the terminal or fill the log", async () => {
+    const { log } = await import("../../vite");
+    const text = await consoleText(() => {
+      log("name web\n10:00:00 AM [info] forged \u001b[2J\u009b31m");
+      log("x".repeat(100_000));
+      log("failed", "error", new Error("first\n10:00:00 AM [info] forged"));
+    });
+    assert.doesNotMatch(text, /^10:00:00 AM \[info\] forged/m);
+    // eslint-disable-next-line no-control-regex -- looks for control characters
+    assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
+    assert.ok(text.length < 20_000, `${text.length} characters`);
+    assert.match(text, /\n\s+at .+audit-2026-12-24-data/, "the stack trace is still there");
+  });
 });
 
 /** verifyFirebaseLogin with a token checker that accepts everything. */
