@@ -179,7 +179,7 @@ describe("CY-23 (review): the alert audit log cannot be flooded", () => {
   });
 
   test("denied attempts are capped per user, admin changes are not", async () => {
-    const { DENIED_AUDIT_MAX, resetDeniedAuditCountsForTests } = await import("../../src/routes/alerts");
+    const { DENIED_AUDIT_MAX, resetDeniedAuditCountsForTests } = await import("../../src/services/audit");
     resetDeniedAuditCountsForTests();
     const before = audits.length;
     for (let i = 0; i < DENIED_AUDIT_MAX + 10; i++) await call("/history", "DELETE", "VIEWER");

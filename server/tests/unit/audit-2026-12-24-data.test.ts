@@ -51,6 +51,19 @@ describe("log lines", () => {
 });
 
 describe("audit log", () => {
+  test("API-009: refused attempts of all kinds are capped per user, real entries are not", async () => {
+    const prisma = await db();
+    const { recordAudit } = await import("../../src/services/audit");
+    const rows: Array<{ outcome: string; detail: string | null }> = [];
+    await withPatched(prisma.auditLog, { create: async ({ data }: { data: (typeof rows)[number] }) => (rows.push(data), { id: 1 }) }, async () => {
+      for (let i = 0; i < 50; i++) await recordAudit(requestOf("noisy"), { action: "container.stop", outcome: "denied", target: "x" });
+      await recordAudit(requestOf("noisy"), { action: "auth.login", outcome: "success" });
+      await recordAudit(requestOf("other"), { action: "stack.stop", outcome: "denied" });
+    });
+    assert.equal(rows.length, 22);
+    assert.match(rows[19].detail ?? "", /further refused attempts are not recorded/);
+  });
+
   test("LOGGING-005: an empty retention value means the default, a typing mistake is reported", async () => {
     const prisma = await db();
     const { pruneAudit } = await import("../../src/services/audit");
@@ -70,6 +83,15 @@ describe("audit log", () => {
     assert.match(text, /AUDIT_RETENTION_DAYS=90 days is not a number of days/);
   });
 
+  test("LOGGING-006: a name cut in the middle of a character is still recorded", async () => {
+    const prisma = await db();
+    const { recordAudit } = await import("../../src/services/audit");
+    const rows: Array<{ action: string; target: string }> = [];
+    await withPatched(prisma.auditLog, { create: async ({ data }: { data: (typeof rows)[number] }) => (rows.push(data), { id: 1 }) }, () =>
+      recordAudit(requestOf("uni"), { action: "container.stop", outcome: "failure", target: "x\ud83d" }).then(() => undefined),
+    );
+    assert.ok(rows[0].target.isWellFormed());
+  });
 });
 
 /** verifyFirebaseLogin with a token checker that accepts everything. */
