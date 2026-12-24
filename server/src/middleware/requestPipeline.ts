@@ -12,6 +12,12 @@ const MAX_BODY = "64kb";
  * sends one, and a small one can unpack to a thousand times its size.
  */
 export function applyRequestPipeline(app: Express, session: RequestHandler): void {
+  // Container details and logs belong to one signed-in user: neither a CDN nor
+  // the browser may keep them. The event streams set their own value.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    next();
+  });
   app.use(session);
   // After the session: signed-in users get the higher dashboard ceiling.
   app.use(globalRateLimiter);

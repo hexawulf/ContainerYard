@@ -234,7 +234,11 @@ real_ip_header CF-Connecting-IP;   # or X-Forwarded-For with real_ip_recursive o
 ```
 
 Only trust that header from the CDN ranges, and do not expose the origin directly.
-IPv6 clients are bucketed by their /64 prefix.
+IPv6 clients are bucketed by their /64 prefix, sign-in and new sessions also by their /48.
+
+Do not let the CDN store anything under `/api`. ContainerYard sends
+`Cache-Control: private, no-store` there, but a cache rule in the CDN can override it,
+and a container name may end in `.js` or `.css`.
 
 ---
 
