@@ -7,10 +7,11 @@
 # Prisma engines + CLI for runtime `prisma db push --skip-generate`.
 # Stage 3 (`runtime`) is a minimal Debian Bookworm slim runtime running as uid 1000.
 
-ARG NODE_IMAGE=node:22-bookworm-slim@sha256:5ec23b7c622b00547753bc6ffd78085dd868a68aeb41c8e0a1418f033e13d96d
+# The base image is written out in every FROM line, because Dependabot does not
+# read it from an ARG. All three must name the same digest (a unit test checks it).
 
 # --- Stage 1: build client + server bundles on $BUILDPLATFORM -----------------
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
 
 ARG SOURCE_DATE_EPOCH=
 ENV SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH}
@@ -27,7 +28,7 @@ COPY . .
 RUN npm run build
 
 # --- Stage 2: target-arch production dependencies + Prisma CLI/engines --------
-FROM ${NODE_IMAGE} AS deps
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS deps
 
 WORKDIR /app
 
@@ -54,7 +55,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
        node_modules/typescript 2>/dev/null || true
 
 # --- Stage 3: minimal production runtime --------------------------------------
-FROM ${NODE_IMAGE} AS runtime
+FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown
