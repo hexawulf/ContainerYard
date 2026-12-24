@@ -46,7 +46,7 @@ Internet / LAN
 │                 │                          │              │
 │                 ▼                          ▼              │
 │  ┌──────────────────────────┐   ┌──────────────────────┐  │
-│  │ redis (redis:7-alpine)   │   │ Remote Hosts (HTTP)  │  │
+│  │ redis (redis:7-bookworm) │   │ Remote Hosts (HTTP)  │  │
 │  │  • cy-redis:/data (AOF)  │   │  • edge-01 cAdvisor  │  │
 │  │  • internal-only         │   │  • nas-01 cAdvisor   │  │
 │  │                          │   │  • optional Dozzle   │  │
