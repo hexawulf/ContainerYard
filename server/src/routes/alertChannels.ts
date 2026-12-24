@@ -135,6 +135,11 @@ router.delete("/channels/:id", async (req, res, next) => {
     const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid channel ID" });
 
+    const rules = await prisma.alertRule.findMany({ where: { channelId: id }, select: { name: true }, take: 4 });
+    if (rules.length > 0) {
+      const names = rules.slice(0, 3).map((rule) => `"${rule.name}"`).join(", ") + (rules.length > 3 ? " and others" : "");
+      return res.status(409).json({ error: `Alert rules still use this channel: ${names}. Change or delete them first.` });
+    }
     await prisma.notificationChannel.deleteMany({ where: { id } });
     res.json({ success: true });
   } catch (error) {

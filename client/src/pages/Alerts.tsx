@@ -628,6 +628,11 @@ function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { ru
               </Select>
             </div>}
           </div>
+          {(conditionType === "restart_count" || conditionType === "log_pattern") && (
+            <p className="text-xs text-muted-foreground" data-testid="rule-docker-only">
+              Works on Docker hosts only. cAdvisor hosts report neither restarts nor logs.
+            </p>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="rule-threshold">{typeMeta.thresholdLabel}</Label>
             <Input id="rule-threshold" value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder={typeMeta.hint} data-testid="input-rule-threshold" />

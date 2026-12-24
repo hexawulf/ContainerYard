@@ -37,6 +37,11 @@ router.get("/rules/:id", async (req, res, next) => {
   }
 });
 
+/** A rule for a channel that does not exist would fire without telling anybody. */
+async function channelExists(id: number): Promise<boolean> {
+  return (await prisma?.notificationChannel.findUnique({ where: { id }, select: { id: true } })) != null;
+}
+
 router.post("/rules", async (req, res, next) => {
   if (!prisma) return res.status(503).json({ error: "Database unavailable" });
   try {
@@ -49,6 +54,9 @@ router.post("/rules", async (req, res, next) => {
     }
     if (!alertConditionTypeSchema.safeParse(result.data.conditionType).success) {
       return res.status(400).json({ error: `Unknown condition type: ${result.data.conditionType}` });
+    }
+    if (!(await channelExists(result.data.channelId))) {
+      return res.status(400).json({ error: "The notification channel does not exist" });
     }
 
     const rule = await prisma.alertRule.create({
@@ -87,6 +95,9 @@ router.patch("/rules/:id", async (req, res, next) => {
     }
     if (parsed.data.conditionType !== undefined && !alertConditionTypeSchema.safeParse(parsed.data.conditionType).success) {
       return res.status(400).json({ error: `Unknown condition type: ${parsed.data.conditionType}` });
+    }
+    if (parsed.data.channelId !== undefined && !(await channelExists(parsed.data.channelId))) {
+      return res.status(400).json({ error: "The notification channel does not exist" });
     }
 
     const {

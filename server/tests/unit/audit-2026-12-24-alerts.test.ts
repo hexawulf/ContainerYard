@@ -129,6 +129,40 @@ describe("alert delivery", () => {
     assert.ok(Date.now() - started < 2000);
   });
 
+  test("LOGIC-007: an alert for a channel that is gone leaves a log line", async () => {
+    const { w, check } = setup();
+    w.channelExists = false;
+    w.containers.local = [container({ state: "exited" })];
+    const text = await consoleText(() => check());
+    assert.match(text, /channel 7 does not exist; firing notification \(history 1\) is not sent/);
+  });
+
+  test("LOGIC-007: a rule needs an existing channel, and a channel in use cannot be deleted", async () => {
+    const { prisma } = await import("../../src/db/client");
+    assert.ok(prisma);
+    const { alertRulesRouter: rules } = await import("../../src/routes/alertRules");
+    const { alertChannelsRouter: channels } = await import("../../src/routes/alertChannels");
+    const app = appAs({ id: "admin", role: "ADMIN" });
+    app.use(rules, channels);
+    const url = await listen(app);
+    const send = (method: string, path: string, body?: unknown) =>
+      fetch(url + path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json" } });
+    let written = 0;
+    const write = async () => ({ id: ++written });
+    await withPatched(prisma.notificationChannel, { findUnique: async () => null, deleteMany: write }, () =>
+      withPatched(prisma.alertRule, { create: write, update: write, findMany: async () => [{ name: "disk" }] }, async () => {
+        const body = { name: "r", conditionType: "container_status", operator: "==", threshold: "exited", channelId: 99 };
+        const created = await send("POST", "/rules", body);
+        assert.equal(created.status, 400);
+        assert.match(await created.text(), /channel does not exist/);
+        assert.equal((await send("PATCH", "/rules/1", { channelId: 99 })).status, 400);
+        const deleted = await send("DELETE", "/channels/7");
+        assert.equal(deleted.status, 409);
+        assert.match(await deleted.text(), /disk/);
+        assert.equal(written, 0);
+      }),
+    );
+  });
 });
 
 describe("alerts after a restart of the app", () => {
