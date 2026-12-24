@@ -1,7 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 import type { Role } from "@prisma/client";
-import type { SessionUser } from "../models/containers";
 import { prisma } from "../db/client";
 import { env } from "../config/env";
 import { TtlCache } from "../lib/ttlCache";
@@ -221,24 +220,4 @@ export function attachUserToResponse(req: Request, res: Response, next: NextFunc
     res.locals.user = req.session.user;
   }
   next();
-}
-
-declare module "express-session" {
-  interface SessionData {
-    user?: SessionUser & {
-      id: string;
-      role: Role;
-      sessionVersion?: number;
-    };
-    /** When this login happened (ms), see lib/sessionAge.ts. */
-    loginAt?: number;
-    /** Per-session CSRF token (rotated at login). */
-    csrfToken?: string;
-  }
-}
-
-declare module "express" {
-  interface Response {
-    locals: Record<string, unknown> & { user?: SessionUser };
-  }
 }

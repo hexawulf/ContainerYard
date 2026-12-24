@@ -1,6 +1,6 @@
 import type { Request } from "express";
 // Loads the session types (req.session.user).
-import type {} from "../middleware/auth";
+import type {} from "../types/session";
 
 /**
  * Rate-limit bucket for a client address. IPv4 (and IPv4-mapped IPv6) keys on

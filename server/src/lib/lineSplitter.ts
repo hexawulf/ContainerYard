@@ -1,5 +1,5 @@
 /** Longest line a live log sends in one piece. */
-export const MAX_LIVE_LINE = 64 * 1024;
+const MAX_LIVE_LINE = 64 * 1024;
 
 /**
  * Splits a text stream into lines. Output without a newline (a progress bar, for
