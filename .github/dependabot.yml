@@ -46,6 +46,12 @@ updates:
       # TypeScript 6/7 (stricter checks, new compiler): plan the migration on purpose.
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # The Node types follow the Node major of the image, which stays on 22 LTS.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # tailwind-merge 3 is for Tailwind 4; it goes with that migration.
+      - dependency-name: tailwind-merge
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: docker
     directory: /
