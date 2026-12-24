@@ -27,20 +27,31 @@ const crowdedHosts = new Set<string>();
 const HOST_MEMORY_TTL_MS = 60 * 60_000;
 /** A host that does not say how much memory it has is asked again after this time. */
 const HOST_MEMORY_RETRY_MS = 5 * 60_000;
-const hostMemories = new Map<string, { until: number; bytes: Promise<number | undefined> }>();
+/** The first question may hold up an answer this long; later ones never do. */
+const HOST_MEMORY_WAIT_MS = 3_000;
+const hostMemories = new Map<string, { bytes: number | undefined; askAt: number; first: Promise<void> }>();
 
-/** Memory of the machine behind a cAdvisor address, or undefined when it does not say. Never fails. */
-function hostMemory(baseUrl: string): Promise<number | undefined> {
+/**
+ * Memory of the machine behind a cAdvisor address, or undefined when it does
+ * not say. Never fails. A known value stays in use while it is asked for again:
+ * without it, memory alerts would resolve and fire once more.
+ */
+async function hostMemory(baseUrl: string): Promise<number | undefined> {
   const base = baseUrl.replace(/\/+$/, "");
-  const now = Date.now();
-  const known = hostMemories.get(base);
-  if (known && now < known.until) return known.bytes;
-
-  const entry = { until: now + HOST_MEMORY_TTL_MS, bytes: readHostMemory(base) };
-  hostMemories.set(base, entry);
-  void entry.bytes.then((bytes) => {
-    if (bytes === undefined) entry.until = Date.now() + HOST_MEMORY_RETRY_MS;
-  });
+  let entry = hostMemories.get(base);
+  if (!entry || Date.now() >= entry.askAt) {
+    const current = (entry ??= { bytes: undefined, askAt: 0, first: Promise.resolve() });
+    hostMemories.set(base, current);
+    const isFirst = current.askAt === 0;
+    current.askAt = Date.now() + HOST_MEMORY_RETRY_MS;
+    const asked = readHostMemory(base).then((bytes) => {
+      if (bytes === undefined) return;
+      current.bytes = bytes;
+      current.askAt = Date.now() + HOST_MEMORY_TTL_MS;
+    });
+    if (isFirst) current.first = Promise.race([asked, new Promise<void>((r) => setTimeout(r, HOST_MEMORY_WAIT_MS).unref())]);
+  }
+  await entry.first;
   return entry.bytes;
 }
 
@@ -283,7 +294,7 @@ function computeStats(
     networkTx,
     blockRead,
     blockWrite,
-    timestamp: latest?.timestamp ?? new Date().toISOString(),
+    timestamp: latest?.timestamp || new Date().toISOString(),
   };
 }
 

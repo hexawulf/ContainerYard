@@ -104,6 +104,21 @@ test.describe("Dashboard against the demo workload", () => {
     await expect(page.getByText(new RegExp(`${esc(web.name)} •`))).toBeVisible();
   });
 
+  test("a container that runs again shows its graphs before its details are read again", async ({ page }) => {
+    const now = () => new Date().toISOString();
+    await page.route(/\/containers\/[^/]+\/stats/, (route) =>
+      route.fulfill({
+        json: { cpuPct: 5, memPct: 1, memBytes: 1e6, memLimitBytes: 1e8, blkRead: 0, blkWrite: 0, netRx: 0, netTx: 0, ts: now(), stopped: false },
+      }),
+    );
+    await page.goto("/dashboard");
+    const host = await waitForDemo(page, SERVICES);
+    await rowFor(page, demoByService(host, "migrate").name).click();
+    await expect(page.getByText(new RegExp(`${esc(demoByService(host, "migrate").name)} •`))).toBeVisible();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("timeline-not-running")).toHaveCount(0);
+  });
+
   test("stacks view lists the demo workload", async ({ page }) => {
     await page.goto("/dashboard");
     const host = await waitForDemo(page, SERVICES);

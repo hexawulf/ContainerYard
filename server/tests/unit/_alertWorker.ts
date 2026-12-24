@@ -29,6 +29,7 @@ export function setup(over: { hosts?: HostConfig[]; rows?: Row[] } = {}) {
     containers: { local: [container()], edge: [] } as Record<string, ContainerSummary[] | Error>,
     cpu: 0 as number | Error,
     logs: "",
+    logsTruncated: false,
     logReads: 0,
     rows: over.rows ?? [],
     sent: [] as string[],
@@ -74,7 +75,7 @@ export function setup(over: { hosts?: HostConfig[]; rows?: Row[] } = {}) {
     },
     getLogs: async () => {
       w.logReads += 1;
-      return w.logs;
+      return { content: w.logs, truncated: w.logsTruncated };
     },
     getRestartCount: async () => 0,
     trackRestarts: async () => undefined,

@@ -84,7 +84,7 @@ flowchart LR
 - **Location:** `server/src/routes/stacks.ts:148-215`, `server/src/services/docker.ts:339-374`, `server/src/routes/hosts.ts:107-131`
 - **Class:** CWE-770, A04:2021; confidence: confirmed
 - **Fix:** Log answers counted lines, and a line can be 16 KB, so a few requests of a VIEWER filled the memory. An answer now keeps the newest 4 MB (32 MB for a download by an admin), read as a stream, and a user can have four open at a time.
-- **Status:** Fixed in 2135115
+- **Status:** Fixed in 2135115, completed in c806006
 
 ### [MEDIUM] API-003 — Log follow stream keeps output without a newline in memory without limit and splits it again on every chunk
 
@@ -132,15 +132,15 @@ flowchart LR
 
 - **Location:** `server/src/services/docker.ts:58-65`, `server/src/services/docker.ts:262-266`, `server/src/services/alertWorker.ts:243-256`, `server/src/services/alertWorker.ts:331-331`
 - **Class:** CWE-400, A04:2021; confidence: confirmed; also reported as API-004
-- **Fix:** A Docker call that never returned stopped all alert checks and all metrics until a restart, without a log line: both wait for their last round. Calls now fail when Docker is silent for 20 seconds, disk usage for two minutes and actions for ten. Live logs and events stay open as long as they like. Also covers API-004.
-- **Status:** Fixed in f464ca9
+- **Fix:** A Docker call that never returned stopped all alert checks and all metrics until a restart, without a log line: both wait for their last round. Calls now fail when Docker is silent for 20 seconds or has not finished its answer after 30 (longer for disk usage and actions). Live logs and events stay open as long as they like. Also covers API-004.
+- **Status:** Fixed in f464ca9, completed in c806006
 
 ### [MEDIUM] LOGIC-002 — Checks run one container after the other, so a slow host delays every alert, and a pass over 90 s means 'for N minutes' rules never fire
 
 - **Location:** `server/src/services/alertWorker.ts:93-93`, `server/src/services/alertWorker.ts:168-168`, `server/src/services/alertWorker.ts:281-288`, `server/src/services/alertWorker.ts:326-341`
 - **Class:** CWE-1050, A04:2021; confidence: confirmed
-- **Fix:** The worker read one value after the other, once per rule. A slow host delayed all alerts, and a check of more than 90 seconds kept "for 5 minutes" rules from ever firing. Values are now read once per check, five containers at a time, hosts side by side, for at most 30 seconds.
-- **Status:** Fixed in c5dbe9e
+- **Fix:** The worker read one value after the other, once per rule. A slow host delayed all alerts, and a check of more than 90 seconds kept "for 5 minutes" rules from ever firing. Values are now read once per check, five containers at a time, hosts side by side, for at most 30 seconds; what a check does not get to comes first in the next one and keeps its streak.
+- **Status:** Fixed in c5dbe9e, completed in c806006
 
 ### [MEDIUM] LOGIC-003 — One remote host that reports a non-text image name aborts the whole alert check for every host
 
@@ -401,9 +401,9 @@ flowchart LR
 
 - **Location:** `server/src/services/alertWorker.ts:167-167`, `server/src/services/alertWorker.ts:476-495`, `server/src/services/alertWorker.ts:205-236`, `server/src/index.ts:228-247`
 - **Class:** CWE-672, A04:2021; confidence: confirmed
-- **Fix:** What still waits is sent before the process ends, within three seconds.
+- **Fix:** What still waits, or is being sent, is finished before the process ends, within three seconds.
 - **Rest:** The queue is delivered once while the process stops. A crash can still lose a message; to prevent that, the delivery state must be stored, which needs a database change.
-- **Status:** Fixed in part in c5dbe9e
+- **Status:** Fixed in part in c5dbe9e, completed in c806006
 
 ### [LOW] LOGIC-007 — Failed, given-up and impossible deliveries are not visible in the product
 

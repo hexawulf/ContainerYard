@@ -3,6 +3,7 @@ import { Activity, AlertCircle, CheckCircle, HardDrive, Network, PlayCircle, Sto
 import type { EventTone } from "@/lib/eventKind";
 import { formatBytes, formatRate } from "@/lib/utils";
 import {
+  afterFailure,
   gapLimit,
   lineSegments,
   networkRates,
@@ -24,6 +25,8 @@ export interface TimelineEvent {
 interface TimelineStripProps {
   samples: TimelineSample[];
   events?: TimelineEvent[];
+  /** The host decides how often it looks at a container (cAdvisor): longer pauses are normal. */
+  sampledByHost?: boolean;
   /** Opens the logs at a time. Left out for hosts whose logs cannot be read here. */
   onPick?: (timestamp: string, metric: TimelineMetric) => void;
 }
@@ -109,10 +112,10 @@ function buildGraphs(samples: TimelineSample[]): Graph[] {
 }
 
 /** Lines as plain SVG (no chart library): the strip renders when the dashboard opens. */
-function Lines({ graph, times, x }: { graph: Graph; times: number[]; x: (ts: number) => number }) {
+function Lines({ graph, samples, times, maxStepMs, x }: { graph: Graph; samples: TimelineSample[]; times: number[]; maxStepMs: number; x: (ts: number) => number }) {
   const segments = lineSegments(
-    times.map((ts, i) => ({ ts, value: graph.values[i] })),
-    gapLimit(times),
+    times.map((ts, i) => ({ ts, value: graph.values[i], afterFailure: afterFailure(samples, i) })),
+    maxStepMs,
   );
   const y = (value: number) => 100 - (Math.max(0, value) / graph.max) * 100;
   return (
@@ -147,7 +150,7 @@ function Lines({ graph, times, x }: { graph: Graph; times: number[]; x: (ts: num
  * Everything is placed by time: lines, gaps and event marks. A click, or Enter
  * after choosing a time with the arrow keys, opens the logs at that time.
  */
-export function TimelineStrip({ samples, events = [], onPick }: TimelineStripProps) {
+export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: TimelineStripProps) {
   const usable = useMemo(() => samples.filter((s) => Number.isFinite(Date.parse(s.timestamp))), [samples]);
   const times = useMemo(() => usable.map((s) => Date.parse(s.timestamp)), [usable]);
   const graphs = useMemo(() => buildGraphs(usable), [usable]);
@@ -197,7 +200,7 @@ export function TimelineStrip({ samples, events = [], onPick }: TimelineStripPro
           const plot = (
             <>
               <span className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
-              <Lines graph={graph} times={times} x={x} />
+              <Lines graph={graph} samples={usable} times={times} maxStepMs={gapLimit(times, sampledByHost)} x={x} />
               {marks
                 .filter((mark) => mark.time >= start && mark.time <= end)
                 .map((mark, i) => (

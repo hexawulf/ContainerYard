@@ -5,30 +5,34 @@ import type { ContainerStats } from "@shared/monitoring";
 export interface TimelinePoint {
   ts: number;
   value: number | null;
+  /** Questions before this sample stayed without an answer. */
+  afterFailure?: boolean;
 }
 
 /** The shortest time a graph shows, so that the first samples do not fill its whole width. */
 const MIN_WINDOW_MS = 60_000;
 const MIN_GAP_MS = 15_000;
+/** cAdvisor looks at an idle container only once a minute. */
+const MIN_GAP_CADVISOR_MS = 75_000;
 const MAX_GAP_MS = 120_000;
 
 /** Time from which two neighbouring samples are not joined: 2.5 times the usual distance. */
-export function gapLimit(times: number[]): number {
+export function gapLimit(times: number[], sampledByHost = false): number {
   const steps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
   const median = steps.length ? steps[Math.floor((steps.length - 1) / 2)] : 0;
-  return Math.min(MAX_GAP_MS, Math.max(MIN_GAP_MS, median * 2.5));
+  return Math.min(MAX_GAP_MS, Math.max(sampledByHost ? MIN_GAP_CADVISOR_MS : MIN_GAP_MS, median * 2.5));
 }
 
 /** The points as pieces of line. A piece ends where a value or a sample is missing. */
 export function lineSegments(points: TimelinePoint[], maxStepMs: number): Array<Array<{ ts: number; value: number }>> {
   const segments: Array<Array<{ ts: number; value: number }>> = [];
   let last: number | null = null;
-  for (const { ts, value } of points) {
+  for (const { ts, value, afterFailure } of points) {
     if (value === null) {
       last = null;
       continue;
     }
-    if (last === null || ts - last > maxStepMs) segments.push([]);
+    if (last === null || afterFailure || ts - last > maxStepMs) segments.push([]);
     segments[segments.length - 1].push({ ts, value });
     last = ts;
   }
@@ -73,7 +77,14 @@ export function scaleMaxBytes(values: number[], least = 1024): number {
 export type TimelineSample = Pick<
   ContainerStats,
   "timestamp" | "cpuPercent" | "memoryPercent" | "memoryUsage" | "memoryLimit" | "networkRx" | "networkTx" | "stopped"
->;
+> & {
+  /** When the last question before this sample stayed without an answer. */
+  failedAt?: number;
+};
+
+/** Whether a question between this sample and the one before it stayed without an answer. */
+export const afterFailure = (samples: TimelineSample[], i: number): boolean =>
+  i > 0 && (samples[i].failedAt ?? 0) > (samples[i - 1].failedAt ?? 0);
 
 /** Received plus sent bytes per second at each sample; the first one has no rate. */
 export function networkRates(samples: TimelineSample[]): Array<number | null> {

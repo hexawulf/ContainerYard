@@ -278,6 +278,7 @@ export default function Dashboard() {
     selectedHostId,
     selectedContainerId,
     host?.provider || "DOCKER",
+    statsQuery.errorUpdatedAt,
   );
 
   // Reuse the same 5s host summary query as MetricsWidgets (shared cache, zero extra requests).

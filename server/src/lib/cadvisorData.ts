@@ -8,11 +8,15 @@ import { HttpError } from "./httpError";
  * and an entry without a usable name is left out.
  */
 const text = (max: number) => z.string().transform((v) => v.slice(0, max)).optional().catch(undefined);
-const count = z.number().nonnegative().optional().catch(undefined);
+// No real counter comes near 2^70; larger ones would become infinite in a sum.
+const count = z.number().nonnegative().max(2 ** 70).optional().catch(undefined);
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+const isTime = (v: string) => v.length <= 64 && TIME.test(v) && Number.isFinite(Date.parse(v));
+const time = z.string().refine(isTime).optional().catch(undefined);
 const list = <T extends z.ZodType>(item: T) => z.array(item).optional().catch(undefined);
 
 const sampleSchema = z.object({
-  timestamp: z.string().max(64).catch(""),
+  timestamp: z.string().refine(isTime).catch(""),
   cpu: z.object({ usage: z.object({ total: count }).optional().catch(undefined) }).optional().catch(undefined),
   memory: z.object({ usage: count, working_set: count, limit: count }).optional().catch(undefined),
   network: z
@@ -54,7 +58,7 @@ const containerSchema = z.object({
   spec: z
     .object({
       image: text(512),
-      creation_time: text(64),
+      creation_time: time,
       labels: labelsSchema,
       memory: z.object({ limit: count }).optional().catch(undefined),
       cpu: z.object({ limit: count }).optional().catch(undefined),
@@ -71,15 +75,15 @@ export function parseCadvisorContainer(raw: unknown): CadvisorContainer | null {
   return containerSchema.safeParse(raw).data ?? null;
 }
 
-const machineSchema = z.object({ memory_capacity: z.number().positive() });
+/** "No limit" is 0 or a number near 2^63 or 2^64, depending on the cgroup version. No machine has a pebibyte. */
+const NO_LIMIT_FROM = 2 ** 50;
+
+const machineSchema = z.object({ memory_capacity: z.number().min(1).max(NO_LIMIT_FROM) });
 
 /** Memory of the machine in bytes, from cAdvisor's machine answer. */
 export function parseMachineMemory(raw: unknown): number | undefined {
   return machineSchema.safeParse(raw).data?.memory_capacity;
 }
-
-/** "No limit" is 0 or a number near 2^63 or 2^64, depending on the cgroup version. No machine has a pebibyte. */
-const NO_LIMIT_FROM = 2 ** 50;
 
 /**
  * What a container can use at most, as Docker reports it: its limit, or the
@@ -87,7 +91,7 @@ const NO_LIMIT_FROM = 2 ** 50;
  * known; then there is no percentage.
  */
 export function effectiveMemoryLimit(limit: number | undefined, hostMemory: number | undefined): number {
-  const own = limit && limit < NO_LIMIT_FROM ? limit : 0;
+  const own = limit && limit >= 1 && limit < NO_LIMIT_FROM ? limit : 0;
   if (!hostMemory) return own;
   return own > 0 ? Math.min(own, hostMemory) : hostMemory;
 }
