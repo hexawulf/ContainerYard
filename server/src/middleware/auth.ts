@@ -68,6 +68,20 @@ export const loginNetworkRateLimiter = rateLimit({
   message: { message: "Too many login attempts. Please try again later." },
 });
 
+/**
+ * A CSRF request without a session stores a new one. Counted per IPv4 address or
+ * IPv6 /48, so one network cannot fill Redis and push out the sessions of others.
+ */
+export const newSessionRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => rateLimitNetworkKey(req) ?? rateLimitKey(req),
+  skip: (req) => Boolean((req as Request).session?.csrfToken),
+  max: 300,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { message: "Too many new sessions. Please try again later." },
+});
+
 export const passwordChangeRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   keyGenerator: rateLimitUserKey,

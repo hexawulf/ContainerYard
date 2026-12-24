@@ -10,6 +10,7 @@ import {
   invalidateUserSessionCache,
   loginRateLimiter,
   loginNetworkRateLimiter,
+  newSessionRateLimiter,
   passwordChangeRateLimiter,
   requireAuth,
 } from "../middleware/auth";
@@ -376,7 +377,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     });
   });
 
-  router.get("/csrf", (req, res, next) => {
+  router.get("/csrf", newSessionRateLimiter, (req, res, next) => {
     try {
       // Ensure session exists and has CSRF token
       if (!req.session.csrfToken) {

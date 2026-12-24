@@ -28,6 +28,24 @@ describe("browser and proxy", () => {
     assert.equal((await fetch(`${url}/page`)).headers.get("cache-control"), null);
   });
 
+  test("INFRA-002: one network can open 300 new sessions, and a known session is not limited", async () => {
+    const { createAuthRouter } = await import("../../src/routes/auth");
+    const app = express();
+    app.set("trust proxy", true);
+    app.use((req, _res, next) => {
+      Object.assign(req, { session: { csrfToken: req.get("x-known"), cookie: {} } });
+      next();
+    });
+    app.use("/auth", createAuthRouter());
+    const url = await listen(app);
+    const csrf = async (ip: string, headers: Record<string, string> = {}) =>
+      (await fetch(`${url}/auth/csrf`, { headers: { "x-forwarded-for": ip, ...headers } })).status;
+    let stored = 0;
+    for (let i = 0; i < 400; i++) if ((await csrf(`2001:db8:1:${i.toString(16)}::1`)) === 200) stored++;
+    assert.equal(stored, 300);
+    assert.equal(await csrf("2001:db8:1::1", { "x-known": "1" }), 200);
+    assert.equal(await csrf("2001:db8:2::1"), 200);
+  });
 });
 
 describe("first administrator", () => {
