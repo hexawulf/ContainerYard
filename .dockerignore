@@ -7,29 +7,32 @@
 node_modules
 dist
 
-# Environment & secrets (never include in image context)
-.env
-.env.*
+# Environment & secrets (never include in image context). Without **/ a
+# pattern matches in the top folder only.
+**/.env
+**/.env.*
+**/*.env
 !.env.example
 
 # Keys and credentials (Firebase service accounts, TLS keys)
-*.pem
-*.key
-*.p12
-*.pfx
-*service-account*.json
-firebase-sa*.json
-credentials.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*service-account*.json
+**/firebase-sa*.json
+**/credentials.json
 
 # Databases & backups
-*.db
-*.db-*
-*.db.*
-*.sqlite
-*.sqlite-*
+**/*.db
+**/*.db-*
+**/*.db.*
+**/*.sqlite
+**/*.sqlite3
+**/*.sqlite-*
 
 # Logs & runtime state
-*.log
+**/*.log
 logs
 .pm2
 

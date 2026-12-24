@@ -52,6 +52,17 @@ describe("image", () => {
     assert.match(read("Dockerfile"), /CHECKPOINT_DISABLE=1/);
   });
 
+  test("SECRETS-001: databases, keys and environment files stay out of the image and out of git", () => {
+    const lines = read(".dockerignore").split("\n").filter((l) => l && !l.startsWith("#"));
+    const ignored = (file: string) =>
+      lines.reduce((state, l) => (dockerPattern(l.replace(/^!/, "")).test(file) ? !l.startsWith("!") : state), false);
+    const secret = ["server/prisma/app.db", "server/prisma/app.db-wal", "server/prisma/app.db.bak-1", "client/.env", "server/.env.local", "config/prod.env", "certs/tls.key", "certs/tls.pem", "config/firebase-sa.json"];
+    for (const file of [...secret, ".env", "app.db"]) assert.ok(ignored(file), file);
+    for (const file of ["server/prisma/schema.prisma", "server/prisma/seed.js", ".env.example", "package.json", "server/src/config/env.ts"]) assert.ok(!ignored(file), file);
+    for (const file of secret) {
+      assert.equal(spawnSync("git", ["check-ignore", "-q", "--no-index", file], { cwd: root }).status, 0, `git: ${file}`);
+    }
+  });
 });
 
 describe("workflows", () => {
