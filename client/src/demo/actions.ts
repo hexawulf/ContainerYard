@@ -166,7 +166,7 @@ export function applyStackAction(world: DemoWorld, now: number, hostId: string, 
   const affected = members.length;
   pushAudit(world, now, `stack.${action}`, "success", stackName, hostId, `${affected} containers`);
   tickAlerts(world, now);
-  return { status: 200, json: { success: true, message: `Successfully performed ${action} on ${affected} containers`, affectedContainers: affected } };
+  return { status: 200, json: { success: true, message: `Successfully performed ${action} on ${affected} containers`, affectedContainers: affected, results: members.map((c) => ({ id: c.id, name: c.name, outcome: "success" })) } };
 }
 
 /** Apply one container action for a stack action: state + event, no audit row. */

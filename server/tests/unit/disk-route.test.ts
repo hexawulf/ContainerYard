@@ -39,7 +39,7 @@ before(async () => {
   });
   Object.assign(prisma.user, {
     findUnique: async ({ where }: { where: { id: string } }) => ({
-      id: where.id, email: "x@example.invalid", role: where.id.slice(2), sessionVersion: 0,
+      id: where.id, email: "x@example.invalid", role: where.id.split("-")[1], sessionVersion: 0,
     }),
   });
   const app = express();
@@ -47,7 +47,8 @@ before(async () => {
   app.use((req, _res, next) => {
     const role = req.headers["x-test-role"];
     Object.assign(req, {
-      session: role ? { user: { id: `u-${String(role)}`, email: "x@example.invalid", role, sessionVersion: 0 } } : {},
+      // The limits count per account: one account per caller address.
+      session: role ? { user: { id: `u-${String(role)}-${req.ip}`, email: "x@example.invalid", role, sessionVersion: 0 } } : {},
     });
     next();
   });

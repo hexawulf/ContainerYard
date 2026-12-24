@@ -2,6 +2,7 @@ import session from "express-session";
 import { RedisStore } from "connect-redis";
 import { createClient } from "redis";
 import type { RequestHandler } from "express";
+import { LOGIN_MAX_AGE_MS } from "../lib/sessionAge";
 import { env } from "./env";
 import { log } from "../../vite";
 
@@ -36,6 +37,6 @@ export const sessionMiddleware: RequestHandler = session({
     secure: true, // TLS at Nginx
     domain: env.COOKIE_DOMAIN ?? undefined,
     path: "/",
-    maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+    maxAge: LOGIN_MAX_AGE_MS,
   },
 });

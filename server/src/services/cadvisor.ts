@@ -1,4 +1,5 @@
 import { HttpError, errorInfo, errorMessage } from "../lib/httpError";
+import { parseCadvisorContainer, readCadvisorJson, type CadvisorContainer } from "../lib/cadvisorData";
 import type { HostConfig } from "../config/hosts";
 import { statsCache } from "../lib/ttlCache";
 import { scrubUrlCredentials } from "../lib/scrubUrl";
@@ -10,41 +11,29 @@ import type {
   ContainerSummary,
 } from "../models/containers";
 
-interface CadvisorContainer {
-  name: string;
-  aliases?: string[];
-  spec?: {
-    image?: string;
-    creation_time?: string;
-    labels?: Record<string, string>;
-    memory?: { limit?: number };
-    cpu?: { limit?: number };
-  };
-  stats?: CadvisorStats[];
-}
+/**
+ * Most containers read from one host. Every id becomes rows in the metrics
+ * table, so a host that invents ids could fill the disk.
+ */
+const MAX_CONTAINERS = 1000;
+const crowdedHosts = new Set<string>();
 
-interface CadvisorStats {
-  timestamp: string;
-  cpu?: {
-    usage?: {
-      total?: number;
-      per_cpu_usage?: number[];
-    };
-  };
-  memory?: {
-    usage?: number;
-    working_set?: number;
-  };
-  network?: {
-    interfaces?: Array<{ name?: string; rx_bytes?: number; tx_bytes?: number }>;
-  };
-  diskio?: {
-    io_service_bytes?: Array<{
-      device?: string;
-      stats?: { Read?: number; Write?: number; read?: number; write?: number };
-    }>;
-    io_service_bytes_recursive?: Array<{ op?: string; value?: number }>;
-  };
+/** The Docker containers in an answer, with checked values. */
+function dockerContainersOf(data: unknown, hostLabel: string): CadvisorContainer[] {
+  const containers: CadvisorContainer[] = [];
+  for (const raw of Array.isArray(data) ? data : []) {
+    const container = parseCadvisorContainer(raw);
+    if (!container || !isDockerContainerPath(container.name)) continue;
+    if (containers.length >= MAX_CONTAINERS) {
+      if (!crowdedHosts.has(hostLabel)) {
+        crowdedHosts.add(hostLabel);
+        log(`[cAdvisor] ${hostLabel} reports more than ${MAX_CONTAINERS} containers; the others are left out`, "warn");
+      }
+      break;
+    }
+    containers.push(container);
+  }
+  return containers;
 }
 
 // Possible cAdvisor API endpoints to try, in order of preference
@@ -162,8 +151,9 @@ function extractContainerId(name: string): string {
  */
 export function cadvisorDisplayName(aliases: string[] | undefined, cgroupName: string | undefined): string {
   const alias = aliases?.[0];
-  if (alias) return alias.replace(/^\/?docker\//, "").replace(/^\//, "");
-  return extractContainerId(cgroupName ?? "");
+  const name = alias ? alias.replace(/^\/?docker\//, "").replace(/^\//, "") : extractContainerId(cgroupName ?? "");
+  // Docker allows only these characters. A name goes into log lines and messages, so nothing else may.
+  return name.slice(0, 255).replace(/[^A-Za-z0-9_./-]/g, "_");
 }
 
 function computeName(container: CadvisorContainer): string {
@@ -202,7 +192,7 @@ function assertContainerPath(containerId: string): void {
 }
 
 function computeStats(host: HostConfig, containerId: string, container: CadvisorContainer): ContainerStats {
-  const stats = container.stats ?? [];
+  const { stats } = container;
   const latest = stats[stats.length - 1];
   const previous = stats[stats.length - 2];
 
@@ -278,7 +268,11 @@ class CadvisorService {
   private workingEndpoint: string | null = null;
   private endpointProbePromise: Promise<string> | null = null;
 
-  constructor(private readonly baseUrl: string) {}
+  /** hostId is for log lines: any user can read the log of this container, and the address is not for them. */
+  constructor(
+    private readonly baseUrl: string,
+    private readonly hostId: string,
+  ) {}
 
   private buildUrl(path: string): string {
     const base = this.baseUrl.endsWith("/") ? this.baseUrl.slice(0, -1) : this.baseUrl;
@@ -286,14 +280,14 @@ class CadvisorService {
     return `${base}${suffix}`;
   }
 
-  private async fetchJson<T>(path: string): Promise<T> {
+  private async fetchJson(path: string): Promise<unknown> {
     const url = this.buildUrl(path);
     try {
       const response = await requestContainers(url);
       if (!response.ok) {
         throw new HttpError(`cAdvisor request failed: ${response.status}`, response.status);
       }
-      return (await response.json()) as T;
+      return await readCadvisorJson(response);
     } catch (error: unknown) {
       const { name } = errorInfo(error);
       if (name === 'AbortError' || name === 'TimeoutError') {
@@ -301,6 +295,12 @@ class CadvisorService {
       }
       throw error;
     }
+  }
+
+  private async fetchContainer(containerId: string): Promise<CadvisorContainer> {
+    const container = parseCadvisorContainer(await this.fetchJson(`/api/v1.3/containers${containerId}`));
+    if (!container) throw new HttpError("cAdvisor sent an unusable answer", 502);
+    return container;
   }
 
   /**
@@ -329,7 +329,7 @@ class CadvisorService {
           
           if (response.ok) {
             this.workingEndpoint = endpoint;
-            log(`[cAdvisor] Found working endpoint: ${endpoint} for ${urlForLog(this.baseUrl)}`);
+            log(`[cAdvisor] Found working endpoint: ${endpoint} for host ${this.hostId}`);
             return endpoint;
           }
         } catch (err: unknown) {
@@ -338,7 +338,7 @@ class CadvisorService {
       }
 
       // If none worked, default to the first one and let it fail with proper error
-      log(`[cAdvisor] No working endpoint found for ${urlForLog(this.baseUrl)}. Tried: ${errors.join(', ')}`, "warn");
+      log(`[cAdvisor] No working endpoint found for host ${this.hostId}. Tried: ${errors.join(', ')}`, "warn");
       this.workingEndpoint = CADVISOR_ENDPOINTS[0];
       return this.workingEndpoint;
     })();
@@ -356,11 +356,7 @@ class CadvisorService {
   ): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
     try {
       const endpoint = await this.probeEndpoint();
-      const containers = await this.fetchJson<CadvisorContainer[]>(endpoint);
-
-      const dockerContainers = containers.filter((container) => isDockerContainerPath(container.name));
-
-      return dockerContainers.map((container) => ({
+      return dockerContainersOf(await this.fetchJson(endpoint), `host ${host.id}`).map((container) => ({
         container: toSummary(host, container),
         stats: computeStats(host, container.name, container),
       }));
@@ -399,9 +395,7 @@ class CadvisorService {
     try {
       // For cAdvisor, containerId is the full container path (e.g., /docker/{id} or /system.slice/docker-{id}.scope)
       // We need to query cAdvisor using this exact path
-      const container = await this.fetchJson<CadvisorContainer>(
-        `/api/v1.3/containers${containerId}`,
-      );
+      const container = await this.fetchContainer(containerId);
 
       const summary = toSummary(host, container);
 
@@ -425,9 +419,7 @@ class CadvisorService {
     return statsCache.get(`cadvisor:ctr:${host.id}:${containerId}`, async () => {
       try {
         // containerId is the full cAdvisor path
-        const container = await this.fetchJson<CadvisorContainer>(
-          `/api/v1.3/containers${containerId}`,
-        );
+        const container = await this.fetchContainer(containerId);
         return computeStats(host, containerId, container);
       } catch (error: unknown) {
         if (shouldLogError(host.id)) {
@@ -451,12 +443,12 @@ export function getCadvisorService(host: HostConfig): CadvisorService | null {
   try {
     new URL(cadvisorBase);
   } catch {
-    log(`Host ${host.id} has invalid cAdvisor URL: ${urlForLog(cadvisorBase)}`, "warn");
+    log(`Host ${host.id} has an invalid cAdvisor URL`, "warn");
     return null;
   }
 
   if (!cadvisorServiceCache.has(cadvisorBase)) {
-    cadvisorServiceCache.set(cadvisorBase, new CadvisorService(cadvisorBase));
+    cadvisorServiceCache.set(cadvisorBase, new CadvisorService(cadvisorBase, host.id));
   }
 
   return cadvisorServiceCache.get(cadvisorBase)!;
@@ -477,17 +469,14 @@ async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
   const response = await requestContainers(`${normalizedBase}/api/v1.3/subcontainers`);
   if (!response.ok) throw new Error(`cAdvisor upstream returned HTTP ${response.status}`);
-  const data = await response.json() as CadvisorContainer[];
   
   const out: CadStat[] = [];
-  for (const c of data) {
-    if (!isDockerContainerPath(c.name)) continue;
-    
+  for (const c of dockerContainersOf(await readCadvisorJson(response), "a host")) {
     const name = computeName(c);
 
     const id = extractContainerId(c.name);
-    const last = c.stats?.[c.stats.length - 1];
-    const prev = c.stats?.[c.stats.length - 2];
+    const last = c.stats[c.stats.length - 1];
+    const prev = c.stats[c.stats.length - 2];
     const mem = last?.memory?.working_set ?? last?.memory?.usage ?? 0;
     const lim = c.spec?.memory?.limit ?? 0;
     

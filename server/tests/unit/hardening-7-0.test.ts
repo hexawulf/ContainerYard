@@ -346,7 +346,7 @@ describe("docker-deploy.sh", () => {
     fs.mkdirSync(path.join(dir, "data"));
     const live = path.join(dir, "data", "app.db");
     if (opts.db) opts.db(live);
-    else new DatabaseSync(live).exec("create table t (x); insert into t values (1)");
+    else new DatabaseSync(live).exec('create table "User" (id); create table t (x); insert into t values (1)');
     fs.writeFileSync(path.join(dir, ".env"), opts.env ?? "");
     const docker = `#!/usr/bin/env bash
 echo "$*" >> "${dir}/calls"
@@ -357,7 +357,9 @@ case "$*" in
     cmd="$2"; shift 3
     args=("\${@//\\/data\\//${dir}/data/}"); args=("\${args[@]//\\/backup\\//${dir}/backups/containeryard/}")
     exec "$cmd" "\${args[@]}" ;;
+  *" config") sed 's/^/      /; s/=/: /' "${dir}/.env" ;;
   *" ps "*) echo cid ;;
+  "inspect -f {{.Image}}"* | "image inspect -f {{.Id}}"*) echo image-1 ;;
   "inspect -f {{.State"*) echo healthy ;;
   "inspect -f "*) echo "${opts.running}" ;;
   *RepoDigests}}*) echo "0xwulf/containeryard@sha256:abc" ;;
@@ -380,7 +382,7 @@ esac
       db: (file) => {
         // the app has the database open and its last write is still in the side file
         open = new DatabaseSync(file);
-        open.exec("pragma journal_mode=wal; create table t (x); insert into t values (1), (2), (3)");
+        open.exec('pragma journal_mode=wal; create table "User" (id); create table t (x); insert into t values (1), (2), (3)');
       },
     });
     open!.close();

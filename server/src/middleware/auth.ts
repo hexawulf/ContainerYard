@@ -1,13 +1,13 @@
 import type { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 import type { Role } from "@prisma/client";
-import type { SessionUser } from "../models/containers";
 import { prisma } from "../db/client";
 import { env } from "../config/env";
 import { TtlCache } from "../lib/ttlCache";
 import { getFirebaseAllowedEmails, isFirebaseEnabled } from "../services/firebaseAuth";
+import { isSessionTooOld } from "../lib/sessionAge";
 import { isAuthDisabled } from "../lib/authDisabled";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { rateLimitKey, rateLimitNetworkKey, rateLimitUserKey } from "../lib/rateLimitKey";
 
 const USER_SESSION_CACHE_TTL_MS = 2_000;
 const userSessionCache = new TtlCache({
@@ -24,7 +24,7 @@ export function invalidateUserSessionCache(userId?: string): void {
 // (see lib/authDisabled.ts; env.ts enforces the production refusal at startup).
 const AUTH_DISABLED = isAuthDisabled();
 
-// Requests per client IP per 15 minutes. A logged-in dashboard polls stats and
+// Requests per account, or per client address without a login, in 15 minutes. A logged-in dashboard polls stats and
 // summaries for every host (~80 requests/minute with four hosts), so signed-in
 // sessions get a higher ceiling; anonymous traffic keeps the strict one. Each
 // kind has its own counter, so polling never uses up the anonymous allowance.
@@ -35,15 +35,10 @@ function globalRequestLimit(req: Request): number {
   return req.session?.user?.id ? GLOBAL_LIMIT_AUTHENTICATED : GLOBAL_LIMIT_ANONYMOUS;
 }
 
-function globalRateLimitKey(req: Request): string {
-  const key = rateLimitKey(req);
-  return req.session?.user?.id ? `signed-in:${key}` : key;
-}
-
 // Must be mounted after the session middleware so req.session is populated.
 export const globalRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  keyGenerator: globalRateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: (req) => globalRequestLimit(req as Request),
   standardHeaders: "draft-7",
   legacyHeaders: false,
@@ -58,9 +53,37 @@ export const loginRateLimiter = rateLimit({
   message: { message: "Too many login attempts. Please try again later." },
 });
 
+/**
+ * One subscriber can hold a whole IPv6 /48, that is 65,536 of the /64 networks
+ * the limiter above counts, so such a block has a limit of its own.
+ */
+export const loginNetworkRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => rateLimitNetworkKey(req) ?? "none",
+  skip: (req) => rateLimitNetworkKey(req) === null,
+  max: 50,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { message: "Too many login attempts. Please try again later." },
+});
+
+/**
+ * A CSRF request without a session stores a new one. Counted per IPv4 address or
+ * IPv6 /48, so one network cannot fill Redis and push out the sessions of others.
+ */
+export const newSessionRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => rateLimitNetworkKey(req) ?? rateLimitKey(req),
+  skip: (req) => Boolean((req as Request).session?.csrfToken),
+  max: 300,
+  standardHeaders: false,
+  legacyHeaders: false,
+  message: { message: "Too many new sessions. Please try again later." },
+});
+
 export const passwordChangeRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: 10,
   standardHeaders: "draft-7",
   legacyHeaders: false,
@@ -75,9 +98,17 @@ async function destroyRevokedSession(req: Request, res: Response): Promise<void>
     }
     req.session.destroy(() => resolve());
   });
+  clearSessionCookie(res);
+}
+
+/** With the attributes it was set with: a browser ignores the removal of a __Secure- cookie without Secure. */
+export function clearSessionCookie(res: Response): void {
   res.clearCookie(env.COOKIE_NAME, {
     domain: env.COOKIE_DOMAIN,
     path: "/",
+    httpOnly: true,
+    secure: true,
+    sameSite: env.COOKIE_SAMESITE,
   });
 }
 
@@ -108,6 +139,13 @@ export async function verifySessionUser(req: Request, res: Response): Promise<bo
     res.status(401).json({ message: "Authentication required" });
     return false;
   }
+
+  if (isSessionTooOld(req.session)) {
+    await destroyRevokedSession(req, res);
+    res.status(401).json({ message: "Authentication required" });
+    return false;
+  }
+  req.session.loginAt ??= Date.now();
 
   if (!prisma) {
     res.status(503).json({ message: "Authentication service temporarily unavailable" });
@@ -182,22 +220,4 @@ export function attachUserToResponse(req: Request, res: Response, next: NextFunc
     res.locals.user = req.session.user;
   }
   next();
-}
-
-declare module "express-session" {
-  interface SessionData {
-    user?: SessionUser & {
-      id: string;
-      role: Role;
-      sessionVersion?: number;
-    };
-    /** Per-session CSRF token (rotated at login). */
-    csrfToken?: string;
-  }
-}
-
-declare module "express" {
-  interface Response {
-    locals: Record<string, unknown> & { user?: SessionUser };
-  }
 }

@@ -134,7 +134,7 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
       if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, DEFAULT_HEARTBEAT_MS);
-  req.on("close", closeStream);
+  res.on("close", closeStream);
 
   const writeConnection = (connected: boolean) => {
     writeSse(res, `event: connection\ndata: ${JSON.stringify({ connected })}\n\n`);

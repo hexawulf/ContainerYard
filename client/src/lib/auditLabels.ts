@@ -47,6 +47,8 @@ export function auditActionLabel(action: string): string {
 export function auditOutcome(outcome: string): { tone: StatusTone; label: string } {
   if (outcome === "success") return { tone: "running", label: "done" };
   if (outcome === "denied") return { tone: "warning", label: "denied" };
+  // Sent to Docker, and no result was stored: the app stopped before it came.
+  if (outcome === "started") return { tone: "info", label: "started" };
   return { tone: "danger", label: outcome === "failure" ? "failed" : outcome };
 }
 

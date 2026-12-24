@@ -110,10 +110,15 @@ Before it backs up or changes anything, the script verifies the image's **GitHub
 gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --repo hexawulf/ContainerYard \
   --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
+  --source-ref refs/tags/v7.1.1 \
   --deny-self-hosted-runners
 ```
 
-If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys.
+A new release is signed for its tag, the Monday rebuild and a manual republish for `refs/heads/main`; the script accepts these two and no other branch. It then starts exactly the digest it checked, and compares the running container with it.
+
+If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys. It refuses that option for later releases. If GitHub's attestation service is down, `--attestation-outage` deploys without the check.
+
+After a deploy, put the version into `.env` as `CY_TAG`, so that a plain `docker compose up -d` starts the same one; the script reminds you. If the container is gone (`docker compose down`), the script takes the version that last used the database from its own note in `~/.local/state/containeryard`, or from `--from <X.Y.Z>`.
 
 ### Upgrading from 6.2 to 7.0, and rolling back
 
@@ -234,7 +239,11 @@ real_ip_header CF-Connecting-IP;   # or X-Forwarded-For with real_ip_recursive o
 ```
 
 Only trust that header from the CDN ranges, and do not expose the origin directly.
-IPv6 clients are bucketed by their /64 prefix.
+IPv6 clients are bucketed by their /64 prefix, sign-in and new sessions also by their /48.
+
+Do not let the CDN store anything under `/api`. ContainerYard sends
+`Cache-Control: private, no-store` there, but a cache rule in the CDN can override it,
+and a container name may end in `.js` or `.css`.
 
 ---
 
@@ -251,6 +260,8 @@ ContainerYard accesses the local Docker daemon via `/var/run/docker.sock`.
 
 Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.ts` and `server/src/config/hosts.ts`) use the `CADVISOR_ONLY` provider:
 - `CY_REMOTE_HOSTS` is a JSON array of objects: `[{"id":"edge-01","name":"Edge 01","cadvisorUrl":"http://cadvisor.example.internal:8080","dozzleUrl":"https://dozzle.example.internal"}]`.
+- **cAdvisor has no login:** anyone who can reach its port sees every container of that host. Bind it to a private or VPN address and allow only the ContainerYard host in the firewall.
+- ContainerYard reads at most 32 MB and 1,000 containers per answer; wrong values in one container do not hide the others.
 - ContainerYard queries each remote host's `cadvisorUrl` for container lists and real-time CPU/memory/network telemetry.
 - Lifecycle actions (start/stop/restart) are disabled on `CADVISOR_ONLY` hosts (`501`).
 - If `dozzleUrl` is set on a remote host entry, ContainerYard links out to Dozzle for remote container logs (`<dozzleUrl>/container/<short id>`).
@@ -293,6 +304,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 | `PM2_APP_NAME` | No | `containeryard-api` | PM2 process name prefix for log resolution |
 | `CY_SKIP_DB_PUSH` | No | `0` | Set to `1` to skip `prisma db push` and `seed.js` in `entrypoint.sh` |
 | `CY_TAG` | No | `latest` | Docker image tag used by `docker-compose.yml` |
+| `CY_IMAGE` | No | | Full image name with digest, used instead of `CY_TAG`; the deploy script sets it for its own run |
 | `CY_BIND` | No | `127.0.0.1` | Host IP bound by `docker-compose.yml` |
 | `CY_PORT` | No | `5008` | Host port bound by `docker-compose.yml` |
 | `DOCKER_GID` | No | `113` | Host `docker` group GID passed to `group_add` |
@@ -325,3 +337,7 @@ node server/prisma/seed.js
 npm run build
 pm2 startOrReload ecosystem.config.cjs && pm2 save
 ```
+
+`seed.js` stores `ADMIN_PASSWORD` only while there is no account yet; a later change in `.env`
+has no effect. Up to 7.1.1 it also accepted the example value from `.env.example`. If your first
+account was created that way, sign in and change the password (**Change password** in the page header).

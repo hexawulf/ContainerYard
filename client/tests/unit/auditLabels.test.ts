@@ -15,6 +15,7 @@ test("outcomes get a word and a tone", () => {
   assert.deepEqual(auditOutcome("success"), { tone: "running", label: "done" });
   assert.deepEqual(auditOutcome("denied"), { tone: "warning", label: "denied" });
   assert.deepEqual(auditOutcome("failure"), { tone: "danger", label: "failed" });
+  assert.deepEqual(auditOutcome("started"), { tone: "info", label: "started" });
   assert.equal(auditOutcome("odd").label, "odd");
 });
 

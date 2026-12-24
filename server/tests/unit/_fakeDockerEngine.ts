@@ -57,6 +57,7 @@ export interface FakeEngine {
   requests: RecordedRequest[];
   containers: Map<string, FakeContainer>;
   images: Map<string, FakeImage>;
+  server: http.Server;
   /** GET /system/df */
   diskUsage: unknown;
   /** Open follow-mode log responses, so a test can push frames or see them close. */
@@ -178,6 +179,7 @@ export async function startFakeDockerEngine(initial: FakeContainer[], initialIma
       const frames = (c.logs ?? []).map(([s, t]) => logFrame(s, t));
       if (url.searchParams.get("follow") === "true" || url.searchParams.get("follow") === "1") {
         res.writeHead(200, { "Content-Type": "application/vnd.docker.multiplexed-stream" });
+        res.flushHeaders();
         for (const f of frames) res.write(f);
         followers.add(res);
         res.on("close", () => followers.delete(res));
@@ -215,6 +217,7 @@ export async function startFakeDockerEngine(initial: FakeContainer[], initialIma
   await new Promise<void>((resolve) => server.listen(socketPath, resolve));
 
   const engine: FakeEngine = {
+    server,
     socketPath,
     dir,
     requests,
@@ -224,6 +227,7 @@ export async function startFakeDockerEngine(initial: FakeContainer[], initialIma
     followers,
     async close() {
       for (const f of Array.from(followers)) f.destroy();
+      server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       fs.rmSync(dir, { recursive: true, force: true });
     },

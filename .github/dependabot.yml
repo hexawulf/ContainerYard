@@ -65,6 +65,33 @@ updates:
       - dependency-name: node
         update-types: [version-update:semver-major]
 
+  # Images that only the workflows and scripts use: Dependabot does not read them
+  # there, so .github/tool-images/Dockerfile lists them.
+  - package-ecosystem: docker
+    directory: /.github/tool-images
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Asia/Taipei
+    groups:
+      tool-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directories:
+      - /
+      - /e2e
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Asia/Taipei
+    ignore:
+      # Redis 8 has another licence and data format; plan that change on purpose.
+      - dependency-name: redis
+        update-types: [version-update:semver-major]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
