@@ -37,7 +37,7 @@ Internet / LAN
 │ Docker Compose network (cy-internal)                      │
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │ app (0xwulf/containeryard:7.1.1)                    │  │
+│  │ app (0xwulf/containeryard:7.1.2)                    │  │
 │  │  • uid 1000 (node), tini PID 1, read-only rootfs    │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
@@ -100,8 +100,8 @@ This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/hos
 Use `scripts/docker-deploy.sh` to pull a new version, back up the `cy-data` SQLite database volume, recreate the container, and verify `/health`:
 
 ```bash
-scripts/docker-deploy.sh 7.1.1 --dry-run   # preview actions
-scripts/docker-deploy.sh 7.1.1             # deploy and verify
+scripts/docker-deploy.sh 7.1.2 --dry-run   # preview actions
+scripts/docker-deploy.sh 7.1.2             # deploy and verify
 ```
 
 Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
@@ -110,7 +110,7 @@ Before it backs up or changes anything, the script verifies the image's **GitHub
 gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --repo hexawulf/ContainerYard \
   --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
-  --source-ref refs/tags/v7.1.1 \
+  --source-ref refs/tags/v7.1.2 \
   --deny-self-hosted-runners
 ```
 
@@ -317,7 +317,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 If you are currently running ContainerYard under PM2 on `:5008`:
 
 1. Ensure `REDIS_PASSWORD` is set in `.env` (`openssl rand -hex 24`).
-2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.1.1`.
+2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.1.2`.
 3. Once verified, remove the legacy PM2 process:
    ```bash
    pm2 delete containeryard-api && pm2 save

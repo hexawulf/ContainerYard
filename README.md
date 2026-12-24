@@ -30,15 +30,15 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v7.1.1)
+## ✨ Highlights (v7.1.2)
 
 | Area | Capabilities |
 |---|---|
 | **Real-Time Log Streaming** | Virtualized SSE log viewer (`@tanstack/react-virtual`) with `rAF` frame batching, 5,000-line ring buffers, debounced `grep` / `since` filters, shareable Log Moment deep links (`?host=&container=&timestamp=&filters=`), saved searches, and ADMIN-only `.log` / `.ndjson` export |
-| **Live Telemetry & Historical Metrics** | Live per-row CPU & Memory across every running container, bounded-concurrency Docker polling + single-request cAdvisor bulk polling, accurate hourly CPU/Memory/Network/Disk deltas (`24h` / `7d` / `30d` / `90d` charts, CSV/JSON export), and restart tracking — persisted in SQLite with zero external database |
+| **Live Telemetry & Historical Metrics** | Live per-row CPU & Memory across every running container, a performance timeline with real rates and event marks that opens the logs at the chosen time, bounded-concurrency Docker polling + single-request cAdvisor bulk polling, accurate hourly CPU/Memory/Network/Disk deltas (`24h` / `7d` / `30d` / `90d` charts, CSV/JSON export), and restart tracking — persisted in SQLite with zero external database |
 | **Compose Stack & Lifecycle Controls** | Automatic Compose project grouping, stack health badges, combined stack logs, and audited ADMIN bulk stack & per-container actions (`start`, `stop`, `restart`, `pause`, `unpause`, `remove`, raw `docker inspect`) |
 | **Multi-Host & Host Logs** | Local Docker Engine + environment-driven remote hosts (`CY_REMOTE_HOSTS`: cAdvisor + optional Dozzle links) and ADMIN local/remote host logs (Nginx, PM2, journald, `cy_app`) via read-only PiDeck agents with a unified host switcher |
-| **Proactive Alerting** | Alert rules (CPU, memory, status, restarts), SSRF-hardened webhooks (blocking private, link-local, metadata, NAT64, 6to4, and IPv4-compat IPv6 ranges), alert history, and session-bound acknowledgment |
+| **Proactive Alerting** | Alert rules (CPU, memory, status, restarts) with a queue per channel, so a slow receiver delays nobody else, SSRF-hardened webhooks (blocking private, link-local, metadata, NAT64, 6to4, and IPv4-compat IPv6 ranges), alert history, and session-bound acknowledgment |
 | **Security & RBAC** | `ADMIN`/`VIEWER` roles with strict VIEWER redaction, `bcrypt` cost 12, optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, synchronizer CSRF + `Origin` checks, strict CSP + `Permissions-Policy`, `SameSite=Lax` Redis sessions, and full audit log |
 | **Supply-Chain Hardening** | Digest-pinned `node:22-bookworm-slim` (no `npm`/`yarn`/`corepack` in runtime), non-root `uid 1000` under `tini`, `read_only` rootfs + `cap_drop: [ALL]`, Compose memory/PID/CPU limits, Trivy CRITICAL gate + SARIF, SBOM & SLSA provenance, weekly security rebuilds |
 | **UX & Accessibility** | Canonical teal light/dark themes (WCAG AA, zero flash on load), responsive desktop & mobile layouts, container name search (`Cmd/Ctrl+K`, `Esc`), log shortcuts (`Cmd/Ctrl+F`, `Cmd/Ctrl+L`), keyboard-accessible table rows, and About diagnostics modal |
@@ -114,7 +114,7 @@ docker compose up -d
 
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
 - `docker/entrypoint.sh` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.1.1`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
+- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.1.2`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development
