@@ -162,8 +162,9 @@ function extractContainerId(name: string): string {
  */
 export function cadvisorDisplayName(aliases: string[] | undefined, cgroupName: string | undefined): string {
   const alias = aliases?.[0];
-  if (alias) return alias.replace(/^\/?docker\//, "").replace(/^\//, "");
-  return extractContainerId(cgroupName ?? "");
+  const name = alias ? alias.replace(/^\/?docker\//, "").replace(/^\//, "") : extractContainerId(cgroupName ?? "");
+  // Docker allows only these characters. A name goes into log lines and messages, so nothing else may.
+  return name.slice(0, 255).replace(/[^A-Za-z0-9_./-]/g, "_");
 }
 
 function computeName(container: CadvisorContainer): string {
