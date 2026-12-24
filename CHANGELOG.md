@@ -3,6 +3,11 @@
 All notable changes to ContainerYard are documented in this file.
 This project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Security
+- **The Redis image is `redis:7-bookworm`** (was `redis:7-alpine`). It is the same Redis 7.4.12 and keeps its data. The Alpine image had 13 known high findings in busybox and OpenSSL that have a fix, but no newer build. The Debian image has none with a fix; like the app image, it has some that Debian has not fixed.
+
 ## [7.1.2] - 2026-12-25
 
 ### Before you update

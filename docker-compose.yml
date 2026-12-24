@@ -64,7 +64,9 @@ services:
       com.centurylinklabs.watchtower.enable: "false"
 
   redis:
-    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    # Debian, like the app image. On 2026-12-25 the Alpine image had 13 high findings
+    # with a fix but no newer build; this one had none with a fix.
+    image: redis:7-bookworm@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
     # The password goes in through stdin ("-"): as an argument, every local user
     # could read it in the process list.
     # maxmemory stays under mem_limit: evict expiring keys (sessions) before the kernel kills redis.

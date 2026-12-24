@@ -67,7 +67,7 @@ describe("image", () => {
 
 describe("Compose and Dependabot", () => {
   test("CONTAINERS-002: images in Compose files get updates, and Redis is pinned", () => {
-    assert.match(read("docker-compose.yml"), /image: redis:7-alpine@sha256:[0-9a-f]{64}/);
+    assert.match(read("docker-compose.yml"), /image: redis:7-bookworm@sha256:[0-9a-f]{64}/);
     const entry = read(".github/dependabot.yml").split("- package-ecosystem: ").find((e) => e.startsWith("docker-compose"));
     assert.ok(entry);
     for (const dir of ["/", "/e2e"]) assert.match(entry, new RegExp(`- ${dir}\\n`));
