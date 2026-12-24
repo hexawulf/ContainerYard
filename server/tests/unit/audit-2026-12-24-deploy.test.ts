@@ -73,6 +73,14 @@ describe("Compose and Dependabot", () => {
     for (const dir of ["/", "/e2e"]) assert.match(entry, new RegExp(`- ${dir}\\n`));
   });
 
+  test("CONTAINERS-004: no template pins an old version", () => {
+    const { version } = JSON.parse(read("package.json")) as { version: string };
+    for (const file of [".env.example", "deploy/hostlogs/.env.hostlogs.example"]) {
+      assert.doesNotMatch(read(file), /^CY_TAG=/m, file);
+      assert.match(read(file), new RegExp(`^# CY_TAG=${version.replaceAll(".", "\\.")}$`, "m"), file);
+    }
+  });
+
 });
 
 describe("workflows", () => {
