@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { parseAnsiLine, severityOf, severityClass, tryParseJsonLine, SEVERITY_RANK, type LogSeverity } from "@/lib/ansi";
+import { parseAnsiLine, prettyJson, severityOf, severityClass, tryParseJsonLine, SEVERITY_RANK, type LogSeverity } from "@/lib/ansi";
 
 /**
  * The one log view (B3/F3): virtualized rendering of log lines with ANSI
@@ -163,7 +163,7 @@ export function LogView({
                 </div>
                 {isExpanded && item.json !== null && (
                   <pre className="mt-1 ml-4 p-2 rounded bg-muted/50 text-[11px] overflow-auto">
-                    {JSON.stringify(item.json, null, 2)}
+                    {prettyJson(item.json)}
                   </pre>
                 )}
               </div>

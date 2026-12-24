@@ -38,6 +38,13 @@ const FG_CLASS: Record<number, string> = {
   97: "text-foreground",
 };
 
+/** Longest line that is read and shown. Longer ones are cut, with a note at the end. */
+const MAX_LINE = 16 * 1024;
+
+function cutLine(line: string): string {
+  return line.length <= MAX_LINE ? line : `${line.slice(0, MAX_LINE)} … [line cut, ${line.length} characters]`;
+}
+
 const SGR_PATTERN = /\x1b\[([0-9;]*)m/g;
 
 /**
@@ -63,7 +70,9 @@ export function parseAnsiLine(line: string): AnsiSegment[] {
   };
 
   // Drop non-SGR CSI/OSC escape sequences entirely (cursor movement etc.).
-  const cleaned = line.replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-B]/g, (m) =>
+  // An OSC sequence ends with BEL or ESC \. Its text cannot contain ESC, so the
+  // search never reads the same characters twice.
+  const cleaned = cutLine(line).replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]/g, (m) =>
     m.endsWith("m") ? m : "",
   );
 
@@ -155,4 +164,15 @@ export function tryParseJsonLine(line: string): unknown | null {
   } catch {
     return null;
   }
+}
+
+const MAX_JSON_TEXT = 64 * 1024;
+
+/** A parsed line for reading. Deep nesting would make the indents, and so the text, endless. */
+export function prettyJson(value: unknown): string {
+  const tooDeep = (v: unknown, depth: number): boolean =>
+    typeof v === "object" && v !== null && (depth === 0 || Object.values(v).some((child) => tooDeep(child, depth - 1)));
+  if (tooDeep(value, 50)) return "This line is nested too deeply to be shown as JSON.";
+  const text = JSON.stringify(value, null, 2);
+  return text.length <= MAX_JSON_TEXT ? text : `${text.slice(0, MAX_JSON_TEXT)}\n… [cut]`;
 }
