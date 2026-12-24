@@ -101,6 +101,7 @@ router.get("/:hostId/containers/:containerId/stats", requireAuth, async (req, re
       netRx: Number(stats.networkRx || 0),
       netTx: Number(stats.networkTx || 0),
       ts: stats.timestamp || new Date().toISOString(),
+      stopped: stats.stopped,
     };
 
     return res.json(normalized);

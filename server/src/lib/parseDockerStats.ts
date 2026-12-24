@@ -31,6 +31,11 @@ export interface RawDockerStats {
   };
 }
 
+/** A Docker time. Docker writes "0001-01-01T00:00:00Z" for "never", for example in the stats of a stopped container. */
+export function dockerTime(value: string | null | undefined): string | null {
+  return value && Date.parse(value) > 0 ? value : null;
+}
+
 export function parseContainerInstant(raw: RawDockerStats | null | undefined) {
   // CPU %
   const cpuDelta =
@@ -89,6 +94,6 @@ export function parseContainerInstant(raw: RawDockerStats | null | undefined) {
     netTx,
     blkRead,
     blkWrite,
-    ts: raw?.read ?? new Date().toISOString(),
+    ts: dockerTime(raw?.read) ?? new Date().toISOString(),
   };
 }

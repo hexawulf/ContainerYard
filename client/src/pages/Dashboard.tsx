@@ -25,6 +25,7 @@ import {
 import {
   filterAndSortContainers,
   mergeSummaryStats,
+  pickContainerId,
   type SummaryContainerStat,
 } from "@/features/monitoring/dashboardFilters";
 import type { LogMomentParams } from "@/lib/logMomentLink";
@@ -224,16 +225,9 @@ export default function Dashboard() {
   }, [hosts, selectedHostId, pendingLogMoment]);
 
   useEffect(() => {
-    if (!containers.length) {
-      setSelectedContainerId(null);
-      return;
-    }
-
-    // Ensure a container is selected when containers are loaded
-    // This fixes the issue where remote host containers wouldn't auto-select
-    if (!selectedContainerId || !containers.some((container) => container.id === selectedContainerId)) {
-      setSelectedContainerId(containers[0].id);
-    }
+    // Remote host containers are selected in the same way as local ones.
+    const picked = pickContainerId(containers, selectedContainerId);
+    if (picked !== selectedContainerId) setSelectedContainerId(picked);
   }, [containers, selectedContainerId]);
 
   const detailQueryKey = useMemo(() => {

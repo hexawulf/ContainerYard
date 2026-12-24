@@ -71,6 +71,27 @@ export function parseCadvisorContainer(raw: unknown): CadvisorContainer | null {
   return containerSchema.safeParse(raw).data ?? null;
 }
 
+const machineSchema = z.object({ memory_capacity: z.number().positive() });
+
+/** Memory of the machine in bytes, from cAdvisor's machine answer. */
+export function parseMachineMemory(raw: unknown): number | undefined {
+  return machineSchema.safeParse(raw).data?.memory_capacity;
+}
+
+/** "No limit" is 0 or a number near 2^63 or 2^64, depending on the cgroup version. No machine has a pebibyte. */
+const NO_LIMIT_FROM = 2 ** 50;
+
+/**
+ * What a container can use at most, as Docker reports it: its limit, or the
+ * memory of the host when it has no limit or a larger one. 0 when neither is
+ * known; then there is no percentage.
+ */
+export function effectiveMemoryLimit(limit: number | undefined, hostMemory: number | undefined): number {
+  const own = limit && limit < NO_LIMIT_FROM ? limit : 0;
+  if (!hostMemory) return own;
+  return own > 0 ? Math.min(own, hostMemory) : hostMemory;
+}
+
 /** Largest answer. A small NAS sends 14 MB when it does not know the request for two samples. */
 const MAX_ANSWER_BYTES = 32 * 1024 * 1024;
 /** Most values in an answer: 32 MB of "[],[],[]" would need far more memory than 32 MB. */

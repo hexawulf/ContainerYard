@@ -124,5 +124,27 @@ test.describe("container events (7.0)", () => {
 
     const mark = timeline.locator(`[title*="${burner.name}"]`).first();
     await expect(mark).toBeVisible({ timeout: 5_000 });
+
+    // Every graph has the same marks, each at the place of its time.
+    const graphs = await timeline.locator("[data-start]").evaluateAll((plots) =>
+      plots.map((plot) => {
+        const box = plot.getBoundingClientRect();
+        const [start, end] = [Number(plot.getAttribute("data-start")), Number(plot.getAttribute("data-end"))];
+        return Array.from(plot.querySelectorAll('[data-testid="timeline-mark"]'), (m) => ({
+          time: Number(m.getAttribute("data-time")),
+          off: m.getBoundingClientRect().left - (box.left + ((Number(m.getAttribute("data-time")) - start) / (end - start)) * box.width),
+          inside: m.getBoundingClientRect().left >= box.left - 1 && m.getBoundingClientRect().left <= box.right + 1,
+        }));
+      }),
+    );
+    expect(graphs).toHaveLength(3);
+    for (const marks of graphs) {
+      expect(marks.map((m) => m.time)).toEqual(graphs[0].map((m) => m.time));
+      expect(marks.length).toBeGreaterThan(0);
+      for (const m of marks) {
+        expect(Math.abs(m.off), "a mark is at its time").toBeLessThan(1.5);
+        expect(m.inside, "a mark is inside its graph").toBe(true);
+      }
+    }
   });
 });

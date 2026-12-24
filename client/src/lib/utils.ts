@@ -66,6 +66,21 @@ export function startedLabel(detail: {
   return formatRelativeTime(start).replace("less than a minute ago", "just now").replace("about ", "");
 }
 
+/** Bytes per second. A rate that is not known yet is a dash. */
+export function formatRate(bytesPerSecond: number | null | undefined): string {
+  if (bytesPerSecond === null || bytesPerSecond === undefined) return "—";
+  if (!(bytesPerSecond > 0)) return "0 B/s";
+  const units = ["B/s", "KB/s", "MB/s", "GB/s"];
+  const exponent = Math.max(0, Math.min(Math.floor(Math.log(bytesPerSecond) / Math.log(1024)), units.length - 1));
+  const value = bytesPerSecond / 1024 ** exponent;
+  return `${value.toFixed(value >= 100 || exponent === 0 ? 0 : 1)} ${units[exponent]}`;
+}
+
+/** Memory of a container: percent of its limit, or bytes when nothing says how much it may use. */
+export function formatMemory(stats: { memPct: number; memBytes: number; memLimitBytes?: number }): string {
+  return stats.memLimitBytes || !stats.memBytes ? `${stats.memPct.toFixed(1)}%` : formatBytes(stats.memBytes);
+}
+
 /** One byte formatter for the whole client (was three slightly different copies). */
 export function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return "0 B";

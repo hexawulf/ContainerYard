@@ -1,6 +1,6 @@
 import Docker from "dockerode";
 import type { HostConfig } from "../config/hosts";
-import { parseContainerInstant, type RawDockerStats } from "../lib/parseDockerStats";
+import { dockerTime, parseContainerInstant, type RawDockerStats } from "../lib/parseDockerStats";
 import { mapWithConcurrency } from "../lib/concurrency";
 import { HttpError, errorInfo, publicErrorText } from "../lib/httpError";
 import { DockerLogDemuxer } from "../lib/dockerDemux";
@@ -259,7 +259,7 @@ export async function getContainerDetail(host: HostConfig, containerId: string):
       command: commandString(inspect.Config?.Cmd),
       env: normalizeEnv(inspect.Config?.Env ?? []),
       mounts: normalizeMounts(inspect.Mounts),
-      startedAt: inspect.State?.StartedAt ?? null,
+      startedAt: dockerTime(inspect.State?.StartedAt),
     };
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
@@ -295,6 +295,8 @@ async function loadContainerStats(host: HostConfig, containerId: string): Promis
       blockRead: parsed.blkRead,
       blockWrite: parsed.blkWrite,
       timestamp: parsed.ts,
+      // Docker answers for a stopped container too, with the time "never".
+      stopped: raw.read !== undefined && dockerTime(raw.read) === null,
     };
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {

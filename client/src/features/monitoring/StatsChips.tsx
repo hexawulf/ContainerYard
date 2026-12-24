@@ -2,19 +2,12 @@ import { useMemo } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { NormalizedStats } from "@shared/monitoring";
-import { formatBytes } from "@/lib/utils";
+import { counterRate } from "@shared/rates";
+import { formatBytes, formatMemory, formatRate } from "@/lib/utils";
 
 interface StatsChipsProps {
   statsHistory: NormalizedStats[];
   className?: string;
-}
-
-function formatRate(bytesPerSec: number): string {
-  if (bytesPerSec === 0) return "0 B/s";
-  const k = 1024;
-  const sizes = ["B/s", "KB/s", "MB/s", "GB/s"];
-  const i = Math.floor(Math.log(bytesPerSec) / Math.log(k));
-  return `${(bytesPerSec / Math.pow(k, i)).toFixed(1)} ${sizes[i]}`;
 }
 
 interface ChipProps {
@@ -95,58 +88,19 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
   );
 
   const memData = useMemo(
-    () => Array.isArray(statsHistory) ? statsHistory.map((s) => s.memPct) : [],
+    () => Array.isArray(statsHistory) ? statsHistory.map((s) => (s.memLimitBytes ? s.memPct : s.memBytes)) : [],
     [statsHistory]
   );
 
-  const netRxData = useMemo(() => {
-    const data: number[] = [];
-    if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
-    
-    for (let i = 1; i < statsHistory.length; i++) {
-      // a counter reset (container restart) must not produce a negative rate
-      const delta = Math.max(0, statsHistory[i].netRx - statsHistory[i - 1].netRx);
-      const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
-      data.push(timeDelta > 0 ? delta / timeDelta : 0);
-    }
-    return data.length ? data : [0];
-  }, [statsHistory]);
-
-  const netTxData = useMemo(() => {
-    const data: number[] = [];
-    if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
-    
-    for (let i = 1; i < statsHistory.length; i++) {
-      const delta = Math.max(0, statsHistory[i].netTx - statsHistory[i - 1].netTx);
-      const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
-      data.push(timeDelta > 0 ? delta / timeDelta : 0);
-    }
-    return data.length ? data : [0];
-  }, [statsHistory]);
-
-  const blkReadData = useMemo(() => {
-    const data: number[] = [];
-    if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
-    
-    for (let i = 1; i < statsHistory.length; i++) {
-      const delta = Math.max(0, statsHistory[i].blkRead - statsHistory[i - 1].blkRead);
-      const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
-      data.push(timeDelta > 0 ? delta / timeDelta : 0);
-    }
-    return data.length ? data : [0];
-  }, [statsHistory]);
-
-  const blkWriteData = useMemo(() => {
-    const data: number[] = [];
-    if (!Array.isArray(statsHistory) || statsHistory.length < 2) return [0];
-    
-    for (let i = 1; i < statsHistory.length; i++) {
-      const delta = Math.max(0, statsHistory[i].blkWrite - statsHistory[i - 1].blkWrite);
-      const timeDelta = (new Date(statsHistory[i].ts).getTime() - new Date(statsHistory[i - 1].ts).getTime()) / 1000;
-      data.push(timeDelta > 0 ? delta / timeDelta : 0);
-    }
-    return data.length ? data : [0];
-  }, [statsHistory]);
+  // The first sample has no rate, so there is one value less than samples.
+  const rates = (key: "netRx" | "netTx" | "blkRead" | "blkWrite") =>
+    (Array.isArray(statsHistory) ? statsHistory : [])
+      .slice(1)
+      .map((s, i) => counterRate({ ts: statsHistory[i].ts, value: statsHistory[i][key] }, { ts: s.ts, value: s[key] }) ?? 0);
+  const netRxData = rates("netRx");
+  const netTxData = rates("netTx");
+  const blkReadData = rates("blkRead");
+  const blkWriteData = rates("blkWrite");
 
   if (!latestStats) {
     return (
@@ -167,35 +121,35 @@ export function StatsChips({ statsHistory, className }: StatsChipsProps) {
       />
       <StatChip
         label="Memory"
-        value={`${latestStats.memPct.toFixed(1)}%`}
+        value={formatMemory(latestStats)}
         data={memData}
         color="hsl(var(--chart-2))"
-        tooltip={`${formatBytes(latestStats.memBytes)} used`}
+        tooltip={`${formatBytes(latestStats.memBytes)}${latestStats.memLimitBytes ? ` of ${formatBytes(latestStats.memLimitBytes)}` : ""} used`}
       />
       <StatChip
         label="Net RX"
-        value={formatRate(Array.isArray(netRxData) && netRxData.length > 0 ? netRxData[netRxData.length - 1] : 0)}
+        value={formatRate(netRxData.at(-1))}
         data={netRxData}
         color="hsl(var(--chart-3))"
         tooltip="Network receive rate"
       />
       <StatChip
         label="Net TX"
-        value={formatRate(Array.isArray(netTxData) && netTxData.length > 0 ? netTxData[netTxData.length - 1] : 0)}
+        value={formatRate(netTxData.at(-1))}
         data={netTxData}
         color="hsl(var(--chart-4))"
         tooltip="Network transmit rate"
       />
       <StatChip
         label="Disk Read"
-        value={formatRate(Array.isArray(blkReadData) && blkReadData.length > 0 ? blkReadData[blkReadData.length - 1] : 0)}
+        value={formatRate(blkReadData.at(-1))}
         data={blkReadData}
         color="hsl(var(--chart-5))"
         tooltip="Block I/O read rate"
       />
       <StatChip
         label="Disk Write"
-        value={formatRate(Array.isArray(blkWriteData) && blkWriteData.length > 0 ? blkWriteData[blkWriteData.length - 1] : 0)}
+        value={formatRate(blkWriteData.at(-1))}
         data={blkWriteData}
         color="hsl(var(--chart-1))"
         tooltip="Block I/O write rate"

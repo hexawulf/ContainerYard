@@ -215,6 +215,17 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByTestId("log-line")).toHaveCount(0);
     await expect(logBtn).toBeFocused({ timeout: 10000 });
 
+    // the NAS has no logs here: its graphs do not offer to open them
+    const hostSelect = page.getByRole("combobox", { name: "Host", exact: true });
+    await expect(page.getByText("Performance Timeline (Click to jump logs)")).toBeVisible();
+    await hostSelect.click();
+    await page.getByRole("option", { name: /NAS/ }).click();
+    await expect(page.getByRole("img", { name: /^CPU:/ })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("Performance Timeline", { exact: true })).toBeVisible();
+    await hostSelect.click();
+    await page.getByRole("option", { name: /Web server/ }).click();
+    await expect(page.getByRole("button", { name: /^CPU .*Open the logs/ })).toBeVisible({ timeout: 10000 });
+
     // the metrics export is not JSON and still downloads
     await page.getByRole("button", { name: /Historical Metrics/i }).click();
     const download = page.waitForEvent("download");
