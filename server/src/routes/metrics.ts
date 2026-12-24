@@ -5,7 +5,7 @@ import rateLimit from "express-rate-limit";
 import type { ContainerMetricsHourly } from "@prisma/client";
 import { prisma } from "../db/client";
 import { errorInfo } from "../lib/httpError";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { rateLimitUserKey } from "../lib/rateLimitKey";
 import { log } from "../../vite";
 
 const router = Router();
@@ -86,7 +86,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const exportRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: 20,
   standardHeaders: "draft-7",
   legacyHeaders: false,

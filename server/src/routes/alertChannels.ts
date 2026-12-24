@@ -7,7 +7,7 @@ import { insertNotificationChannelSchema } from "@shared/schema";
 import { channelConfigForRole } from "../lib/redact";
 import { sendNotification, UnsupportedChannelTypeError } from "../services/notifications";
 import { WebhookBlockedError } from "../lib/safeWebhook";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { rateLimitUserKey } from "../lib/rateLimitKey";
 import { isNotFoundError, parseIntParam, webhookConfigError } from "./alertShared";
 
 const router = Router();
@@ -15,7 +15,7 @@ const patchChannelSchema = insertNotificationChannelSchema.partial();
 
 const channelTestRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: 10,
   standardHeaders: "draft-7",
   legacyHeaders: false,

@@ -14,7 +14,7 @@ import rateLimit from "express-rate-limit";
 import { imageCleanupSchema } from "@shared/schema";
 import { getHost, type HostConfig } from "../config/hosts";
 import { HttpError, errorInfo } from "../lib/httpError";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { rateLimitUserKey } from "../lib/rateLimitKey";
 import { requireRole } from "../middleware/auth";
 import { recordAudit } from "../services/audit";
 import { getDiskUsage, listDanglingImages, removeDanglingImages } from "../services/diskUsage";
@@ -24,7 +24,7 @@ const router = Router();
 const limiter = (max: number, error: string) =>
   rateLimit({
     windowMs: 60 * 1000,
-    keyGenerator: rateLimitKey,
+    keyGenerator: rateLimitUserKey,
     max,
     standardHeaders: "draft-7",
     legacyHeaders: false,

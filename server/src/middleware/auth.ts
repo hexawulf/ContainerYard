@@ -25,7 +25,7 @@ export function invalidateUserSessionCache(userId?: string): void {
 // (see lib/authDisabled.ts; env.ts enforces the production refusal at startup).
 const AUTH_DISABLED = isAuthDisabled();
 
-// Requests per client IP per 15 minutes. A logged-in dashboard polls stats and
+// Requests per account, or per client address without a login, in 15 minutes. A logged-in dashboard polls stats and
 // summaries for every host (~80 requests/minute with four hosts), so signed-in
 // sessions get a higher ceiling; anonymous traffic keeps the strict one. Each
 // kind has its own counter, so polling never uses up the anonymous allowance.
@@ -36,15 +36,10 @@ function globalRequestLimit(req: Request): number {
   return req.session?.user?.id ? GLOBAL_LIMIT_AUTHENTICATED : GLOBAL_LIMIT_ANONYMOUS;
 }
 
-function globalRateLimitKey(req: Request): string {
-  const key = rateLimitKey(req);
-  return req.session?.user?.id ? `signed-in:${key}` : key;
-}
-
 // Must be mounted after the session middleware so req.session is populated.
 export const globalRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  keyGenerator: globalRateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: (req) => globalRequestLimit(req as Request),
   standardHeaders: "draft-7",
   legacyHeaders: false,
@@ -75,7 +70,7 @@ export const loginNetworkRateLimiter = rateLimit({
 
 export const passwordChangeRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  keyGenerator: rateLimitKey,
+  keyGenerator: rateLimitUserKey,
   max: 10,
   standardHeaders: "draft-7",
   legacyHeaders: false,
