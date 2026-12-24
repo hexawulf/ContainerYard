@@ -437,6 +437,9 @@ export class AlertWorkerService {
     };
     const read = mapWithConcurrency(order, READ_CONCURRENCY, async (container) => {
       if (late) return;
+      // From here on it had its turn: one that never answers must not be first again.
+      unread.delete(container.id);
+      unread.add(container.id);
       await readOne(container);
       if (!late) unread.delete(container.id);
     });

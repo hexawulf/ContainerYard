@@ -45,7 +45,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
 
   // The newest sample knows best: the details are only read again after an event of this container.
   const notRunning = Boolean(
-    detail && (latestStats ? latestStats.stopped && detail.state !== "restarting" : NOT_RUNNING.has(detail.state)),
+    detail && detail.state !== "restarting" && (latestStats?.stopped ?? NOT_RUNNING.has(detail.state)),
   );
   // cAdvisor has no logs, so there is nothing to jump to.
   const canPick = Boolean(onTimelineClick && host?.provider === "DOCKER");

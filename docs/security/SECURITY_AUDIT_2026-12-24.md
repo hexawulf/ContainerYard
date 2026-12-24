@@ -403,7 +403,7 @@ flowchart LR
 - **Class:** CWE-672, A04:2021; confidence: confirmed
 - **Fix:** What still waits, or is being sent, is finished before the process ends, within three seconds.
 - **Rest:** The queue is delivered once while the process stops. A crash can still lose a message; to prevent that, the delivery state must be stored, which needs a database change.
-- **Status:** Fixed in part in c5dbe9e, completed in c806006
+- **Status:** Fixed in part in c5dbe9e and c806006
 
 ### [LOW] LOGIC-007 — Failed, given-up and impossible deliveries are not visible in the product
 

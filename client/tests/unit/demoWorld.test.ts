@@ -201,3 +201,11 @@ test("the demo transport plug: fetch answers from the world and never calls the 
   assert.equal(typeof stream.addEventListener, "function");
   stream.close();
 });
+
+test("the demo says which containers are stopped, as the server does", () => {
+  const w = world();
+  for (const c of listContainers(w, NOW, DEMO_HOST_LOCAL)) {
+    const s = statsFor(w, NOW, findContainer(w, DEMO_HOST_LOCAL, c.id)!);
+    assert.equal(s.stopped, c.state === "exited", c.name);
+  }
+});

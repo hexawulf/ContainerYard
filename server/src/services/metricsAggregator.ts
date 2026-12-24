@@ -385,7 +385,8 @@ export class MetricsAggregatorService {
     const accumulator = this.metricsAccumulators.get(key)!;
     accumulator.containerName = container.name;
     accumulator.cpuSamples.push(stats.cpuPercent);
-    accumulator.memorySamples.push(stats.memoryPercent);
+    // Bytes without a known limit say nothing about percent; a 0 would lower the average.
+    if (stats.memoryLimit > 0 || stats.memoryUsage <= 0) accumulator.memorySamples.push(stats.memoryPercent);
     accumulator.memoryBytesSamples.push(stats.memoryUsage);
     accumulator.networkRxDelta += computeCounterDelta(prev?.networkRx, currRx);
     accumulator.networkTxDelta += computeCounterDelta(prev?.networkTx, currTx);
@@ -453,7 +454,7 @@ export class MetricsAggregatorService {
           const avgCpu = this.average(accumulator.cpuSamples);
           const maxCpu = Math.max(...accumulator.cpuSamples);
           const avgMemory = this.average(accumulator.memorySamples);
-          const maxMemory = Math.max(...accumulator.memorySamples);
+          const maxMemory = Math.max(0, ...accumulator.memorySamples);
           const avgMemoryBytes = this.average(accumulator.memoryBytesSamples);
           const maxMemoryBytes = Math.max(...accumulator.memoryBytesSamples);
 

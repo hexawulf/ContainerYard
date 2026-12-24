@@ -132,6 +132,7 @@ export function statsFor(world: DemoWorld, now: number, c: DemoContainer): Norma
     netRx: Math.round(sinceStart * 48000 + Math.sin(sinceStart / 9) * 160000 + 3e7),
     netTx: Math.round(sinceStart * 91000 + Math.cos(sinceStart / 7) * 210000 + 5e7),
     ts: new Date(now).toISOString(),
+    stopped: !running && !paused,
   };
 }
 
