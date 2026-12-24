@@ -225,6 +225,7 @@ export async function createApp() {
         log("Failed to flush metrics during shutdown", "error", error);
       }
       alertWorker.stop();
+      await alertWorker.flush(3000);
       metricsAggregator.stop();
       dockerEventsHub.stop();
       if (restartPruneTimer) clearInterval(restartPruneTimer);
