@@ -193,6 +193,7 @@ export function TimelineStrip({ samples, events = [], onPick }: TimelineStripPro
       <div className="grid h-full grid-cols-3 divide-x">
         {graphs.map((graph) => {
           const index = active ?? last;
+          const top = `max ${graph.format(graph.max).replace(".0", "")}`;
           const plot = (
             <>
               <span className="absolute inset-x-0 top-0 border-t border-dashed border-border" />
@@ -220,7 +221,7 @@ export function TimelineStrip({ samples, events = [], onPick }: TimelineStripPro
                 />
               )}
               <span className="pointer-events-none absolute left-0 top-0.5 rounded-sm bg-card/80 px-0.5 font-mono text-[10px] leading-3 text-muted-foreground">
-                {active === null ? `max ${graph.format(graph.max).replace(".0", "")}` : clock(times[active])}
+                {active === null ? top : clock(times[active])}
               </span>
             </>
           );
@@ -249,7 +250,7 @@ export function TimelineStrip({ samples, events = [], onPick }: TimelineStripPro
                   type="button"
                   {...shared}
                   className={`${shared.className} cursor-crosshair hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
-                  aria-label={`${graph.title} ${text(graph, index)} at ${clock(times[index])}. Open the logs at this time. The arrow keys choose another time.`}
+                  aria-label={`${graph.title} ${text(graph, index)} at ${clock(times[index])}, ${top}. Open the logs at this time. The arrow keys choose another time.`}
                   onKeyDown={(event) => onKeyDown(event, graph)}
                   onBlur={() => setActiveTime(null)}
                   onClick={(event) => {
@@ -264,7 +265,7 @@ export function TimelineStrip({ samples, events = [], onPick }: TimelineStripPro
                 <div
                   {...shared}
                   role="img"
-                  aria-label={`${graph.title}: ${text(graph, last)} at ${clock(times[last])}`}
+                  aria-label={`${graph.title}: ${text(graph, last)} at ${clock(times[last])}, ${top}`}
                 >
                   {plot}
                 </div>
