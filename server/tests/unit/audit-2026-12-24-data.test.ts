@@ -1,0 +1,78 @@
+/** Findings of the audit of 2026-12-24 in logging, the audit log and stored data. */
+import "./_testEnv";
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import type { Request } from "express";
+import type { ContainerStats, ContainerSummary } from "../../src/models/containers";
+import type { HourlyMetricsRow, MetricsAggregatorDeps } from "../../src/services/metricsAggregator";
+import { appAs, listen, withPatched } from "./_http";
+
+async function db() {
+  const { prisma } = await import("../../src/db/client");
+  assert.ok(prisma);
+  return prisma;
+}
+
+/** Everything written to the console while `fn` runs. */
+async function consoleText(fn: () => unknown): Promise<string> {
+  const lines: string[] = [];
+  const write = (...args: unknown[]) => lines.push(args.map(String).join(" "));
+  await withPatched(console, { log: write, warn: write, error: write }, async () => {
+    await fn();
+  });
+  return lines.join("\n");
+}
+
+const requestOf = (id: string) => ({ ip: "127.0.0.1", session: { user: { id, email: `${id}@example.invalid`, role: "VIEWER" } } }) as unknown as Request;
+
+describe("log lines", () => {
+  test("INJECTION-002: a long word without a URL costs no time", async () => {
+    const { scrubUrlCredentials } = await import("../../src/lib/scrubUrl");
+    const started = performance.now();
+    scrubUrlCredentials("a".repeat(100_000));
+    assert.ok(performance.now() - started < 500, `${Math.round(performance.now() - started)} ms`);
+    assert.equal(scrubUrlCredentials("to redis://:pw@redis:6379 and https://u:p@h/x"), "to redis://redis:6379 and https://h/x");
+    assert.equal(scrubUrlCredentials("1https://u:p@h _redis://:pw@redis"), "1https://h _redis://redis");
+  });
+
+});
+
+/** verifyFirebaseLogin with a token checker that accepts everything. */
+async function googleVerifier() {
+  const { verifyFirebaseLogin } = await import("../../src/services/firebaseAuth");
+  const env = {
+    FIREBASE_ENABLED: "true",
+    FIREBASE_PROJECT_ID: "p",
+    FIREBASE_CLIENT_API_KEY: "public",
+    FIREBASE_CLIENT_AUTH_DOMAIN: "p.firebaseapp.com",
+    FIREBASE_CLIENT_APP_ID: "1:1:web:1",
+    FIREBASE_ALLOWED_EMAILS: "admin@example.invalid",
+  } as unknown as NodeJS.ProcessEnv;
+  const verifyGoogleToken = (email: string) =>
+    verifyFirebaseLogin("token", env, (async () => ({
+      email,
+      email_verified: true,
+      uid: "u",
+      firebase: { sign_in_provider: "google.com" },
+    })) as never);
+  return { verifyGoogleToken };
+}
+
+describe("hourly metrics", () => {
+  const container = { id: "c1", hostId: "local", name: "web", state: "running" } as ContainerSummary;
+  const sample = { cpuPercent: 10, memoryPercent: 5, memoryUsage: 1000, networkRx: 0, networkTx: 0, blockRead: 0, blockWrite: 0 } as ContainerStats;
+
+  async function aggregator(save: (row: HourlyMetricsRow) => Promise<void>, stats: () => ContainerStats, now: () => Date) {
+    const { MetricsAggregatorService } = await import("../../src/services/metricsAggregator");
+    const deps = {
+      listHosts: () => [{ id: "local" }],
+      getHost: () => ({ id: "local", provider: "DOCKER" }),
+      listDockerContainers: async () => [container],
+      getDockerContainerStats: async () => stats(),
+      getCadvisorService: () => null,
+      saveHourlyRow: save,
+    } as unknown as MetricsAggregatorDeps;
+    return new MetricsAggregatorService(deps, { now });
+  }
+
+});
