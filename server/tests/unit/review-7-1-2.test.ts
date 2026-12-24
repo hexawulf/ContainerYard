@@ -198,13 +198,21 @@ function busyHost(t: TestContext, count: number, durationMinutes: number) {
   t.mock.method(globalThis, "setTimeout", (fn: () => void, ms = 0, ...rest: unknown[]) => real(fn, ms / 100, ...rest));
   const world = setup();
   const { w } = world;
+  // The clock moves during a check, as fast as the timers.
+  let base = w.now - performance.now() * 100;
+  Object.defineProperty(w, "now", {
+    get: () => base + performance.now() * 100,
+    set: (value: number) => {
+      base = value - performance.now() * 100;
+    },
+  });
   w.containers.local = Array.from({ length: count }, (_, i) => container({ id: `c${i}`, name: `n${i}` }));
   w.rules = [rule({ conditionType: "cpu_percent", operator: ">", threshold: "80", durationMinutes })];
   const answer = { cpuPercent: 99, memoryPercent: 0, memoryUsage: 0, memoryLimit: 0 } as ContainerStats;
   /** Containers in `stuck` answer long after the check is over. */
-  const answersAfter = (stuck: (id: string) => boolean) => {
+  const answersAfter = (stuck: (id: string) => boolean, usual = 50) => {
     w.stats = async (_host, id) => {
-      await new Promise((r) => real(r, stuck(id) ? 600 : 50));
+      await new Promise((r) => real(r, stuck(id) ? 600 : usual));
       return answer;
     };
   };
@@ -232,4 +240,10 @@ test("containers that never answer in time do not keep the others from their tur
   const { answersAfter, checkUntil } = busyHost(t, 25, 0);
   answersAfter((id) => ["c0", "c1", "c2", "c3", "c4"].includes(id));
   assert.equal(await checkUntil(20, 6), 20);
+});
+
+test("containers that the end of a check cuts off are first in the next one", async (t) => {
+  const { answersAfter, checkUntil } = busyHost(t, 25, 0);
+  answersAfter(() => false, 125); // ten are read, five are cut off, ten wait: always the same five
+  assert.equal(await checkUntil(25, 6), 25);
 });
