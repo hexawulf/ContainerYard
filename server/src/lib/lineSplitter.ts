@@ -13,9 +13,9 @@ export class LineSplitter {
     const lines = text.split("\n");
     lines[0] = this.partial + lines[0];
     this.partial = lines.pop() ?? "";
-    if (this.partial.length >= MAX_LIVE_LINE) {
-      lines.push(this.partial);
-      this.partial = "";
+    while (this.partial.length >= MAX_LIVE_LINE) {
+      lines.push(this.partial.slice(0, MAX_LIVE_LINE));
+      this.partial = this.partial.slice(MAX_LIVE_LINE);
     }
     return lines;
   }
