@@ -5,9 +5,11 @@ import { z, ZodError } from "zod";
 import { prisma } from "../db/client";
 import { env } from "../config/env";
 import { HttpError } from "../lib/httpError";
+import { comparePassword } from "../lib/passwordGate";
 import {
   invalidateUserSessionCache,
   loginRateLimiter,
+  loginNetworkRateLimiter,
   passwordChangeRateLimiter,
   requireAuth,
 } from "../middleware/auth";
@@ -63,7 +65,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     return res.json({ firebase: getFirebasePublicConfig(getEnv()) });
   });
 
-  router.post("/login", rateLimitMiddleware, async (req, res, next) => {
+  router.post("/login", rateLimitMiddleware, loginNetworkRateLimiter, async (req, res, next) => {
     try {
       const { email, password } = loginSchema.parse(req.body);
 
@@ -75,7 +77,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
       const user =
         (await prisma.user.findUnique({ where: { email: normalizedEmail } })) ??
         (normalizedEmail !== email ? await prisma.user.findUnique({ where: { email } }) : null);
-      const passwordMatch = await bcrypt.compare(password, user ? user.password : await getDummyHash());
+      const passwordMatch = await comparePassword(password, user ? user.password : await getDummyHash());
       if (!user || !passwordMatch) {
         await recordAudit(req, { action: "auth.login", outcome: "failure", target: email.slice(0, 254) });
         return res.status(401).json({ message: "Invalid credentials" });
@@ -114,7 +116,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     }
   });
 
-  router.post("/firebase-login", rateLimitMiddleware, async (req, res, next) => {
+  router.post("/firebase-login", rateLimitMiddleware, loginNetworkRateLimiter, async (req, res, next) => {
     try {
       const parsed = firebaseLoginSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -256,7 +258,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
           return res.status(401).json({ message: "Authentication required" });
         }
 
-        const currentMatches = await bcrypt.compare(currentPassword, user.password);
+        const currentMatches = await comparePassword(currentPassword, user.password);
         if (!currentMatches) {
           await recordAudit(req, {
             action: "auth.password_change",

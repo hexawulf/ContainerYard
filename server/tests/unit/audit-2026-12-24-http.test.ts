@@ -2,10 +2,15 @@
 import "./_testEnv";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import zlib from "node:zlib";
-import express from "express";
+import express, { type Request } from "express";
 import { createExpressErrorHandler } from "../../src/lib/httpError";
-import { listen } from "./_http";
+import type { FollowContext } from "../../src/routes/hostLogShared";
+import { appAs, listen, until, withPatched } from "./_http";
 
 describe("request pipeline", () => {
   async function pipelineApp(csrfToken = "t") {
@@ -54,3 +59,52 @@ describe("request pipeline", () => {
     assert.equal(last.status, 429);
   });
 });
+
+async function db() {
+  const { prisma } = await import("../../src/db/client");
+  assert.ok(prisma);
+  return prisma;
+}
+
+describe("sign-in", () => {
+  /** The real auth router and limiters behind a proxy header, without accounts. */
+  async function authApp(session: () => Record<string, unknown> = () => ({})) {
+    const { createAuthRouter } = await import("../../src/routes/auth");
+    const app = express();
+    app.set("trust proxy", 1);
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      Object.assign(req, { session: session() });
+      next();
+    });
+    app.use("/api/auth", createAuthRouter());
+    app.use(createExpressErrorHandler());
+    return listen(app);
+  }
+
+  test("AUTHN-001: a login flood from one IPv6 /48 is cut off", async () => {
+    const prisma = await db();
+    const url = await authApp();
+    await withPatched(prisma.user, { findUnique: async () => null }, () =>
+      withPatched(prisma.auditLog, { create: async () => ({}) }, async () => {
+        const answers = await Promise.all(
+          Array.from({ length: 60 }, async (_, i) => {
+            const res = await fetch(`${url}/api/auth/login`, {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-forwarded-for": `2001:db8:7:${i.toString(16)}::1` },
+              body: JSON.stringify({ email: "a@example.invalid", password: "wrong-password" }),
+            });
+            await res.text();
+            return res.status;
+          }),
+        );
+        const count = (status: number) => answers.filter((s) => s === status).length;
+        assert.equal(count(429), 10, "the /48 has a limit of 50");
+        assert.ok(count(503) > 0, "more than a few at once are told to wait");
+        assert.ok(count(401) >= 2 && count(401) <= 25, `only a few reach bcrypt, got ${count(401)}`);
+      }),
+    );
+  });
+
+});
+

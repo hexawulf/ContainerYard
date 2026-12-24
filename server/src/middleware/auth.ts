@@ -7,7 +7,7 @@ import { env } from "../config/env";
 import { TtlCache } from "../lib/ttlCache";
 import { getFirebaseAllowedEmails, isFirebaseEnabled } from "../services/firebaseAuth";
 import { isAuthDisabled } from "../lib/authDisabled";
-import { rateLimitKey } from "../lib/rateLimitKey";
+import { rateLimitKey, rateLimitNetworkKey, rateLimitUserKey } from "../lib/rateLimitKey";
 
 const USER_SESSION_CACHE_TTL_MS = 2_000;
 const userSessionCache = new TtlCache({
@@ -54,6 +54,20 @@ export const loginRateLimiter = rateLimit({
   keyGenerator: rateLimitKey,
   max: 10,
   standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { message: "Too many login attempts. Please try again later." },
+});
+
+/**
+ * One subscriber can hold a whole IPv6 /48, that is 65,536 of the /64 networks
+ * the limiter above counts, so such a block has a limit of its own.
+ */
+export const loginNetworkRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  keyGenerator: (req) => rateLimitNetworkKey(req) ?? "none",
+  skip: (req) => rateLimitNetworkKey(req) === null,
+  max: 50,
+  standardHeaders: false,
   legacyHeaders: false,
   message: { message: "Too many login attempts. Please try again later." },
 });

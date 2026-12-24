@@ -1,4 +1,6 @@
 import type { Request } from "express";
+// Loads the session types (req.session.user).
+import type {} from "../middleware/auth";
 
 /**
  * Rate-limit bucket for a client address. IPv4 (and IPv4-mapped IPv6) keys on
@@ -23,6 +25,18 @@ export function rateLimitKeyForIp(ip: string | undefined | null): string {
   return `${prefix.join(":")}::/64`;
 }
 
+/** The IPv6 /48 a client address belongs to, or null for IPv4 and unknown addresses. */
+export function rateLimitNetworkKey(req: Request): string | null {
+  const key = rateLimitKeyForIp(req.ip);
+  return key.endsWith("::/64") ? `${key.split(":").slice(0, 3).join(":")}::/48` : null;
+}
+
 export function rateLimitKey(req: Request): string {
   return rateLimitKeyForIp(req.ip);
+}
+
+/** One counter per account; several people behind one address must not use up each other's requests. */
+export function rateLimitUserKey(req: Request): string {
+  const id = req.session?.user?.id;
+  return id ? `user:${id}` : rateLimitKey(req);
 }
