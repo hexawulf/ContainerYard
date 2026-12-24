@@ -1,8 +1,9 @@
-import { errorMessage } from "../lib/httpError";
+import { errorMessage, publicErrorText } from "../lib/httpError";
+import { logReadSlot } from "../lib/logReadSlots";
 import { Router, type RequestHandler } from "express";
 import { log } from "../../vite";
 import { getHost } from "../config/hosts";
-import { listContainers as listDockerContainers, performBulkAction, getContainerLogs } from "../services/docker";
+import { listContainers as listDockerContainers, MAX_LOG_BYTES, performBulkAction, readContainerLogs } from "../services/docker";
 import { summaryForRole } from "../lib/redact";
 import { getCadvisorService } from "../services/cadvisor";
 import { groupContainersByStack, getStackByName } from "../models/stacks";
@@ -145,44 +146,49 @@ router.post("/:hostId/stacks/:name/action", actionRateLimiter, requireAdminStack
 });
 
 // Get stack logs (combined logs from all containers in the stack)
-router.get("/:hostId/stacks/:name/logs", async (req, res, next) => {
+router.get("/:hostId/stacks/:name/logs", logReadSlot, async (req, res, next) => {
   try {
-    if (!STACK_NAME_REGEX.test(req.params.name)) {
+    const hostId = String(req.params.hostId);
+    const stackName = String(req.params.name);
+    if (!STACK_NAME_REGEX.test(stackName)) {
       return res.status(400).json({ error: "Invalid stack name" });
     }
     const rawTail = Number(req.query.tail);
     const tail = Number.isNaN(rawTail) || rawTail <= 0 ? 500 : Math.min(rawTail, 5000);
-    const since = req.query.since;
+    const since = typeof req.query.since === "string" ? req.query.since : undefined;
     
-    const host = getHost(req.params.hostId);
+    const host = getHost(hostId);
     if (host.provider !== "DOCKER") {
       return res.status(501).json({ error: "Stack logs are only supported for Docker provider" });
     }
 
-    const containers = await getAllContainersForHost(req.params.hostId);
-    const stack = getStackByName(containers, req.params.name);
+    const containers = await getAllContainersForHost(hostId);
+    const stack = getStackByName(containers, stackName);
     
     if (!stack) {
       return res.status(404).json({ error: "Stack not found" });
     }
 
+    const shortened: string[] = [];
     // Get logs from all containers in the stack
     const containerLogs = await Promise.allSettled(
       stack.containers.map(async (container) => {
         try {
-          const logs = await getContainerLogs(host, container.id, {
+          const { content, truncated } = await readContainerLogs(host, container.id, {
             tail: Math.max(1, Math.floor(tail / stack.containers.length)),
-            since: since as string,
+            since,
+            maxBytes: Math.floor(MAX_LOG_BYTES / stack.containers.length),
           });
-          
+          if (truncated) shortened.push(container.name);
+
           // Prefix each log line with container name
-          return logs.split('\n')
+          return content.split('\n')
             .filter(line => line.trim())
             .map(line => `[${container.name}] ${line}`)
             .join('\n');
         } catch (error) {
           log(`Failed to get logs for container ${container.name}`, "error", error);
-          return `[${container.name}] Error getting logs: ${error}`;
+          return `[${container.name}] ${publicErrorText(error, "Logs are not available for this container")}`;
         }
       })
     );
@@ -206,7 +212,9 @@ router.get("/:hostId/stacks/:name/logs", async (req, res, next) => {
       .join('\n');
 
     res.setHeader('Content-Type', 'text/plain');
-    res.send(allLogs);
+    res.send(
+      shortened.length ? `(Older lines are left out, too much text: ${shortened.join(", ")})\n${allLogs}` : allLogs,
+    );
   } catch (error) {
     next(error);
   }

@@ -8,6 +8,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import type { HostConfig } from "../../config/hosts";
+import { grepFilter } from "../../lib/grepFilter";
 import { CONTAINER_REF, dockerClient, getContainerLogs } from "../docker";
 import {
   HostLogSourceError,
@@ -244,12 +245,6 @@ async function fileMeta(file: string): Promise<{ readable: boolean; size?: numbe
     }
     return { readable: false, hint: "File not found." };
   }
-}
-
-function grepFilter(pattern: string | undefined): (line: string) => boolean {
-  if (!pattern) return () => true;
-  const lower = pattern.toLowerCase();
-  return (line) => line.toLowerCase().includes(lower);
 }
 
 export interface LocalProviderOptions {

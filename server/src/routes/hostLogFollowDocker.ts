@@ -67,6 +67,7 @@ export async function followLocalDocker(ctx: FollowContext, dockerTarget: LocalD
         }
         closeStream();
       },
+      closeStream,
     );
     if (closed) {
       stopDockerStream();

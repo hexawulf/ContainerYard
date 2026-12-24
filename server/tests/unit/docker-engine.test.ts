@@ -228,7 +228,7 @@ describe("streamContainerLogs", () => {
   test("emits complete lines across split frames, filters with grep, and stops cleanly", async () => {
     const lines: string[] = [];
     const errors: Error[] = [];
-    const stop = await streamContainerLogs(host, WEB, { grep: "get" }, (l) => lines.push(l), (e) => errors.push(e));
+    const stop = await streamContainerLogs(host, WEB, { grep: "get" }, (l) => lines.push(l), (e) => errors.push(e), () => {});
 
     // Wait for the follow connection, then push one frame split in two writes.
     for (let i = 0; i < 50 && engine.followers.size === 0; i++) await new Promise((r) => setTimeout(r, 10));

@@ -5,6 +5,7 @@ import { getContainerLogs } from "../services/docker";
 import { LOCAL_HOST_ID } from "../config/hostlogs";
 import { getProvider, HostLogSourceError } from "../services/hostLogs";
 import { recordAudit } from "../services/audit";
+import { logReadSlot } from "../lib/logReadSlots";
 import { requireRole } from "../middleware/auth";
 import { spawn } from "child_process";
 import * as fs from "fs";
@@ -63,8 +64,11 @@ function safeFilenameToken(s: string): string {
   return s.replace(/[^a-zA-Z0-9_.-]/g, "_").slice(0, 64) || "hostlog";
 }
 
+/** More than the log view gets: this one is for admins, who want the whole file. */
+const MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024;
+
 // Download container or host logs
-router.get("/", requireRole("ADMIN"), async (req, res, next) => {
+router.get("/", requireRole("ADMIN"), logReadSlot, async (req, res, next) => {
   try {
     const options = parseDownloadQuery(req.query);
 
@@ -91,6 +95,7 @@ router.get("/", requireRole("ADMIN"), async (req, res, next) => {
         grep: options.grep,
         stdout: true,
         stderr: true,
+        maxBytes: MAX_DOWNLOAD_BYTES,
       });
 
       const isNdjson = options.format === "ndjson";

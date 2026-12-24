@@ -35,6 +35,11 @@ export class HttpError extends Error {
   }
 }
 
+/** Error text for a user: a message that was written for one, or the given text instead of details from Docker or the system. */
+export function publicErrorText(error: unknown, fallback: string): string {
+  return error instanceof HttpError && error.status < 500 ? error.message : fallback;
+}
+
 /** The fields ContainerYard reads from errors thrown by dockerode, fetch, Node, Prisma or itself. */
 export interface ErrorInfo {
   message: string;

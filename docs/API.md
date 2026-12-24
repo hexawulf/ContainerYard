@@ -44,6 +44,8 @@ The list below is checked against the code by `server/tests/unit/api-docs.test.t
 
 ## Container Logs
 
+Log answers hold at most 4 MB of text (32 MB for a download); the newest part is kept. A user can have four of them open at a time, more get `429`.
+
 ### `GET /api/hosts/:hostId/containers/:containerId/logs`
 
 Query parameters: `tail` (default `500`, max `5000`), `since` (ISO-8601 or Unix seconds), `grep` (literal filter), `stdout`/`stderr` (default `true`).

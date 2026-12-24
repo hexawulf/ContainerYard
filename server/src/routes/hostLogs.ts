@@ -13,6 +13,7 @@
 import { Router, type Request } from "express";
 import { isReadableAsync } from "../config/hostlogs";
 import { requireRole } from "../middleware/auth";
+import { grepFilter } from "../lib/grepFilter";
 import { isSseSessionValid } from "../lib/sseGuard";
 import { recordAudit } from "../services/audit";
 import {
@@ -22,7 +23,6 @@ import {
   type HostLogProvider,
 } from "../services/hostLogs";
 import {
-  grepFilter,
   parseLogQuery,
   unavailable,
   diffPollLines,

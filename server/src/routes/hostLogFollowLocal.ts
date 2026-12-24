@@ -1,5 +1,5 @@
 import { spawn } from "child_process";
-import readline from "readline";
+import { LineSplitter } from "../lib/lineSplitter";
 import { acquireSseStreamSlot, isClientGone, writeSse } from "../lib/sseGuard";
 import { sanitizeSseLine, type FollowContext } from "./hostLogShared";
 
@@ -33,10 +33,13 @@ export async function followLocalFile(ctx: FollowContext, localFile: string): Pr
       res.end();
     }
   };
-  const lines = readline.createInterface({ input: child.stdout });
-  lines.on("line", (line) => {
-    if (line && keep(line) && !res.writableEnded) {
-      writeSse(res, `event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
+  const splitter = new LineSplitter();
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (text: string) => {
+    for (const line of splitter.push(text)) {
+      if (line && keep(line) && !res.writableEnded) {
+        writeSse(res, `event: line\ndata: ${sanitizeSseLine(line)}\n\n`);
+      }
     }
   });
   child.on("error", (err) => {

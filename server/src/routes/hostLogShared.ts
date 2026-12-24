@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { MAX_GREP_CHARS } from "../lib/grepFilter";
 
 export const REMOTE_POLL_LINES = 200;
 const ANCHOR_LINES = 20;
@@ -10,17 +11,11 @@ export interface LogQuery {
 
 export function parseLogQuery(query: Request["query"]): LogQuery {
   const tail = query.tail ? parseInt(String(query.tail), 10) : 500;
-  const grep = query.grep ? String(query.grep).slice(0, 200) : undefined;
+  const grep = query.grep ? String(query.grep).slice(0, MAX_GREP_CHARS) : undefined;
   return {
     tail: Number.isNaN(tail) ? 500 : Math.min(Math.max(tail, 1), 5000),
     grep,
   };
-}
-
-export function grepFilter(pattern: string | undefined): (line: string) => boolean {
-  if (!pattern) return () => true;
-  const lower = pattern.toLowerCase();
-  return (line) => line.toLowerCase().includes(lower);
 }
 
 export function unavailable(res: Response, logName: string, reason: string, message: string) {

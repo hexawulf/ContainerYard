@@ -33,6 +33,7 @@ interface UseLogStreamOptions {
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
+const STABLE_AFTER_MS = 5000;
 
 export function useLogStream({
   url,
@@ -49,6 +50,7 @@ export function useLogStream({
   const batcherRef = useRef<LogBatcher | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stableTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attemptRef = useRef(0);
   const replayRef = useRef(createReplayFilter());
   const pausedRef = useRef(paused);
@@ -85,6 +87,8 @@ export function useLogStream({
     // Lines still waiting belong to the closed stream, not to the next one.
     batcherRef.current?.dispose();
     batcherRef.current = null;
+    if (stableTimerRef.current) clearTimeout(stableTimerRef.current);
+    stableTimerRef.current = null;
   }, []);
 
   const connect = useCallback(() => {
@@ -108,7 +112,10 @@ export function useLogStream({
 
     es.addEventListener("open", () => {
       if (attemptRef.current > 0) replayRef.current.reconnected();
-      attemptRef.current = 0;
+      // The log of a stopped container ends at once: only a connection that lasts starts the waiting time again.
+      stableTimerRef.current = setTimeout(() => {
+        attemptRef.current = 0;
+      }, STABLE_AFTER_MS);
       setReconnectInMs(null);
       setState("live");
     });

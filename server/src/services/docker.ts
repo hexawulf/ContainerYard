@@ -2,8 +2,10 @@ import Docker from "dockerode";
 import type { HostConfig } from "../config/hosts";
 import { parseContainerInstant, type RawDockerStats } from "../lib/parseDockerStats";
 import { mapWithConcurrency } from "../lib/concurrency";
-import { HttpError, errorInfo } from "../lib/httpError";
-import { DockerLogDemuxer, demuxDockerLogs } from "../lib/dockerDemux";
+import { HttpError, errorInfo, publicErrorText } from "../lib/httpError";
+import { DockerLogDemuxer } from "../lib/dockerDemux";
+import { grepFilter } from "../lib/grepFilter";
+import { LineSplitter } from "../lib/lineSplitter";
 import { statsCache } from "../lib/ttlCache";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import type { ContainerAction } from "@shared/schema";
@@ -334,6 +336,8 @@ export interface LogOptions {
   stdout?: boolean;
   stderr?: boolean;
   grep?: string;
+  /** Most text to return (default MAX_LOG_BYTES); the end of the log is kept. */
+  maxBytes?: number;
 }
 
 export const MAX_LOG_TAIL = 5000;
@@ -348,35 +352,54 @@ export function clampLogTail(value: unknown, fallback = 500): number {
   return Math.min(Math.max(Math.trunc(n), 1), MAX_LOG_TAIL);
 }
 
+/** Most text one log answer holds. Docker counts lines, and one line can be 16 KB. */
+export const MAX_LOG_BYTES = 4 * 1024 * 1024;
+
 export async function getContainerLogs(host: HostConfig, containerId: string, options: LogOptions = {}): Promise<string> {
+  return (await readContainerLogs(host, containerId, options)).content;
+}
+
+/** The end of a container's log; `truncated` when the start was left out because of its size. */
+export async function readContainerLogs(
+  host: HostConfig,
+  containerId: string,
+  options: LogOptions = {},
+): Promise<{ content: string; truncated: boolean }> {
   assertDockerContainerRef(containerId);
   try {
-    const { tail = 500, since, stdout = true, stderr = true } = options;
-    const client = getDockerClientForHost(host);
-    const container = client.getContainer(containerId);
-    const logOpts: Docker.ContainerLogsOptions & { follow: false } = {
+    const { tail = 500, since, stdout = true, stderr = true, maxBytes = MAX_LOG_BYTES } = options;
+    const stream = await openLogSnapshot(getDockerClientForHost(host), containerId, {
       stdout,
       stderr,
       tail: clampLogTail(tail),
       timestamps: true,
       follow: false,
+      since: parseSince(since),
+    });
+
+    const demuxer = new DockerLogDemuxer();
+    let pieces: string[] = [];
+    let size = 0;
+    let truncated = false;
+    const keep = (text: string) => {
+      pieces.push(text);
+      size += text.length;
+      if (size < 2 * maxBytes) return;
+      pieces = [pieces.join("").slice(-maxBytes)];
+      size = maxBytes;
+      truncated = true;
     };
+    for await (const chunk of stream) keep(demuxer.push(chunk as Buffer));
+    keep(demuxer.end());
 
-    const sinceEpoch = parseSince(since);
-    if (sinceEpoch !== undefined) {
-      logOpts.since = sinceEpoch;
+    let content = pieces.join("");
+    if (truncated || content.length > maxBytes) {
+      truncated = true;
+      content = content.slice(-maxBytes);
+      content = content.slice(content.indexOf("\n") + 1); // the first line is only a part
     }
-
-    const raw = await container.logs(logOpts);
-    let logs = demuxDockerLogs(raw);
-
-    if (options.grep) {
-      const pattern = options.grep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(pattern, 'i');
-      logs = logs.split('\n').filter(line => regex.test(line)).join('\n');
-    }
-
-    return logs;
+    if (options.grep) content = content.split("\n").filter(grepFilter(options.grep)).join("\n");
+    return { content, truncated };
   } catch (error: unknown) {
     if (errorInfo(error).statusCode === 404) {
       throw new HttpError(`Container ${containerId} not found`, 404);
@@ -385,12 +408,34 @@ export async function getContainerLogs(host: HostConfig, containerId: string, op
   }
 }
 
+/** container.logs() of dockerode collects the whole answer unless it follows the log; this asks for the stream. */
+function openLogSnapshot(
+  client: DockerClient,
+  containerId: string,
+  options: Docker.ContainerLogsOptions,
+): Promise<NodeJS.ReadableStream> {
+  return new Promise((resolve, reject) => {
+    client.modem.dial(
+      {
+        path: `/containers/${containerId}/logs?`,
+        method: "GET",
+        isStream: true,
+        statusCodes: { 200: true, 404: "no such container", 500: "server error" },
+        options,
+      },
+      (error: unknown, stream: unknown) => (error ? reject(error) : resolve(stream as NodeJS.ReadableStream)),
+    );
+  });
+}
+
 export async function streamContainerLogs(
   host: HostConfig,
   containerId: string,
   options: LogOptions,
   onData: (line: string) => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  /** Docker ended the log: the container stopped, restarted or was removed. */
+  onEnd: () => void,
 ): Promise<() => void> {
   assertDockerContainerRef(containerId);
   try {
@@ -406,26 +451,24 @@ export async function streamContainerLogs(
       timestamps: true,
     }) as unknown as NodeJS.ReadableStream & { destroy(): void };
 
-    const pattern = grep ? new RegExp(grep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : null;
-    
+    const keep = grepFilter(grep);
     // One demuxer per stream: frames can straddle chunk boundaries.
     const demuxer = new DockerLogDemuxer();
-    let buffer = '';
-    stream.on('data', (chunk: Buffer) => {
-      const text = demuxer.push(chunk);
-      buffer += text;
-      
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-      
-      for (const line of lines) {
-        if (line && (!pattern || pattern.test(line))) {
-          onData(line);
-        }
-      }
-    });
-
-    stream.on('error', onError);
+    const splitter = new LineSplitter();
+    const deliver = (lines: string[]) => {
+      for (const line of lines) if (line && keep(line)) onData(line);
+    };
+    stream.on("data", (chunk: Buffer) => deliver(splitter.push(demuxer.push(chunk))));
+    stream.on("error", onError);
+    let ended = false;
+    const finish = () => {
+      if (ended) return;
+      ended = true;
+      deliver([...splitter.push(demuxer.end()), ...splitter.end()]);
+      onEnd();
+    };
+    stream.on("end", finish);
+    stream.on("close", finish);
 
     return () => {
       stream.destroy();

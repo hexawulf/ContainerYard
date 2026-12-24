@@ -78,6 +78,90 @@ async function withLocalHost(fn: (audit: Array<Record<string, unknown>>) => Prom
 const post = (url: string, action: string) =>
   fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) });
 
+describe("container logs", () => {
+  test("API-002: a log answer is limited in bytes and keeps the newest lines", async () => {
+    engine.containers.get(WEB)!.logs = Array.from({ length: 700 }, (_, i) => [1, `${i} ${"x".repeat(16_000)}\n`]);
+    const { content, truncated } = await docker.readContainerLogs(host, WEB, { tail: 5000 });
+    assert.ok(content.length <= 4 * 1024 * 1024, `${content.length} characters`);
+    assert.equal(truncated, true);
+    assert.match(content, /^\d+ x/, "starts with a whole line");
+    assert.match(content, /\n699 x+\n$/);
+  });
+
+  test("API-002: one user holds at most four log answers at a time", async () => {
+    let waiting = 0;
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    intercept((req, res) => {
+      if (!req.url?.includes("/logs")) return false;
+      waiting++;
+      void gate.then(() => res.writeHead(200).end(logFrame(1, "line\n")));
+      return true;
+    });
+    await withLocalHost(async () => {
+      const url = await appFor({ id: "many", role: "VIEWER" });
+      const answers = Array.from({ length: 6 }, () => fetch(`${url}/containers/${WEB}/logs`).then((r) => r.status));
+      const first = await Promise.race([...answers, new Promise((r) => setTimeout(() => r("none refused"), 1000))]);
+      await until(() => waiting >= 4, "four reads at the engine").finally(release);
+      assert.equal(waiting, 4);
+      assert.equal(first, 429);
+      assert.deepEqual((await Promise.all(answers)).sort(), [200, 200, 200, 200, 429, 429]);
+      assert.equal((await fetch(`${url}/containers/${WEB}/logs`)).status, 200, "the slots are free again");
+    });
+  });
+
+  test("API-003: a live log hands on output without a newline in pieces", async () => {
+    const got: string[] = [];
+    const stop = await docker.streamContainerLogs(host, WEB, {}, (l) => got.push(l), () => {}, () => {});
+    await until(() => engine.followers.size === 1);
+    const [res] = Array.from(engine.followers);
+    for (let i = 0; i < 64; i++) res.write(logFrame(1, "x".repeat(16 * 1024)));
+    await until(() => got.join("").length === 1024 * 1024, "all of the megabyte arrived");
+    assert.ok(got.every((l) => l.length <= 128 * 1024));
+    stop();
+  });
+
+  test("API-007: a live log ends when Docker ends it, with the last partial line", async () => {
+    const got: string[] = [];
+    let ended = 0;
+    await docker.streamContainerLogs(host, WEB, {}, (l) => got.push(l), () => {}, () => ended++);
+    await until(() => engine.followers.size === 1);
+    Array.from(engine.followers)[0].end(logFrame(1, "last words"));
+    await until(() => ended > 0, "the end is reported");
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual([got, ended], [["last words"], 1]);
+  });
+
+  test("API-011: a long search text does not block the server", async () => {
+    engine.containers.get(WEB)!.logs = Array.from({ length: 200 }, () => [1, `${"-".repeat(16_000)}\n`]);
+    await withLocalHost(async () => {
+      const url = await appFor({ id: "grep", role: "VIEWER" });
+      const started = performance.now();
+      const res = await fetch(`${url}/containers/${WEB}/logs?tail=5000&grep=${"-".repeat(7000)}x`);
+      const { content } = (await res.json()) as { content: string };
+      assert.ok(performance.now() - started < 1500, "answers quickly");
+      assert.ok(content.length > 0, "the text is cut at 200 characters");
+    });
+  });
+
+  test("API-012: Docker's own error text does not reach the browser", async () => {
+    intercept((req, res) => {
+      if (!req.url?.includes("/logs")) return false;
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ message: "open /var/lib/docker/secret-path: permission denied" }));
+      return true;
+    });
+    await withLocalHost(async () => {
+      const url = await appFor({ id: "err", role: "VIEWER" });
+      for (const path of ["stacks/shop/logs", `containers/${WEB}/logs/stream`]) {
+        const text = await (await fetch(`${url}/${path}`)).text();
+        assert.match(text, /Logs are not available for this container/, path);
+        assert.doesNotMatch(text, /secret-path/, path);
+      }
+    });
+  });
+});
+
 describe("Docker calls", () => {
   test("LOGIC-001: a call that Docker never answers fails, also inside the metrics round", async () => {
     intercept((req) => req.url?.includes(`/containers/${WEB}/stats`) ?? false);
@@ -87,5 +171,14 @@ describe("Docker calls", () => {
     });
   });
 
+  test("API-007: a quiet live log has no time limit", async () => {
+    await withPatched(docker.DOCKER_TIMEOUT_MS ?? {}, { call: 50 }, async () => {
+      let ended = 0;
+      const stop = await docker.streamContainerLogs(host, WEB, {}, () => {}, () => ended++, () => ended++);
+      await new Promise((r) => setTimeout(r, 200));
+      assert.equal(ended, 0);
+      stop();
+    });
+  });
 });
 
