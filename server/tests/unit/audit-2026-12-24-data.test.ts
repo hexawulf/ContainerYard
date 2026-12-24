@@ -116,6 +116,51 @@ async function googleVerifier() {
 }
 
 describe("stored rows", () => {
+  test("API-006: bookmarks and saved searches have a limit per user", async () => {
+    const prisma = await db();
+    const { bookmarksRouter } = await import("../../src/routes/bookmarks");
+    const { savedSearchesRouter } = await import("../../src/routes/savedSearches");
+    const app = appAs({ id: "hoarder", role: "VIEWER" });
+    app.use("/b", bookmarksRouter);
+    app.use("/s", savedSearchesRouter);
+    const url = await listen(app);
+    const bodies = {
+      b: { hostId: "local", containerId: "abc", containerName: "web", timestamp: "2026-12-24T10:00:00Z", logLine: "x" },
+      s: { name: "n", query: "q" },
+    };
+    const post = (path: "b" | "s") =>
+      fetch(`${url}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(bodies[path]) });
+    let stored = 499;
+    let created = 0;
+    const table = { count: async () => stored, create: async () => (created++, { id: 1 }) };
+    await withPatched(prisma.logBookmark, table, () => withPatched(prisma.savedSearch, table, async () => {
+      assert.deepEqual([(await post("b")).status, (await post("s")).status], [201, 201]);
+      stored = 500;
+      assert.deepEqual([(await post("b")).status, (await post("s")).status], [409, 409]);
+      assert.equal(created, 2);
+      const more = await Promise.all(Array.from({ length: 40 }, () => post("s").then((r) => r.status)));
+      assert.ok(more.includes(429), "many at once are refused");
+    }));
+  });
+
+  test("AUTHZ-003: only an admin sees who acknowledged an alert", async () => {
+    const prisma = await db();
+    const { alertHistoryRouter } = await import("../../src/routes/alertHistory");
+    const rows = [{ id: 1, acknowledgedBy: "admin@example.invalid" }, { id: 2, acknowledgedBy: null }];
+    await withPatched(prisma.alertHistory, { findMany: async () => rows }, async () => {
+      const read = async (role: "ADMIN" | "VIEWER") => {
+        const app = appAs({ id: role, role });
+        app.use("/history", alertHistoryRouter);
+        app.use(alertHistoryRouter);
+        const url = await listen(app);
+        const res = await fetch(`${url}/history`);
+        return ((await res.json()) as typeof rows).map((r) => r.acknowledgedBy);
+      };
+      assert.deepEqual(await read("VIEWER"), ["[hidden]", null]);
+      assert.deepEqual(await read("ADMIN"), ["admin@example.invalid", null]);
+    });
+  });
+
   test("LOGIC-012: the clean-up keeps an alert that still fires", async () => {
     const prisma = await db();
     const { pruneMonitoring } = await import("../../src/services/retention");

@@ -89,7 +89,7 @@ Combined logs of every container in a stack. Query: `tail` (default `500`, max `
 
 - **Notification channels:** `GET /api/alerts/channels` · `POST /api/alerts/channels` · `GET /api/alerts/channels/:id` · `PATCH /api/alerts/channels/:id` · `DELETE /api/alerts/channels/:id` · `POST /api/alerts/channels/:id/test` (rate-limited 10/min). Types are `webhook` and `ntfy` only (the old `email`/`browser` types are rejected with 400; rows that still hold them answer 400 on test). Channel configs are redacted for non-admins; webhook and ntfy URLs are validated against internal/metadata addresses, and ntfy configs need a `topic`. An ntfy message is sent as JSON to the server's root URL; `title`, `priority` (1 to 5, or ntfy's names), `tags` and `headers` in the config are optional.
 - **Alert rules:** `GET /api/alerts/rules` · `POST /api/alerts/rules` · `GET /api/alerts/rules/:id` · `PATCH /api/alerts/rules/:id` · `DELETE /api/alerts/rules/:id`. Condition types: `container_status`, `unhealthy`, `restart_count`, `cpu_percent`, `memory_percent`, `log_pattern`. `containerFilter` must be a JSON object with optional `names`, `images` and `labels` keys — anything else is rejected with 400 and matches nothing in the worker. `durationMinutes` is the time a CPU or memory condition must hold, and the window that restarts are counted in. A `log_pattern` rule fires when a new log line contains the threshold text; its operator is not used.
-- **Alert history:** `GET /api/alerts/history?limit=100` · `POST /api/alerts/history/:id/acknowledge` · `DELETE /api/alerts/history?days=30` (prune old rows). Rows carry `acknowledgedAt`/`acknowledgedBy` and `resolvedAt` (set when the rule stops triggering or the container is removed; the worker sends one resolved notification) and `hostId` (null on rows from before 7.0).
+- **Alert history:** `GET /api/alerts/history?limit=100` · `POST /api/alerts/history/:id/acknowledge` · `DELETE /api/alerts/history?days=30` (prune old rows; alerts that still fire stay). Rows carry `acknowledgedAt`/`acknowledgedBy` (the e-mail address, `[hidden]` for non-admins) and `resolvedAt` (set when the rule stops triggering or the container is removed; the worker sends one resolved notification) and `hostId` (null on rows from before 7.0).
 
 Reading alerts is open to any signed-in user; changing them requires `ADMIN`. Every change (and every refused attempt, rate-limited per user) is written to the audit log.
 
@@ -97,6 +97,7 @@ Reading alerts is open to any signed-in user; changing them requires `ADMIN`. Ev
 
 - `GET /api/bookmarks?containerId=…` · `POST /api/bookmarks` `{ containerId, timestamp, note?, filters? }` · `DELETE /api/bookmarks/:id`
 - `GET /api/saved-searches` · `POST /api/saved-searches` · `DELETE /api/saved-searches/:id`
+- A user can keep 500 bookmarks and 500 saved searches (`409` after that) and create 30 per minute.
 
 All per-user; one user cannot read or delete another user's rows.
 

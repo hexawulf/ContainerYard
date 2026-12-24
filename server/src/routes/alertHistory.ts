@@ -18,7 +18,7 @@ router.get("/history", async (req, res, next) => {
       orderBy: { createdAt: "desc" },
       take: limit,
     });
-    res.json(history);
+    res.json(history.map((row) => alertHistoryForRole(row, req.session.user?.role)));
   } catch (error) {
     next(error);
   }

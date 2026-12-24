@@ -10,6 +10,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../db/client";
+import { MAX_ROWS_PER_USER, userWriteLimiter } from "../lib/userRows";
 
 const router = Router();
 
@@ -30,7 +31,7 @@ router.get("/", async (req, res, next) => {
       await prisma!.savedSearch.findMany({
         where: { userId: req.session.user!.id },
         orderBy: { createdAt: "desc" },
-        take: 500,
+        take: MAX_ROWS_PER_USER,
       }),
     );
   } catch (error) {
@@ -38,11 +39,14 @@ router.get("/", async (req, res, next) => {
   }
 });
 
-router.post("/", async (req, res, next) => {
+router.post("/", userWriteLimiter, async (req, res, next) => {
   try {
     const parsed = createSchema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: "Invalid saved search", issues: z.flattenError(parsed.error) });
+    }
+    if ((await prisma!.savedSearch.count({ where: { userId: req.session.user!.id } })) >= MAX_ROWS_PER_USER) {
+      return res.status(409).json({ error: `You have ${MAX_ROWS_PER_USER} saved searches. Delete some first.` });
     }
     const saved = await prisma!.savedSearch.create({
       data: {
