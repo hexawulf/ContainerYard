@@ -3,6 +3,7 @@ import { restartTracker } from "./restartTracker";
 import { prisma } from "../db/client";
 import { getHost } from "../config/hosts";
 import type { HostConfig } from "../config/hosts";
+import { isSafeLabel } from "../lib/redact";
 import { log } from "../../vite";
 
 /**
@@ -67,15 +68,24 @@ const MAX_BACKOFF_MS = 30_000;
 
 /** Longest events line that is parsed. Docker's own lines are a few kilobytes: mostly the labels. */
 const MAX_EVENT_LINE = 256 * 1024;
-const MAX_ATTRIBUTES = 100;
-const MAX_ATTRIBUTE_VALUE = 1024;
+const MAX_ATTRIBUTE_VALUE = 255;
+/** Rows kept per host, besides the limit of 30 days, and rows stored per host and hour. */
+const MAX_EVENT_ROWS = 50_000;
+const MAX_EVENTS_PER_HOUR = 5000;
 
-/** Event attributes are the container's labels, so their number and size are up to the image. */
-function boundedAttributes(attributes: Record<string, unknown>): Record<string, string> {
+const KEPT_ATTRIBUTES = new Set(["name", "image", "exitCode", "signal"]);
+
+/**
+ * The attributes of an event that are stored. Docker adds all labels of the
+ * container, up to the image in number and size, so only those that say what
+ * the container is are kept.
+ */
+function keptAttributes(attributes: Record<string, unknown>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(attributes)
-      .slice(0, MAX_ATTRIBUTES)
-      .map(([key, value]) => [key.slice(0, 255), String(value).slice(0, MAX_ATTRIBUTE_VALUE)]),
+      .filter(([key]) => KEPT_ATTRIBUTES.has(key) || (isSafeLabel(key) && key.length <= 100))
+      .slice(0, 30)
+      .map(([key, value]) => [key, String(value).slice(0, MAX_ATTRIBUTE_VALUE)]),
   );
 }
 
@@ -173,6 +183,8 @@ interface HostStream {
   skipLine: boolean;
   /** Containers seen as "create" and not started yet: their first start is not a restart. */
   fresh: Set<string>;
+  /** Rows written in the current hour. */
+  stored: { hour: number; count: number };
 }
 
 export class DockerEventsHub {
@@ -221,6 +233,7 @@ export class DockerEventsHub {
         buffer: "",
         skipLine: false,
         fresh: new Set(),
+        stored: { hour: 0, count: 0 },
       };
       this.hosts.set(hostId, entry);
     }
@@ -305,11 +318,11 @@ export class DockerEventsHub {
     const action = msg.Action;
     const containerId = eventContainerId(msg);
     if (!action || !containerId || !isTrackedAction(action)) return;
-    const attributes = boundedAttributes(msg.Actor?.Attributes ?? {});
+    const attributes = keptAttributes(msg.Actor?.Attributes ?? {});
     const row: ContainerEventRow = {
       hostId,
       containerId,
-      containerName: typeof attributes.name === "string" ? attributes.name : null,
+      containerName: attributes.name ?? null,
       action,
       attributes: Object.keys(attributes).length > 0 ? JSON.stringify(attributes) : null,
       createdAt: this.deps.now!(),
@@ -317,7 +330,7 @@ export class DockerEventsHub {
     const isRestart = this.countsAsRestart(entry, action, containerId);
     let id: number | undefined;
     try {
-      id = await this.deps.saveEvent(row);
+      if (this.mayStore(hostId, entry, row.createdAt)) id = await this.deps.saveEvent(row);
     } catch (error) {
       log(`Failed to save Docker event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
     }
@@ -333,6 +346,16 @@ export class DockerEventsHub {
       }
     }
     this.broadcast(entry, { type: "event", event: { ...row, id } });
+  }
+
+  /** A health check that flaps every second would write rows without an end; the event list still shows them live. */
+  private mayStore(hostId: string, entry: HostStream, at: Date): boolean {
+    const hour = Math.floor(at.getTime() / 3_600_000);
+    if (entry.stored.hour !== hour) entry.stored = { hour, count: 0 };
+    if (++entry.stored.count === MAX_EVENTS_PER_HOUR + 1) {
+      log(`Host ${hostId} sent more than ${MAX_EVENTS_PER_HOUR} container events in this hour; the others are not stored`, "warn");
+    }
+    return entry.stored.count <= MAX_EVENTS_PER_HOUR;
   }
 
   /**
@@ -370,11 +393,21 @@ export class DockerEventsHub {
     }, delay);
   }
 
-  /** Delete events older than the retention window (30 days). */
+  /** Delete events older than the retention window (30 days), and the oldest of a host with too many. */
   async pruneOldEvents(days = 30): Promise<void> {
     if (!prisma) return;
     const cutoff = new Date(this.deps.now!().getTime() - days * 24 * 60 * 60 * 1000);
     await prisma.containerEvent.deleteMany({ where: { createdAt: { lte: cutoff } } });
+    for (const { hostId } of await prisma.containerEvent.groupBy({ by: ["hostId"] })) {
+      const [last] = await prisma.containerEvent.findMany({
+        where: { hostId },
+        orderBy: { id: "desc" },
+        skip: MAX_EVENT_ROWS,
+        take: 1,
+        select: { id: true },
+      });
+      if (last) await prisma.containerEvent.deleteMany({ where: { hostId, id: { lte: last.id } } });
+    }
   }
 }
 

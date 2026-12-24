@@ -48,7 +48,7 @@ const SAFE_LABEL_KEYS = new Set([
 ]);
 const SAFE_LABEL_PREFIXES = ["org.opencontainers.image."];
 
-function isSafeLabel(key: string): boolean {
+export function isSafeLabel(key: string): boolean {
   return SAFE_LABEL_KEYS.has(key) || SAFE_LABEL_PREFIXES.some((p) => key.startsWith(p));
 }
 

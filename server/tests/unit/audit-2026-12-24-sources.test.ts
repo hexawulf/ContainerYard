@@ -171,4 +171,39 @@ describe("Docker events", () => {
     return saved;
   }
 
+  test("INJECTION-004: labels are not stored with every event", async () => {
+    const labels = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`x${i}`, "v".repeat(1000)]));
+    const [row] = await hub([
+      { Action: "die", Actor: { ID: "c1", Attributes: { ...labels, name: "web", image: "nginx:1", exitCode: "137", "com.docker.compose.project": "shop", "com.docker.compose.project.working_dir": "/srv/secret" } } },
+    ]);
+    assert.deepEqual(JSON.parse(row.attributes ?? ""), { name: "web", image: "nginx:1", exitCode: "137", "com.docker.compose.project": "shop" });
+  });
+
+  test("INJECTION-010: the name is found behind 200 labels", async () => {
+    const labels = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`a${i}`, "v"]));
+    const [row] = await hub([{ Action: "start", Actor: { ID: "c1", Attributes: { ...labels, name: "web" } } }]);
+    assert.equal(row.containerName, "web");
+  });
+
+  test("INJECTION-004: a flapping health check is shown live but stored at most 5,000 times per hour", async () => {
+    const flap = { Action: "health_status: unhealthy", Actor: { ID: "c1", Attributes: { name: "web" } } };
+    assert.equal((await hub(Array.from({ length: 6000 }, () => flap))).length, 5000);
+  });
+
+  test("INJECTION-004: only the newest 50,000 events of a host are kept", async () => {
+    const { prisma } = await import("../../src/db/client");
+    assert.ok(prisma);
+    const { DockerEventsHub } = await import("../../src/services/dockerEvents");
+    const deleted: unknown[] = [];
+    await withPatched(
+      prisma.containerEvent,
+      {
+        deleteMany: async (args: { where: unknown }) => void deleted.push(args.where),
+        groupBy: async () => [{ hostId: "local" }, { hostId: "nas" }],
+        findMany: async (args: { where: { hostId: string }; skip: number }) => (args.where.hostId === "local" && args.skip === 50_000 ? [{ id: 123 }] : []),
+      },
+      () => new DockerEventsHub().pruneOldEvents(),
+    );
+    assert.deepEqual(deleted.slice(1), [{ hostId: "local", id: { lte: 123 } }]);
+  });
 });
