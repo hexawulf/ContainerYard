@@ -140,6 +140,28 @@ describe("sign-in", () => {
 });
 
 describe("live streams", () => {
+  test("AUTHN-003: a stream opened by a GET with a body frees its slot when the client leaves", async () => {
+    const { followLocalFile } = await import("../../src/routes/hostLogFollowLocal");
+    const { getActiveSseStreamCount } = await import("../../src/lib/sseGuard");
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cy-audit-")), "a.log");
+    fs.writeFileSync(file, "line\n");
+    const app = appAs({ id: "body", role: "ADMIN" });
+    app.get("/", (req, res) =>
+      followLocalFile(
+        { req, res, hostId: "local", name: "a", options: { tail: 5 }, keep: () => true, heartbeatMs: 60_000, checkSseSession: async () => true } as unknown as FollowContext,
+        file,
+      ),
+    );
+    const url = await listen(app);
+    const request = http.request(url, { method: "GET", headers: { "content-type": "application/json", "content-length": 2 } });
+    request.on("error", () => undefined);
+    request.end("{}");
+    await until(() => getActiveSseStreamCount("body") === 1, "the stream is open");
+    await new Promise((r) => setTimeout(r, 50));
+    request.destroy();
+    await until(() => getActiveSseStreamCount("body") === 0, "the slot is free");
+  });
+
   test("AUTHN-004: a session store that does not answer ends the stream", async () => {
     const { sessionStillStored } = await import("../../src/lib/sseGuard");
     const req = { sessionID: "s", sessionStore: { get: () => undefined } } as unknown as Request;

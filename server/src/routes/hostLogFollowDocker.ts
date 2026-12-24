@@ -43,7 +43,7 @@ export async function followLocalDocker(ctx: FollowContext, dockerTarget: LocalD
       if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, heartbeatMs);
-  req.on("close", closeStream);
+  res.on("close", closeStream);
 
   try {
     stopDockerStream = await streamContainerLogs(

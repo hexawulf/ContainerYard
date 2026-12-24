@@ -209,7 +209,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
     // Registered before the await below: a client that goes away while the
     // Docker stream is still being opened would otherwise never be noticed,
     // leaving the heartbeat timer and the follow stream running for good.
-    req.on('close', closeStream);
+    res.on("close", closeStream);
 
     try {
       cleanup = await streamContainerLogs(

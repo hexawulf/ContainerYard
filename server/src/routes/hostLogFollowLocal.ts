@@ -57,5 +57,5 @@ export async function followLocalFile(ctx: FollowContext, localFile: string): Pr
       if (!res.writableEnded) writeSse(res, ":heartbeat\n\n");
     });
   }, heartbeatMs);
-  req.on("close", closeStream);
+  res.on("close", closeStream);
 }

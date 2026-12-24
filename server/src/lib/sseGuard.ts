@@ -38,7 +38,8 @@ export function acquireSseStreamSlot(
  * True when the client disconnected before the handler got this far. "close"
  * has fired by then, so a listener registered now would never run: the slot
  * and whatever the stream starts would be held until the process ends. Check
- * it in the same tick as the listener is registered.
+ * it in the same tick as the listener is registered, and listen on the
+ * response: a request with a body has sent its own "close" when it was read.
  */
 export function isClientGone(req: Request, res: Response): boolean {
   return res.destroyed || req.socket?.destroyed === true;

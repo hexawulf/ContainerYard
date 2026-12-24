@@ -169,7 +169,7 @@ router.get("/", requireRole("ADMIN"), async (req, res, next) => {
           }
         });
 
-        req.on("close", () => {
+        res.on("close", () => {
           tail.kill();
         });
         return;
