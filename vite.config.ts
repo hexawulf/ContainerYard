@@ -42,7 +42,9 @@ export default defineConfig(async () => {
     server: {
       fs: {
         strict: true,
-        deny: ["**/.*"],
+        // Only what the client is built from. The database and keys lie next to it.
+        allow: ["client", "shared", "node_modules"].map((dir) => path.resolve(import.meta.dirname, dir)),
+        deny: ["**/.*", "**/*.{crt,pem,key}", "**/*.db", "**/*.db-*"],
       },
     },
   };

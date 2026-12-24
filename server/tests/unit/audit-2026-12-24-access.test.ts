@@ -48,6 +48,29 @@ describe("browser and proxy", () => {
   });
 });
 
+describe("development mode", () => {
+  test("AUTHN-005: only client code is served, not what lies next to it", async (t) => {
+    const { createServer } = await import("vite");
+    const vite = await createServer({
+      configFile: path.join(root, "vite.config.ts"),
+      logLevel: "silent",
+      server: { middlewareMode: true, hmr: false, ws: false },
+      appType: "custom",
+      optimizeDeps: { noDiscovery: true, include: [] },
+      cacheDir: fs.mkdtempSync(path.join(os.tmpdir(), "cy-vite-")),
+    });
+    t.after(() => vite.close());
+    const url = await listen(vite.middlewares);
+    const status = async (file: string) => (await fetch(`${url}/@fs${path.join(root, file)}?raw`)).status;
+    assert.equal(await status("server/prisma/schema.prisma"), 403, "a file next to the database");
+    assert.equal(await status("package.json"), 403);
+    assert.equal(await status("shared/schema.ts"), 200);
+    assert.equal((await fetch(`${url}/src/lib/utils.ts`)).status, 200);
+    const deny = vite.config.server.fs.deny.join(" ");
+    for (const pattern of ["crt", "pem", "key", "*.db", "**/.*"]) assert.ok(deny.includes(pattern), pattern);
+  });
+});
+
 describe("first administrator", () => {
   /** Runs seed.js on a new database in the temp folder; returns its output and the stored accounts. */
   async function seed(env: Record<string, string>) {
