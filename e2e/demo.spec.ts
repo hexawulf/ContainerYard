@@ -463,17 +463,21 @@ test.describe("demo contract: same fields and types as the real API", () => {
     await expect(page.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({ timeout: 20000 });
     const hostIds = await page.evaluate(async () => {
       const hosts = (await (await fetch("/api/hosts")).json()) as Array<{ id: string; provider: string }>;
+      const docker = hosts.find((h) => h.provider === "DOCKER")!.id;
+      const list = (await (await fetch(`/api/hosts/${docker}/containers`)).json()) as Array<{ id: string; state: string }>;
       return {
-        docker: hosts.find((h) => h.provider === "DOCKER")!.id,
+        docker,
         cad: hosts.find((h) => h.provider === "CADVISOR_ONLY")!.id,
+        container: list.find((c) => c.state === "running")!.id,
       };
     });
     // Host ids differ between the test stack and the demo (local/edge-01 vs
     // local/nas); the contract is about fields and types, so each side uses
     // its own ids.
-    const endpointsFor = (dockerId: string, cadId: string) => [
+    const endpointsFor = (dockerId: string, cadId: string, containerId: string) => [
       "/api/hosts",
       `/api/hosts/${encodeURIComponent(dockerId)}/containers`,
+      `/api/hosts/${encodeURIComponent(dockerId)}/containers/${encodeURIComponent(containerId)}/stats`,
       `/api/hosts/${encodeURIComponent(dockerId)}/summary`,
       `/api/hosts/${encodeURIComponent(dockerId)}/stacks`,
       `/api/hosts/${encodeURIComponent(cadId)}/containers`,
@@ -491,8 +495,7 @@ test.describe("demo contract: same fields and types as the real API", () => {
       "/api/auth/me",
       "/api/health",
     ];
-    const realEndpoints = endpointsFor(hostIds.docker, hostIds.cad);
-    const demoEndpoints = endpointsFor("local", "nas");
+    const realEndpoints = endpointsFor(hostIds.docker, hostIds.cad, hostIds.container);
     const real: Record<string, unknown> = {};
     for (const ep of realEndpoints) {
       real[ep] = await page.evaluate(async (url) => {
@@ -506,6 +509,11 @@ test.describe("demo contract: same fields and types as the real API", () => {
     // in, so this page load does not use the anonymous budget either.
     await page.goto("/demo");
     await expect(page.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    const demoContainer = await page.evaluate(async () => {
+      const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ json: unknown }> }).__cyDemoFetch("/api/hosts/local/containers");
+      return (r.json as Array<{ id: string; state: string }>).find((c) => c.state === "running")!.id;
+    });
+    const demoEndpoints = endpointsFor("local", "nas", demoContainer);
     const demo: Record<string, unknown> = {};
     for (const ep of demoEndpoints) {
       demo[ep] = await page.evaluate(async (url) => {

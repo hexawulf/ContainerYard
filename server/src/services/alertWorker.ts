@@ -435,11 +435,14 @@ export class AlertWorkerService {
         log(`Error reading the log of container ${container.name}`, "error", error);
       }
     };
+    const begun = this.deps.now();
     const read = mapWithConcurrency(order, READ_CONCURRENCY, async (container) => {
       if (late) return;
-      // From here on it had its turn: one that never answers must not be first again.
-      unread.delete(container.id);
-      unread.add(container.id);
+      // With so much time left, it had its turn: one that never answers must not be first again.
+      if (this.deps.now() - begun < READ_BUDGET_MS / 2) {
+        unread.delete(container.id);
+        unread.add(container.id);
+      }
       await readOne(container);
       if (!late) unread.delete(container.id);
     });

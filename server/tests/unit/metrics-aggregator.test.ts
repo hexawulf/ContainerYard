@@ -258,4 +258,8 @@ test("a sample without a known memory limit does not lower the average percent",
   await service.collectMetrics();
   await service.aggregateAndSave();
   assert.deepEqual([saved[0].avgMemoryPercent, saved[0].maxMemoryPercent], ["40.00", "40.00"]);
+  samples.push({ memoryLimit: 0, memoryPercent: 0 }); // an hour without any known limit
+  await service.collectMetrics();
+  await service.aggregateAndSave();
+  assert.deepEqual([saved[1].avgMemoryPercent, saved[1].maxMemoryPercent], ["0.00", "0.00"]);
 });
