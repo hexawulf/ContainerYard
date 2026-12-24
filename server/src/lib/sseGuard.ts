@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { prisma } from "../db/client";
 import { isAuthDisabled } from "./authDisabled";
+import { isSessionTooOld } from "./sessionAge";
 import { getFirebaseAllowedEmails, isFirebaseEnabled } from "../services/firebaseAuth";
 
 export const MAX_SSE_STREAMS_PER_USER = 6;
@@ -68,20 +69,28 @@ export function resetSseStreamCountsForTests(): void {
   activeStreamsByUser.clear();
 }
 
+/** A store that does not answer in this time ends the stream: nobody could be signed out otherwise. */
+const SESSION_CHECK_TIMEOUT_MS = 5000;
+
 /**
  * True while the request's session still exists in the session store. Logout
  * destroys it there, and the store expires it at maxAge, but a long-lived SSE
  * request keeps its own copy of req.session, so the store must be asked.
  */
-export function sessionStillStored(req: Request): Promise<boolean> {
+export function sessionStillStored(req: Request, timeoutMs = SESSION_CHECK_TIMEOUT_MS): Promise<boolean> {
   const store = req.sessionStore;
   const sid = req.sessionID;
   if (!store || !sid) return Promise.resolve(false);
   return new Promise((resolve) => {
+    const done = (valid: boolean) => {
+      clearTimeout(timer);
+      resolve(valid);
+    };
+    const timer = setTimeout(() => resolve(false), timeoutMs);
     try {
-      store.get(sid, (err, data) => resolve(!err && Boolean(data)));
+      store.get(sid, (err, data) => done(!err && Boolean(data) && !isSessionTooOld(data!)));
     } catch {
-      resolve(false);
+      done(false);
     }
   });
 }

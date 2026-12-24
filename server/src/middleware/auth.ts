@@ -6,6 +6,7 @@ import { prisma } from "../db/client";
 import { env } from "../config/env";
 import { TtlCache } from "../lib/ttlCache";
 import { getFirebaseAllowedEmails, isFirebaseEnabled } from "../services/firebaseAuth";
+import { isSessionTooOld } from "../lib/sessionAge";
 import { isAuthDisabled } from "../lib/authDisabled";
 import { rateLimitKey, rateLimitNetworkKey, rateLimitUserKey } from "../lib/rateLimitKey";
 
@@ -131,6 +132,13 @@ export async function verifySessionUser(req: Request, res: Response): Promise<bo
     return false;
   }
 
+  if (isSessionTooOld(req.session)) {
+    await destroyRevokedSession(req, res);
+    res.status(401).json({ message: "Authentication required" });
+    return false;
+  }
+  req.session.loginAt ??= Date.now();
+
   if (!prisma) {
     res.status(503).json({ message: "Authentication service temporarily unavailable" });
     return false;
@@ -213,6 +221,8 @@ declare module "express-session" {
       role: Role;
       sessionVersion?: number;
     };
+    /** When this login happened (ms), see lib/sessionAge.ts. */
+    loginAt?: number;
     /** Per-session CSRF token (rotated at login). */
     csrfToken?: string;
   }

@@ -100,6 +100,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         sessionVersion: user.sessionVersion,
         authMethod: "password",
       };
+      req.session.loginAt = Date.now();
       req.session.csrfToken = randomBytes(24).toString("hex");
 
       const publicUser = {
@@ -184,6 +185,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         sessionVersion: user.sessionVersion,
         authMethod: "google",
       };
+      req.session.loginAt = Date.now();
       req.session.csrfToken = randomBytes(24).toString("hex");
 
       const publicUser = {
@@ -297,6 +299,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
         invalidateUserSessionCache(updated.id);
 
         const previousCsrfToken = req.session?.csrfToken;
+        const previousLoginAt = req.session?.loginAt;
         await new Promise<void>((resolve, reject) => {
           req.session.regenerate((err) => {
             if (err) {
@@ -314,6 +317,7 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
           sessionVersion: updated.sessionVersion,
           authMethod: previousAuthMethod,
         };
+        req.session.loginAt = previousLoginAt ?? Date.now();
         req.session.csrfToken = previousCsrfToken ?? randomBytes(24).toString("hex");
 
         await new Promise<void>((resolve, reject) => {

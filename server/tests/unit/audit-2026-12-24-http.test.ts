@@ -106,6 +106,27 @@ describe("sign-in", () => {
     );
   });
 
+  test("AUTHN-002: a login ends after seven days, however much it is used", async () => {
+    const prisma = await db();
+    const { sessionStillStored } = await import("../../src/lib/sseGuard");
+    const user = { id: "age", email: "age@example.invalid", role: "VIEWER", sessionVersion: 0 };
+    const day = 24 * 60 * 60 * 1000;
+    const stored: Record<string, unknown> = { user, loginAt: Date.now() - 6 * day };
+    let destroyed = 0;
+    const url = await authApp(() => Object.assign(stored, { destroy: (cb: () => void) => (destroyed++, cb()) }));
+    await withPatched(prisma.user, { findUnique: async () => user }, async () => {
+      assert.equal((await fetch(`${url}/api/auth/me`)).status, 200);
+      stored.loginAt = Date.now() - 8 * day;
+      assert.equal((await fetch(`${url}/api/auth/me`)).status, 401);
+      assert.equal(destroyed, 1);
+      delete stored.loginAt; // signed in before this version
+      assert.equal((await fetch(`${url}/api/auth/me`)).status, 200);
+      assert.ok(Date.now() - (stored.loginAt as unknown as number) < 5000);
+    });
+    const req = { sessionID: "s", sessionStore: { get: (_: string, cb: (e: null, d: unknown) => void) => cb(null, { loginAt: Date.now() - 8 * day }) } };
+    assert.equal(await sessionStillStored(req as unknown as Request), false, "an open stream ends too");
+  });
+
   test("AUTHN-006: signing out removes the cookie from the browser", async () => {
     const prisma = await db();
     const user = { id: "out", email: "out@example.invalid", role: "VIEWER", sessionVersion: 0 };
@@ -118,3 +139,11 @@ describe("sign-in", () => {
   });
 });
 
+describe("live streams", () => {
+  test("AUTHN-004: a session store that does not answer ends the stream", async () => {
+    const { sessionStillStored } = await import("../../src/lib/sseGuard");
+    const req = { sessionID: "s", sessionStore: { get: () => undefined } } as unknown as Request;
+    const answer = await Promise.race([sessionStillStored(req, 50), new Promise((r) => setTimeout(() => r("no answer"), 1000))]);
+    assert.equal(answer, false);
+  });
+});
