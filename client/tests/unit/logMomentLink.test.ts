@@ -4,7 +4,7 @@ import { buildLogMomentUrl, parseLogMomentParams } from "../../src/lib/logMoment
 
 test("buildLogMomentUrl and parseLogMomentParams round-trip host, container, timestamp, and filters", () => {
   const url = buildLogMomentUrl("https://containeryard.org/dashboard", {
-    hostId: "piapps",
+    hostId: "edge-01",
     containerId: "abc123def456",
     timestamp: "2026-12-01T14:00:00.000Z",
     filters: "ERROR timeout",
@@ -12,14 +12,14 @@ test("buildLogMomentUrl and parseLogMomentParams round-trip host, container, tim
 
   const parsed = new URL(url);
   assert.equal(parsed.pathname, "/dashboard");
-  assert.equal(parsed.searchParams.get("host"), "piapps");
+  assert.equal(parsed.searchParams.get("host"), "edge-01");
   assert.equal(parsed.searchParams.get("container"), "abc123def456");
   assert.equal(parsed.searchParams.get("timestamp"), "2026-12-01T14:00:00.000Z");
   assert.equal(parsed.searchParams.get("filters"), "ERROR timeout");
 
   const moment = parseLogMomentParams(parsed.search);
   assert.deepEqual(moment, {
-    hostId: "piapps",
+    hostId: "edge-01",
     containerId: "abc123def456",
     timestamp: "2026-12-01T14:00:00.000Z",
     filters: "ERROR timeout",

@@ -81,6 +81,9 @@ describe("Compose and Dependabot", () => {
     }
   });
 
+  test("SECRETS-002: test data names no private host", () => {
+    assert.match(read("client/tests/unit/logMomentLink.test.ts"), /hostId: "edge-01"/);
+  });
 });
 
 describe("workflows", () => {
