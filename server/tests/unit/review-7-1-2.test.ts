@@ -1,6 +1,6 @@
 /** Faults that the review of 7.1.2 found. */
 import "./_testEnv";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
@@ -15,6 +15,7 @@ import { logReadSlot } from "../../src/lib/logReadSlots";
 import { parseCadvisorContainer, effectiveMemoryLimit } from "../../src/lib/cadvisorData";
 import { requireAuth } from "../../src/middleware/auth";
 import { getCadvisorService } from "../../src/services/cadvisor";
+import type { ContainerStats } from "../../src/models/containers";
 import * as docker from "../../src/services/docker";
 import { container, remoteHost, rule, setup } from "./_alertWorker";
 import { listen, until, withPatched } from "./_http";
@@ -42,6 +43,7 @@ test("a log request that is cancelled during the session check keeps no slot", a
 
 test("a cAdvisor host whose machine address fails keeps its memory, so alerts stay as they are", async (t) => {
   let machine: "ok" | "error" | "silent" = "ok";
+  const limits: number[] = [];
   const entry = { name: PATH, aliases: ["web"], spec: { memory: { limit: 0 } }, stats: [{ timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 950 } }] };
   const base = await listen((req, res) => {
     if (!req.url?.endsWith("/machine")) return void res.end(JSON.stringify([entry]));
@@ -52,7 +54,11 @@ test("a cAdvisor host whose machine address fails keeps its memory, so alerts st
   const { w, check } = setup({ hosts: [host] });
   w.containers.edge = [container({ id: PATH, hostId: "edge", provider: "CADVISOR_ONLY" })];
   w.rules = [rule({ conditionType: "memory_percent", operator: ">", threshold: "90" })];
-  w.stats = async () => (await getCadvisorService(host)!.listContainerStats(host))[0].stats;
+  w.stats = async () => {
+    const { stats } = (await getCadvisorService(host)!.listContainerStats(host))[0];
+    limits.push(stats.memoryLimit);
+    return stats;
+  };
   await check();
   const realNow = Date.now;
   let shift = 0;
@@ -65,6 +71,17 @@ test("a cAdvisor host whose machine address fails keeps its memory, so alerts st
     assert.ok(performance.now() - before < 2000, `the check does not wait when the address is ${state}`);
   }
   assert.equal(w.sent.length, 1, w.sent.join("\n"));
+  assert.deepEqual(new Set(limits), new Set([1000]), "the known value is used all the time");
+});
+
+test("the first question for the memory of a cAdvisor host holds up an answer for a few seconds only", async () => {
+  const entry = { name: PATH, aliases: ["web"], spec: { memory: { limit: 0 } }, stats: [{ timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 950 } }] };
+  const base = await listen((req, res) => void (req.url?.endsWith("/machine") || res.end(JSON.stringify([entry]))));
+  const host = { ...remoteHost, id: "slow", cadvisorUrl: base };
+  const before = performance.now();
+  const [{ stats }] = await getCadvisorService(host)!.listContainerStats(host);
+  assert.ok(performance.now() - before < 6000);
+  assert.deepEqual([stats.memoryLimit, stats.memoryUsage], [0, 950]);
 });
 
 test("a memory rule says nothing about a container without a known limit", async () => {
@@ -75,7 +92,7 @@ test("a memory rule says nothing about a container without a known limit", async
   assert.equal(w.rows.length, 0);
 });
 
-test("a Docker answer that begins and never ends fails, also when Docker cuts the connection", async () => {
+test("a Docker answer that begins and never ends fails, also when Docker cuts the connection", async (t) => {
   const socketPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cy-review-")), "d.sock");
   let cut = false;
   const server = http.createServer((_req, res) => {
@@ -84,6 +101,10 @@ test("a Docker answer that begins and never ends fails, also when Docker cuts th
     if (cut) setTimeout(() => res.destroy(), 20);
   });
   await new Promise<void>((r) => server.listen(socketPath, r));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
   const host = { ...remoteHost, id: "stall", provider: "DOCKER" as const, docker: { socketPath } };
   await withPatched(docker.DOCKER_TIMEOUT_MS, { call: 150 }, async () => {
     for (cut of [false, true]) {
@@ -91,8 +112,6 @@ test("a Docker answer that begins and never ends fails, also when Docker cuts th
       assert.equal(await Promise.race([call, pause(2000).then(() => "still waiting")]), "failed", `cut: ${cut}`);
     }
   });
-  server.closeAllConnections();
-  server.close();
 });
 
 test("a session from before the update stays signed out when its stream ends after the sign-out", async () => {
@@ -173,23 +192,44 @@ test("log lines that were left out by size are reported", async (t) => {
   assert.ok(lines.some((l) => l.includes("4 MB")));
 });
 
-test("on a host with more containers than one check can read, every container gets its turn", async (t) => {
-  // 30 s pass for each check, and each value takes 5 s: about 30 of 100 containers per check.
+/** One check lasts 0.3 s here and not 30 s, and a value takes 0.05 s: about 30 containers per check. */
+function busyHost(t: TestContext, count: number, durationMinutes: number) {
   const real = globalThis.setTimeout;
-  const faster = (fn: () => void, ms = 0, ...rest: unknown[]) => real(fn, ms / 100, ...rest);
-  t.mock.method(globalThis, "setTimeout", faster);
-  const { w, worker } = setup();
-  w.containers.local = Array.from({ length: 100 }, (_, i) => container({ id: `c${i}`, name: `n${i}` }));
-  w.rules = [rule({ conditionType: "cpu_percent", operator: ">", threshold: "80", durationMinutes: 0 })];
-  const read = new Set<string>();
-  w.stats = async (_host, id) => {
-    read.add(id);
-    await new Promise((r) => real(r, 50));
-    return { cpuPercent: 1, memoryPercent: 0, memoryUsage: 0, memoryLimit: 0 } as Awaited<ReturnType<typeof docker.getContainerStats>>;
+  t.mock.method(globalThis, "setTimeout", (fn: () => void, ms = 0, ...rest: unknown[]) => real(fn, ms / 100, ...rest));
+  const world = setup();
+  const { w } = world;
+  w.containers.local = Array.from({ length: count }, (_, i) => container({ id: `c${i}`, name: `n${i}` }));
+  w.rules = [rule({ conditionType: "cpu_percent", operator: ">", threshold: "80", durationMinutes })];
+  const answer = { cpuPercent: 99, memoryPercent: 0, memoryUsage: 0, memoryLimit: 0 } as ContainerStats;
+  /** Containers in `stuck` answer long after the check is over. */
+  const answersAfter = (stuck: (id: string) => boolean) => {
+    w.stats = async (_host, id) => {
+      await new Promise((r) => real(r, stuck(id) ? 600 : 50));
+      return answer;
+    };
   };
-  for (let i = 0; i < 7; i++) {
-    await worker.checkAlerts();
-    w.now += 60_000;
-  }
-  assert.equal(read.size, 100);
+  answersAfter(() => false);
+  /** Checks a minute apart, until so many alerts fired or `max` checks are over. */
+  const checkUntil = async (alerts: number, max: number) => {
+    for (let i = 0; i < max && w.rows.length < alerts; i++) {
+      await world.worker.checkAlerts();
+      w.now += 60_000;
+    }
+    return w.rows.length;
+  };
+  return { answersAfter, checkUntil };
+}
+
+test("on a host with more containers than one check can read, every container gets its turn", async (t) => {
+  assert.equal(await busyHost(t, 100, 0).checkUntil(100, 9), 100);
+});
+
+test("rules with a duration also fire there", async (t) => {
+  assert.equal(await busyHost(t, 60, 5).checkUntil(60, 18), 60);
+});
+
+test("containers that never answer in time do not keep the others from their turn", async (t) => {
+  const { answersAfter, checkUntil } = busyHost(t, 25, 0);
+  answersAfter((id) => ["c0", "c1", "c2", "c3", "c4"].includes(id));
+  assert.equal(await checkUntil(20, 6), 20);
 });

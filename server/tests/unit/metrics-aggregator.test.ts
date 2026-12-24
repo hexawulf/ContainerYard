@@ -241,3 +241,21 @@ test("MetricsAggregatorService uses single bulk listContainerStats call on cAdvi
   assert.equal(singleCalls, 0);
   assert.equal(saved.length, 2);
 });
+
+test("a sample without a known memory limit does not lower the average percent", async () => {
+  const saved: HourlyMetricsRow[] = [];
+  const host: HostConfig = { id: "local", name: "Local", provider: "DOCKER", nodeLabel: "local", docker: { socketPath: "/var/run/docker.sock" } };
+  const samples = [{ memoryLimit: 0, memoryPercent: 0 }, { memoryPercent: 40 }];
+  const service = new MetricsAggregatorService({
+    listHosts: () => [{ id: host.id, name: host.name, provider: host.provider, nodeLabel: host.nodeLabel }],
+    getHost: () => host,
+    listDockerContainers: async () => [makeSummary()],
+    getDockerContainerStats: async () => makeStats(samples.shift()),
+    getCadvisorService: () => null,
+    saveHourlyRow: async (row) => void saved.push(row),
+  });
+  await service.collectMetrics();
+  await service.collectMetrics();
+  await service.aggregateAndSave();
+  assert.deepEqual([saved[0].avgMemoryPercent, saved[0].maxMemoryPercent], ["40.00", "40.00"]);
+});
