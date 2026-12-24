@@ -199,4 +199,72 @@ exit 0`);
     };
   }
 
+  test("CICD-004: only an image that was signed for its tag or for main is accepted", () => {
+    assert.ok(deploy(["7.1.1"], { running: "7.1.0" }).ok);
+    assert.ok(deploy(["7.1.1"], { running: "7.1.0", vars: { REF: "refs/tags/v7.1.1" } }).ok);
+    const other = deploy(["7.1.1"], { running: "7.1.0", vars: { REF: "refs/heads/other" } });
+    assert.ok(!other.ok);
+    assert.equal(other.started, "");
+  });
+
+  test("CICD-005: the checked digest is started, also when the tag moves in between", () => {
+    const moved = deploy(["7.1.1"], { running: "7.1.0", vars: { REPOINT: "1" } });
+    assert.ok(moved.ok, moved.text);
+    assert.equal(moved.started, `0xwulf/containeryard@${good}`);
+    assert.match(moved.text, /Set CY_TAG=7\.1\.1 in \.env/);
+    assert.doesNotMatch(deploy(["7.1.1"], { running: "7.1.0", env: "CY_TAG=7.1.1" }).text, /Set CY_TAG/);
+    assert.ok(!deploy(["7.1.1"], { running: "7.1.0", vars: { RUNS: "image-2" } }).ok);
+  });
+
+  test("CICD-006: a release with an attestation cannot be deployed as one without", () => {
+    const vars = { REF: "none" };
+    const newer = deploy(["7.1.1", "--allow-unattested"], { running: "7.1.0", vars });
+    assert.ok(!newer.ok);
+    assert.equal(newer.started, "");
+    assert.ok(deploy(["6.2.3", "--allow-unattested"], { running: "6.2.4", vars }).ok);
+    assert.ok(deploy(["7.1.1", "--attestation-outage"], { running: "7.1.0", vars }).ok);
+    assert.match(deploy(["7.1.1"], { running: "7.1.0", vars: { GHAUTH: "1" } }).text, /missing or not signed in/);
+  });
+
+  test("CICD-009: the database flag is read as Compose reads it, also without a container", () => {
+    assert.match(deploy(["7.1.1"], { running: "6.2.5", env: "CY_SKIP_DB_PUSH=1 # rollback" }).text, /remove CY_SKIP_DB_PUSH=1/);
+    assert.match(deploy(["6.2.5"], {}).text, /Add --from/);
+    assert.match(deploy(["6.2.5"], { last: "7.1.1" }).text, /set CY_SKIP_DB_PUSH=1/);
+    assert.match(deploy(["6.2.5", "--from", "7.1.1"], {}).text, /set CY_SKIP_DB_PUSH=1/);
+    const good = deploy(["7.1.1", "--from", "7.1.0"], {});
+    assert.ok(good.ok, good.text);
+    assert.equal(good.last, "7.1.1");
+    assert.doesNotMatch(good.text + good.logs, /do-not-show/);
+  });
+
+  test("CICD-010: backup and health check use the path and port of the stack", () => {
+    const run = deploy(["7.1.1"], { running: "7.1.0", env: "CY_DATABASE_URL=file:/data/prod.db?connection_limit=1\nCY_PORT=5999" });
+    assert.ok(run.ok, run.text);
+    assert.match(run.calls, /docker run .* - \/data\/prod\.db \/backup\//);
+    assert.match(run.calls, /curl .*127\.0\.0\.1:5999\/health/);
+    assert.match(deploy(["7.1.1"], { running: "7.1.0", env: "CY_DATABASE_URL=file:/other/app.db" }).text, /outside the volume/);
+  });
+
+  test("CICD-010: a file that is not a ContainerYard database is no backup", () => {
+    const dir = temp();
+    const backup = (name: string, sql: string) => {
+      const from = path.join(dir, name);
+      const db = new DatabaseSync(from);
+      db.exec(sql);
+      db.close();
+      const args = ["--no-warnings", "--input-type=module", "-", from, `${from}.bak`];
+      return spawnSync(process.execPath, args, { input: read("scripts/sqlite-backup.mjs") }).status;
+    };
+    assert.equal(backup("good.db", 'CREATE TABLE "User" (id TEXT)'), 0);
+    assert.equal(backup("empty.db", "SELECT 1"), 1);
+    assert.ok(!fs.existsSync(path.join(dir, "empty.db.bak")));
+  });
+
+  test("CICD-013: a failed start says how to go back", () => {
+    const vars = { HEALTH: "unhealthy" };
+    const patch = deploy(["7.1.1"], { running: "7.1.0", vars });
+    assert.ok(!patch.ok);
+    assert.match(patch.text, /To go back: scripts\/docker-deploy\.sh 7\.1\.0\. The database from before the deploy is in \S+app\.db\.bak-/);
+    assert.match(deploy(["7.1.1"], { running: "7.0.1", vars }).text, /set CY_SKIP_DB_PUSH=1 in \.env, then run/);
+  });
 });

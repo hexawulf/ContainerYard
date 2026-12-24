@@ -110,10 +110,15 @@ Before it backs up or changes anything, the script verifies the image's **GitHub
 gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --repo hexawulf/ContainerYard \
   --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
+  --source-ref refs/tags/v7.1.1 \
   --deny-self-hosted-runners
 ```
 
-If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys.
+A new release is signed for its tag, the Monday rebuild and a manual republish for `refs/heads/main`; the script accepts these two and no other branch. It then starts exactly the digest it checked, and compares the running container with it.
+
+If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys. It refuses that option for later releases. If GitHub's attestation service is down, `--attestation-outage` deploys without the check.
+
+After a deploy, put the version into `.env` as `CY_TAG`, so that a plain `docker compose up -d` starts the same one; the script reminds you. If the container is gone (`docker compose down`), the script takes the version that last used the database from its own note in `~/backups/containeryard`, or from `--from <X.Y.Z>`.
 
 ### Upgrading from 6.2 to 7.0, and rolling back
 
@@ -299,6 +304,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 | `PM2_APP_NAME` | No | `containeryard-api` | PM2 process name prefix for log resolution |
 | `CY_SKIP_DB_PUSH` | No | `0` | Set to `1` to skip `prisma db push` and `seed.js` in `entrypoint.sh` |
 | `CY_TAG` | No | `latest` | Docker image tag used by `docker-compose.yml` |
+| `CY_IMAGE` | No | | Full image name with digest, used instead of `CY_TAG`; the deploy script sets it for its own run |
 | `CY_BIND` | No | `127.0.0.1` | Host IP bound by `docker-compose.yml` |
 | `CY_PORT` | No | `5008` | Host port bound by `docker-compose.yml` |
 | `DOCKER_GID` | No | `113` | Host `docker` group GID passed to `group_add` |

@@ -13,7 +13,8 @@
 
 services:
   app:
-    image: 0xwulf/containeryard:${CY_TAG:-latest}
+    # scripts/docker-deploy.sh sets CY_IMAGE to the digest that it verified.
+    image: ${CY_IMAGE:-0xwulf/containeryard:${CY_TAG:-latest}}
     build:
       context: .
       dockerfile: Dockerfile
