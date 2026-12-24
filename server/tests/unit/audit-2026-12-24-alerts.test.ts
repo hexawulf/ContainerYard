@@ -19,6 +19,34 @@ async function consoleText(fn: () => Promise<unknown>): Promise<string> {
   return lines.join("\n");
 }
 
+describe("webhooks", () => {
+  test("WEB-001: a receiver that answers 101 ends the delivery", async () => {
+    const { postWebhook } = await import("../../src/lib/safeWebhook");
+    const server = net.createServer((socket) => {
+      socket.on("error", () => undefined);
+      socket.once("data", () => socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    let result = "nothing";
+    postWebhook(url, {}, {}, { timeoutMs: 1000, policy: { allowPrivate: true, allowedHosts: new Set() } }).then(
+      () => (result = "delivered"),
+      () => (result = "failed"),
+    );
+    await until(() => result !== "nothing", "an end of the delivery", 3000).finally(() => server.close());
+    assert.equal(result, "failed");
+  });
+
+  test("WEB-006: the address check covers the remaining ranges", async () => {
+    const { blockedReason } = await import("../../src/lib/safeWebhook");
+    const policy = { allowPrivate: true, allowedHosts: new Set<string>() };
+    for (const ip of ["::ffff:0:a9fe:a9fe", "2001:0:a9fe:a9fe::", "fec0::1", "192.0.0.192", "100.100.100.200", "fd20:ce::254"]) {
+      assert.ok(blockedReason(ip, policy), ip);
+    }
+    for (const ip of ["100.100.100.201", "2001:db8::1", "fd20:ce::253", "10.0.0.1"]) assert.equal(blockedReason(ip, policy), null, ip);
+  });
+});
+
 describe("alert checks", () => {
   test("LOGIC-002: a slow host neither delays the others nor keeps a rule for minutes from firing", async () => {
     const { w, worker } = setup();
