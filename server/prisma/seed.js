@@ -13,7 +13,8 @@ async function main() {
   const prisma = new PrismaClient();
 
   try {
-    const adminEmail = process.env.ADMIN_EMAIL;
+    // Sign-in looks up addresses in lower case.
+    const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     const adminPassword = process.env.ADMIN_PASSWORD;
 
     // ADMIN_PASSWORD is only needed until the first account exists, so it can
@@ -28,6 +29,12 @@ async function main() {
       throw new Error("ADMIN_EMAIL and ADMIN_PASSWORD must be set to create the bootstrap admin (User table is empty)");
     }
 
+    // The same rules as in src/config/env.ts and src/lib/placeholderSecrets.ts, which
+    // run later: by then the published example password would already be stored.
+    if (adminPassword.length < 12 || adminPassword.trim().toLowerCase().startsWith("change-me")) {
+      throw new Error("ADMIN_PASSWORD must have at least 12 characters and must not be the example value from .env.example");
+    }
+
     const hashedPassword = await bcrypt.hash(adminPassword, 12);
     await prisma.user.create({
       data: {
@@ -37,7 +44,7 @@ async function main() {
       },
     });
 
-    console.log(`Bootstrap admin user created for ${adminEmail}`);
+    console.log("Bootstrap admin user created from ADMIN_EMAIL");
   } finally {
     await prisma.$disconnect();
   }

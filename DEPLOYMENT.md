@@ -331,3 +331,7 @@ node server/prisma/seed.js
 npm run build
 pm2 startOrReload ecosystem.config.cjs && pm2 save
 ```
+
+`seed.js` stores `ADMIN_PASSWORD` only while there is no account yet; a later change in `.env`
+has no effect. Up to 7.1.1 it also accepted the example value from `.env.example`. If your first
+account was created that way, sign in and change the password (**Change password** in the page header).

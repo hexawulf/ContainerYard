@@ -89,4 +89,22 @@ describe("first administrator", () => {
     return { status: run.status, output: run.stdout + run.stderr, users };
   }
 
+  test("CRYPTO-001: the published example password is refused before it is stored", async () => {
+    const example = /^ADMIN_PASSWORD=(\S+)/m.exec(fs.readFileSync(path.join(root, ".env.example"), "utf8"));
+    assert.ok(example);
+    const { isPlaceholderSecret } = await import("../../src/lib/placeholderSecrets");
+    assert.ok(isPlaceholderSecret(example[1]), "the server refuses the same value");
+    for (const ADMIN_PASSWORD of [example[1], "short"]) {
+      const { status, users } = await seed({ ADMIN_EMAIL: "admin@example.invalid", ADMIN_PASSWORD });
+      assert.equal(status, 1);
+      assert.equal(users.length, 0);
+    }
+  });
+
+  test("AUTHN-007: the address is stored in lower case, and the log does not show it", async () => {
+    const { status, output, users } = await seed({ ADMIN_EMAIL: "Admin@Example.invalid", ADMIN_PASSWORD: "long-enough-password-1" });
+    assert.equal(status, 0, output);
+    assert.equal(users[0].email, "admin@example.invalid");
+    assert.doesNotMatch(output, /@/);
+  });
 });
