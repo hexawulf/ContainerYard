@@ -48,6 +48,10 @@ describe("image", () => {
     for (const name of ["npm", "node", "prisma"]) assert.notEqual(code(name), 0, name);
   });
 
+  test("CONTAINERS-008: the Prisma command does not ask for updates at every start", () => {
+    assert.match(read("Dockerfile"), /CHECKPOINT_DISABLE=1/);
+  });
+
 });
 
 describe("workflows", () => {

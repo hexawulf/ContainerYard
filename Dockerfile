@@ -95,8 +95,10 @@ COPY --chown=node:node docker/entrypoint.sh ./docker/entrypoint.sh
 
 RUN chmod 0755 /app/docker/entrypoint.sh
 
+# CHECKPOINT_DISABLE: the Prisma CLI asks its maker for updates at every start.
 ENV NODE_ENV=production \
-    PORT=5008
+    PORT=5008 \
+    CHECKPOINT_DISABLE=1
 
 EXPOSE 5008
 
