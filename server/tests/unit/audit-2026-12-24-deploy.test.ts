@@ -100,6 +100,40 @@ describe("workflows", () => {
     assert.match(read("Dockerfile"), /^# syntax=docker\/dockerfile:1@sha256:/);
   });
 
+  test("CICD-002: latest moves only at the end, after the image is attested and with a fresh check", () => {
+    const text = release();
+    const order = ["Start the image", "Log in to Docker Hub", "- name: Build and push", "Attest the image", "Move :X.Y and :latest"].map((step) => text.indexOf(step));
+    assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), order.join(" "));
+    assert.doesNotMatch(text, /newest_minor/);
+  });
+
+  test("CICD-002: the check compares with what the registry has now", () => {
+    const script = path.join(root, "scripts/move-tags.sh");
+    const move = (version: string, now: Record<string, string>, latest = "true") => {
+      const dir = temp();
+      for (const [tag, v] of Object.entries(now)) fs.writeFileSync(path.join(dir, tag), v);
+      stub(dir, "docker", `
+case "$*" in
+  *"imagetools create"*) echo "$*" >>"$W/moved" ;;
+  *"imagetools inspect"*) t="\${4##*:}"; if [ -f "$W/$t" ]; then v="$(cat "$W/$t")"; [ "$v" = broken ] && { echo "ERROR: 500" >&2; exit 1; }; printf '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.version":"%s"}}}}' "$v"; else echo "ERROR: $4: not found" >&2; exit 1; fi ;;
+esac`);
+      const env = { PATH: `${dir}:${process.env.PATH}`, W: dir };
+      const run = spawnSync("bash", [script, "example/app", version, `sha256:${"a".repeat(64)}`, latest], { env, encoding: "utf8" });
+      const moved = fs.existsSync(path.join(dir, "moved")) ? fs.readFileSync(path.join(dir, "moved"), "utf8") : "";
+      return { status: run.status, moved: Array.from(moved.matchAll(/(?:-t|--tag) \S+:(\S+)/g), (m) => m[1]) };
+    };
+    assert.deepEqual(move("7.1.2", { latest: "7.1.1", "7.1": "7.1.1" }), { status: 0, moved: ["7.1", "latest"] });
+    assert.deepEqual(move("7.1.1", { latest: "7.1.1", "7.1": "7.1.1" }).moved, ["7.1", "latest"], "weekly rebuild");
+    assert.deepEqual(move("7.2.0", { latest: "7.1.2" }).moved, ["7.2", "latest"], "first of its line");
+    assert.deepEqual(move("6.2.6", { latest: "7.1.2", "6.2": "6.2.5" }).moved, ["6.2"], "old line");
+    assert.deepEqual(move("7.1.0", { latest: "7.1.2", "7.1": "7.1.2" }), { status: 0, moved: [] }, "old run started again");
+    assert.deepEqual(move("7.10.0", { latest: "7.9.9", "7.10": "7.9.9" }).moved, ["7.10", "latest"]);
+    assert.deepEqual(move("7.2.0", { latest: "7.1.2" }, "false").moved, ["7.2"]);
+    assert.deepEqual(move("7.2.0-rc.1", { latest: "7.1.2" }).moved, []);
+    const broken = move("7.1.2", { latest: "broken", "7.1": "broken" });
+    assert.notEqual(broken.status, 0, "an unreadable registry is an error, not a yes");
+    assert.deepEqual(broken.moved, []);
+  });
 });
 
 describe("docker-deploy.sh", () => {

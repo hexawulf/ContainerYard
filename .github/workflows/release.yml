@@ -48,9 +48,10 @@ permissions:
   contents: read
 
 concurrency:
-  # One at a time, whatever started it: two runs at once could finish in the
-  # wrong order and leave :latest on the older version.
-  group: release
+  # One release at a time. The weekly refresh has a group of its own: GitHub
+  # keeps only one waiting run per group and would cancel a waiting release.
+  # scripts/move-tags.sh keeps :latest on the newest version if both run.
+  group: ${{ github.event_name == 'schedule' && 'release-refresh' || 'release' }}
   cancel-in-progress: false
 
 jobs:
@@ -61,9 +62,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.check.outputs.tag }}
-      ref: ${{ steps.check.outputs.ref }}
+      sha: ${{ steps.main.outputs.sha }}
       newest: ${{ steps.newest.outputs.newest }}
-      newest_minor: ${{ steps.newest.outputs.newest_minor }}
     steps:
       - name: Validate the tag name
         id: check
@@ -82,10 +82,9 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >>"$GITHUB_OUTPUT"
-          echo "ref=refs/tags/$TAG" >>"$GITHUB_OUTPUT"
 
-      # :latest and :X.Y only ever move forward. Republishing 6.2.5 after 7.0.0
-      # pushes :6.2.5 and :6.2, and leaves :latest alone.
+      # For the Docker Hub page and the "Latest" mark of the GitHub release. The
+      # image tags :latest and :X.Y are checked again when they move.
       - name: Is it the newest version?
         id: newest
         env:
@@ -93,18 +92,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          set -o pipefail
           stable=$(gh api --paginate "repos/$REPO/git/matching-refs/tags/v" --jq '.[].ref | sub("^refs/tags/"; "")' \
             | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
-          minor="${TAG%.*}."
           top=$(tail -n 1 <<<"$stable")
-          top_minor=$(awk -v p="$minor" 'index($0, p) == 1' <<<"$stable" | tail -n 1)
-          echo "tag $TAG, newest $top, newest in its minor line ${top_minor:-none}"
-          {
-            echo "newest=$([ "$TAG" = "$top" ] && echo true || echo false)"
-            echo "newest_minor=$([ "$TAG" = "$top_minor" ] && echo true || echo false)"
-          } >>"$GITHUB_OUTPUT"
+          echo "tag $TAG, newest $top"
+          echo "newest=$([ "$TAG" = "$top" ] && echo true || echo false)" >>"$GITHUB_OUTPUT"
 
       - name: Tagged commit is on main
+        id: main
         # Only reviewed code may be published: the tag must point at a commit
         # that main contains (compare status "behind" or "identical").
         env:
@@ -119,11 +115,13 @@ jobs:
             exit 1
           fi
           echo "$TAG ($sha) is on main"
+          # All later jobs check out this commit, also when the tag moves meanwhile.
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
 
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.check.outputs.ref }}
+          ref: ${{ steps.main.outputs.sha }}
           persist-credentials: false
           sparse-checkout: |
             package.json
@@ -158,7 +156,10 @@ jobs:
     needs: tag
     uses: ./.github/workflows/ci.yml
     with:
-      ref: ${{ needs.tag.outputs.ref }}
+      ref: ${{ needs.tag.outputs.sha }}
+      # Findings in the released lockfile or a test that fails now and then must
+      # not stop the rebuild that brings the security updates.
+      refresh: ${{ github.event_name == 'schedule' }}
 
   publish:
     name: Build and push (amd64, arm64)
@@ -181,7 +182,7 @@ jobs:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.tag.outputs.ref }}
+          ref: ${{ needs.tag.outputs.sha }}
           persist-credentials: false
 
       # SOURCE_DATE_EPOCH is the tagged commit's committer date so two builds of
@@ -210,12 +211,11 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: 0xwulf/containeryard
-          # pre-releases (vX.Y.Z-rc.1) get only their own tag, never :X.Y or :latest
+          # Only the version itself. :X.Y and :latest move after the attestation.
           tags: |
             type=semver,pattern={{version}},value=${{ needs.tag.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.tag.outputs.tag }},enable=${{ needs.tag.outputs.newest_minor == 'true' }}
           flavor: |
-            latest=${{ (needs.tag.outputs.newest != 'true' || (github.event_name == 'workflow_dispatch' && !inputs.latest)) && 'false' || 'auto' }}
+            latest=false
 
       # Same Dockerfile, args and cache as the real build, one platform at a
       # time, loaded into the runner's Docker so Trivy can read it. No registry credentials yet.
@@ -402,6 +402,26 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+      # From the version of this workflow: an older tag does not have the script.
+      - name: Check out the tag script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: scripts/move-tags.sh
+          sparse-checkout-cone-mode: false
+
+      # Last, so that nobody gets an image without an attestation from :latest. The
+      # script compares with the registry, not with the check at the start: a run
+      # that is started again keeps the outputs of its first attempt.
+      - name: Move :X.Y and :latest
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          LATEST: ${{ github.event_name != 'workflow_dispatch' || inputs.latest }}
+        run: .release-tools/scripts/move-tags.sh 0xwulf/containeryard "$VERSION" "$DIGEST" "$LATEST"
+
       # The page text comes from the released tag. The weekly refresh and a
       # republish of an older version would put back an outdated text.
       - name: Sync Docker Hub description
@@ -429,7 +449,7 @@ jobs:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.tag.outputs.ref }}
+          ref: ${{ needs.tag.outputs.sha }}
           persist-credentials: false
           sparse-checkout: |
             CHANGELOG.md

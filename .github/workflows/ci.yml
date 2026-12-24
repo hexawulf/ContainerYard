@@ -11,9 +11,13 @@ on:
   workflow_call:
     inputs:
       ref:
-        description: Git ref to test (release.yml passes refs/tags/vX.Y.Z)
+        description: Git ref to test (release.yml passes the commit of the tag)
         type: string
         default: ''
+      refresh:
+        description: Weekly rebuild of a released version, report npm audit and E2E results without stopping
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,6 +63,7 @@ jobs:
         run: npm run check:circular
 
       - name: Dependency audit
+        continue-on-error: ${{ inputs.refresh || false }}
         run: npm run check:audit
 
       - name: Unit tests
@@ -180,6 +185,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E suite
+        continue-on-error: ${{ inputs.refresh || false }}
         env:
           BASE_URL: http://127.0.0.1:5008
         run: npm run test:e2e:ci
