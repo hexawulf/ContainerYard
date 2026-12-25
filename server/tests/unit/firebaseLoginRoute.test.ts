@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import type { DecodedIdToken } from "firebase-admin/auth";
 import { verifyCsrf } from "../../src/middleware/csrf";
 import { createAuthRouter } from "../../src/routes/auth";

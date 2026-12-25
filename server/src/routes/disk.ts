@@ -10,7 +10,7 @@
  * socket (cAdvisor-only) answer 501. There is no endpoint that deletes volumes.
  */
 import { Router, type NextFunction, type Request, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { imageCleanupSchema } from "@shared/schema";
 import { getHost, type HostConfig } from "../config/hosts";
 import { HttpError, errorInfo } from "../lib/httpError";

@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { Router, type NextFunction, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import type { ContainerMetricsHourly } from "@prisma/client";
 import { prisma } from "../db/client";
 import { errorInfo } from "../lib/httpError";
