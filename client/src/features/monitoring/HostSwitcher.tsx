@@ -6,6 +6,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { hostLabel } from "@/lib/hostSelection";
 import type { HostSummary } from "@shared/monitoring";
 
 interface HostSwitcherProps {
@@ -44,7 +45,7 @@ export function HostSwitcher({
         <SelectContent>
            {hosts.map((host) => (
             <SelectItem key={host.id} value={host.id}>
-              {host.name} ({host.nodeLabel})
+              {hostLabel(host)}
             </SelectItem>
           ))}
         </SelectContent>

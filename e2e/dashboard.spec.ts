@@ -100,8 +100,7 @@ test.describe("Dashboard against the demo workload", () => {
 
     await rowFor(page, web.name).click();
     await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
-    // The overview card description reads "<name> • <node label>".
-    await expect(page.getByText(new RegExp(`${esc(web.name)} •`))).toBeVisible();
+    await expect(page.getByTestId("container-inspector").getByRole("heading", { name: web.name, exact: true })).toBeVisible();
   });
 
   test("a container that runs again shows its graphs before its details are read again", async ({ page }) => {
@@ -114,7 +113,9 @@ test.describe("Dashboard against the demo workload", () => {
     await page.goto("/dashboard");
     const host = await waitForDemo(page, SERVICES);
     await rowFor(page, demoByService(host, "migrate").name).click();
-    await expect(page.getByText(new RegExp(`${esc(demoByService(host, "migrate").name)} •`))).toBeVisible();
+    await expect(
+      page.getByTestId("container-inspector").getByRole("heading", { name: demoByService(host, "migrate").name, exact: true }),
+    ).toBeVisible();
     await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("timeline-not-running")).toHaveCount(0);
   });
