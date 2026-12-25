@@ -5,6 +5,45 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.3.0] - 2026-12-25
+
+### Before you update
+- **The database does not change,** and no setting is new.
+- A proxy in front of a remote cAdvisor must let `/api/v1.3/events` through. If it does not, that host works as before, without events.
+
+### Added
+- **Events of cAdvisor hosts.** Containers that start, stop or run out of memory on a remote host are now under Recent events and on the timeline, live and for 30 days, like those of a Docker host. Nothing needs to be installed there. cAdvisor sends no exit codes and no health changes, and the card says so. Out-of-memory events need two more options for the cAdvisor container, see [DEPLOYMENT.md](DEPLOYMENT.md#remote-hosts-cadvisor--dozzle).
+
+### Fixed
+- **Events that come at the same moment keep their order.** The stop of a very short container could be listed before its start.
+- **A late answer about one host** no longer changes the event status of the host that was chosen after it.
+
+## [7.2.0] - 2026-12-25
+
+### Before you update
+- **Viewers can now read two more values of a container event:** the exit code and the signal. Everything else stays hidden from them.
+- **The database does not change.** For the new Redis image, take the new `docker-compose.yml` too.
+
+### Changed
+- **The dashboard has one grid.** Summary cards, container list, inspector and events share their edges and one gap, and the list and the inspector are equally high.
+- **One inspector for the selected container** instead of an overview and a card with real-time metrics. Each value is there once: the graphs with their current values, rate and total for network and disk, the memory limit, then image, command, networks and ports. Long image digests are short on the page; a button copies the full name.
+- **Recent events are under the list at full width,** at most 8 rows, with the date when it is not today and the exit code when it is not 0. A finished Compose recreate, and a short-lived container that ended without an error, are one row that opens. Failures always stay rows of their own. Viewers see the same rows: the events API now shows them the exit code and the signal, and still hides image, labels and everything else.
+
+### Fixed
+- **Memory in the container list is in bytes,** like the summary card, and sorting by memory uses bytes too. The share of the limit is in the meter and in a tooltip.
+- **cAdvisor hosts no longer say that a container has no networks and no ports.** cAdvisor does not report them, and the page says so.
+- **"Average CPU per container"** is the name of what the first card always showed.
+- **The host list no longer shows a node twice,** as in "Edge 2 (edge2) (edge2)", and the search shows Ctrl K where the keyboard has no ⌘ key.
+- **Recent events stay when the Stacks view is open.** Until now the card said there that there were none.
+- **The selected container is up to date in the Stacks view.** Its status stayed as it was until the list was shown again. When it is removed, another one is selected.
+- **A stopped container is "exited", not "unhealthy".** Docker calls every container with a health check unhealthy once it is stopped, and the details showed that as a failure.
+- **Very long container names, images and commands** no longer make the page wider than the window.
+
+### Security
+- **The Redis image is `redis:7-bookworm`** (was `redis:7-alpine`). It is the same Redis 7.4.12 and keeps its data. The Alpine image had 13 known high findings in busybox and OpenSSL that have a fix, but no newer build. The Debian image has none with a fix; like the app image, it has some that Debian has not fixed.
+
+## [7.1.2] - 2026-12-25
+
 ### Before you update
 - **A login ends after seven days,** also when it is used every day. Until now it lived as long as it was used. A session from before the update gets its seven days at its next request.
 - **Request bodies may be 64 KB at most and may not be compressed** (415). Scripts that call the API are affected only if they compress what they send.

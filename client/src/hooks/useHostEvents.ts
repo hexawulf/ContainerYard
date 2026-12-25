@@ -3,17 +3,16 @@ import { API_BASE, ApiError, apiFetch, openEventStream } from "@/lib/api";
 
 /**
  * B4/F2: container events for one host, from the server's shared per-host
- * Docker events connection.
+ * events connection (Docker, or cAdvisor for a host without a Docker socket).
  *
- * - Hosts without a Docker socket (cAdvisor-only) get state "unsupported"
- *   and no stream: the dashboard keeps polling for them.
  * - A dropped stream reconnects with growing backoff (1s … 30s) and shows
  *   its state; while it is not "live" the dashboard polls again (the lost-
  *   stream fallback).
  * - Before each reconnect the session is probed: 401/403 means the session
  *   ended, so the hook enters "ended" and stops; a 400 from the events
- *   endpoint means the host cannot do events ("unsupported").
- * - The server reports the state of its own Docker connection. While that is
+ *   endpoint means the host cannot do events ("unsupported"), and the
+ *   dashboard keeps polling. It asks again every ten minutes.
+ * - The server reports the state of its own connection to the host. While that is
  *   down the stream is not "live", even though the browser is connected.
  * - When the stream is live again after any gap, the hook refetches the recent
  *   list and calls onResync so the consumer refetches its data.
@@ -33,19 +32,19 @@ export type EventsStreamState = "idle" | "connecting" | "live" | "reconnecting" 
 
 interface UseHostEventsOptions {
   hostId: string | null;
-  /** False for hosts without a Docker socket: no stream is opened. */
-  dockerCapable: boolean;
-  active: boolean;
+  /** False until the host is in the list of hosts: no stream is opened. */
+  hostKnown: boolean;
   onEvent?: (event: HostEventItem) => void;
   onResync?: () => void;
 }
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
-const RECENT_MAX = 50;
-const INITIAL_LIMIT = 30;
+const UNSUPPORTED_RETRY_MS = 10 * 60_000;
+/** Room for a stack of services that was recreated: 7 events each, and a group needs all of them. */
+const RECENT_MAX = 100;
 
-export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync }: UseHostEventsOptions) {
+export function useHostEvents({ hostId, hostKnown, onEvent, onResync }: UseHostEventsOptions) {
   const [state, setState] = useState<EventsStreamState>("idle");
   const [recent, setRecent] = useState<HostEventItem[]>([]);
 
@@ -54,14 +53,10 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
   const attemptRef = useRef(0);
   const gapRef = useRef(false);
   const disposedRef = useRef(false);
-  const activeRef = useRef(active);
   const hostIdRef = useRef(hostId);
   const onEventRef = useRef(onEvent);
   const onResyncRef = useRef(onResync);
 
-  useEffect(() => {
-    activeRef.current = active;
-  }, [active]);
   useEffect(() => {
     hostIdRef.current = hostId;
   }, [hostId]);
@@ -86,7 +81,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
 
   const fetchRecent = useCallback(async (id: string) => {
     try {
-      const res = await apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id)}/events?limit=${INITIAL_LIMIT}`, {
+      const res = await apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id)}/events?limit=${RECENT_MAX}`, {
         credentials: "include",
       });
       const data = (await res.json()) as HostEventItem[];
@@ -105,7 +100,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
 
   const connect = useCallback(() => {
     const id = hostIdRef.current;
-    if (!id || !activeRef.current || disposedRef.current) return;
+    if (!id || disposedRef.current) return;
 
     closeSource();
     setState(attemptRef.current === 0 ? "connecting" : "reconnecting");
@@ -145,15 +140,16 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
     es.addEventListener("error", () => {
       gapRef.current = true;
       closeSource();
-      if (!activeRef.current || disposedRef.current) return;
+      if (disposedRef.current) return;
       const id2 = hostIdRef.current;
       if (!id2) return;
       // Probe before retrying: 401/403 = session ended; 400 = this host cannot
-      // do events (no Docker socket); anything else = retry with backoff.
+      // do events (its cAdvisor refuses them); anything else = retry with backoff.
       void apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id2)}/events?limit=1`, { credentials: "include" })
         .then(() => 200, (err: unknown) => (err instanceof ApiError && typeof err.status === "number" ? err.status : 0))
         .then((status) => {
-          if (disposedRef.current || !activeRef.current) return;
+          // The answer may come after a switch to another host.
+          if (disposedRef.current || hostIdRef.current !== id2) return;
           if (status === 401 || status === 403) {
             attemptRef.current = 0;
             setState("ended");
@@ -162,6 +158,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
           if (status === 400 || status === 404) {
             attemptRef.current = 0;
             setState("unsupported");
+            retryTimerRef.current = setTimeout(() => connect(), UNSUPPORTED_RETRY_MS);
             return;
           }
           attemptRef.current += 1;
@@ -176,10 +173,10 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
 
   useEffect(() => {
     disposedRef.current = false;
-    if (!active || !hostId || !dockerCapable) {
+    if (!hostId || !hostKnown) {
       clearTimers();
       closeSource();
-      setState(dockerCapable ? "idle" : "unsupported");
+      setState("idle");
       setRecent([]);
       attemptRef.current = 0;
       return;
@@ -194,7 +191,7 @@ export function useHostEvents({ hostId, dockerCapable, active, onEvent, onResync
       clearTimers();
       closeSource();
     };
-  }, [active, hostId, dockerCapable, connect, clearTimers, closeSource, fetchRecent]);
+  }, [hostId, hostKnown, connect, clearTimers, closeSource, fetchRecent]);
 
   return { state, recent };
 }

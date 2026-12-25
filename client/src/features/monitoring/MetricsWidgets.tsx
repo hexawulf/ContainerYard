@@ -109,9 +109,9 @@ export function MetricsWidgets({ hostId, containers, hostName }: MetricsWidgetsP
         <SummaryTile label="Memory" value={memValue} loading={summaryLoading} />
         <SummaryTile label="Running" value={runningValue} loading={summaryLoading} />
       </div>
-      {/* sm+: the three direction-B summary cards. */}
-      <div className="hidden sm:grid sm:grid-cols-3 gap-4" data-testid="summary-cards" aria-busy={summaryLoading}>
-        <SummaryCard icon={Activity} label="Average CPU" value={cpuValue} sub={cpuSub} loading={summaryLoading} />
+      {/* sm+: the three direction-B summary cards. From lg they stand on the columns of the dashboard grid. */}
+      <div className="hidden gap-6 sm:grid sm:grid-cols-3 lg:col-span-3 lg:grid-cols-subgrid" data-testid="summary-cards" aria-busy={summaryLoading}>
+        <SummaryCard icon={Activity} label="Average CPU per container" value={cpuValue} sub={cpuSub} loading={summaryLoading} />
         <SummaryCard icon={HardDrive} label="Memory used" value={memValue} sub={memSub} loading={summaryLoading} />
         <SummaryCard icon={Boxes} label="Containers running" value={runningValue} sub={runningSub} loading={summaryLoading} />
       </div>

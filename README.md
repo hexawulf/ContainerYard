@@ -14,7 +14,7 @@
 
 👉 **[Try the live demo](https://containeryard.org/demo)** — the full app in your browser with made-up data.
 
-![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png)
+![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-light.png)
 
 ---
 
@@ -22,7 +22,7 @@
 
 **[Open the live demo](https://containeryard.org/demo)** and click around the real dashboard: live logs, events, alerts, stacks and metrics, all with made-up data. No account, no install — nothing is sent to a server, and every change stays in your tab and resets on reload.
 
-![Live demo dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.1/demo-dashboard-light.png)
+![Live demo dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/demo-dashboard-light.png)
 
 ---
 
@@ -30,24 +30,24 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v7.1.1)
+## ✨ Highlights (v7.3.0)
 
 | Area | Capabilities |
 |---|---|
 | **Real-Time Log Streaming** | Virtualized SSE log viewer (`@tanstack/react-virtual`) with `rAF` frame batching, 5,000-line ring buffers, debounced `grep` / `since` filters, shareable Log Moment deep links (`?host=&container=&timestamp=&filters=`), saved searches, and ADMIN-only `.log` / `.ndjson` export |
-| **Live Telemetry & Historical Metrics** | Live per-row CPU & Memory across every running container, bounded-concurrency Docker polling + single-request cAdvisor bulk polling, accurate hourly CPU/Memory/Network/Disk deltas (`24h` / `7d` / `30d` / `90d` charts, CSV/JSON export), and restart tracking — persisted in SQLite with zero external database |
+| **Live Telemetry & Historical Metrics** | Live per-row CPU & Memory across every running container, a performance timeline with real rates and event marks that opens the logs at the chosen time, bounded-concurrency Docker polling + single-request cAdvisor bulk polling, accurate hourly CPU/Memory/Network/Disk deltas (`24h` / `7d` / `30d` / `90d` charts, CSV/JSON export), and restart tracking — persisted in SQLite with zero external database |
 | **Compose Stack & Lifecycle Controls** | Automatic Compose project grouping, stack health badges, combined stack logs, and audited ADMIN bulk stack & per-container actions (`start`, `stop`, `restart`, `pause`, `unpause`, `remove`, raw `docker inspect`) |
 | **Multi-Host & Host Logs** | Local Docker Engine + environment-driven remote hosts (`CY_REMOTE_HOSTS`: cAdvisor + optional Dozzle links) and ADMIN local/remote host logs (Nginx, PM2, journald, `cy_app`) via read-only PiDeck agents with a unified host switcher |
-| **Proactive Alerting** | Alert rules (CPU, memory, status, restarts), SSRF-hardened webhooks (blocking private, link-local, metadata, NAT64, 6to4, and IPv4-compat IPv6 ranges), alert history, and session-bound acknowledgment |
+| **Proactive Alerting** | Alert rules (CPU, memory, status, restarts) with a queue per channel, so a slow receiver delays nobody else, SSRF-hardened webhooks (blocking private, link-local, metadata, NAT64, 6to4, and IPv4-compat IPv6 ranges), alert history, and session-bound acknowledgment |
 | **Security & RBAC** | `ADMIN`/`VIEWER` roles with strict VIEWER redaction, `bcrypt` cost 12, optional Firebase Google Sign-In with email allowlist, instant `sessionVersion` session revocation, synchronizer CSRF + `Origin` checks, strict CSP + `Permissions-Policy`, `SameSite=Lax` Redis sessions, and full audit log |
 | **Supply-Chain Hardening** | Digest-pinned `node:22-bookworm-slim` (no `npm`/`yarn`/`corepack` in runtime), non-root `uid 1000` under `tini`, `read_only` rootfs + `cap_drop: [ALL]`, Compose memory/PID/CPU limits, Trivy CRITICAL gate + SARIF, SBOM & SLSA provenance, weekly security rebuilds |
 | **UX & Accessibility** | Canonical teal light/dark themes (WCAG AA, zero flash on load), responsive desktop & mobile layouts, container name search (`Cmd/Ctrl+K`, `Esc`), log shortcuts (`Cmd/Ctrl+F`, `Cmd/Ctrl+L`), keyboard-accessible table rows, and About diagnostics modal |
 
-> Full version history (v3.0–v7.1) lives in [CHANGELOG.md](./CHANGELOG.md).
+> Full version history (v3.0–v7.3) lives in [CHANGELOG.md](./CHANGELOG.md).
 
 ## What 7.0 adds (see the [CHANGELOG](./CHANGELOG.md))
 
-- **Container events, live.** One shared Docker events connection per host records lifecycle events (start, stop, die, restart, pause, health status, OOM, destroy) whether or not a browser is open; the dashboard shows them in an Events card and as marks on the performance timeline, and the list refetches on events (bursts coalesced) instead of only polling.
+- **Container events, live.** One shared Docker events connection per host records lifecycle events (start, stop, die, restart, pause, health status, OOM, destroy) whether or not a browser is open; remote hosts send start, stop and OOM through cAdvisor; the dashboard shows them under Recent events and as marks on the performance timeline, puts a finished Compose recreate in one row that opens, and the list refetches on events (bursts coalesced) instead of only polling.
 - **A real Alerts page.** `/alerts` manages notification channels (SSRF-hardened webhooks, native ntfy) and rules of six types (state, unhealthy, restarts, CPU, memory, log text) with firing history and acknowledge; rules fire once, resolve once, and a rule switch turns them on and off.
 - **One log viewer everywhere.** The container log drawer and Host Logs share a single virtualized viewer: ANSI colours, severity filter, JSON line expansion, reconnecting live tail with a visible state, bookmarks and saved searches.
 - **A System page.** `/system` shows disk usage (images, containers, volumes, build cache), a guarded dangling-image clean-up with preview, and the audit log as a readable activity feed.
@@ -59,15 +59,15 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 
 | Dashboard (light) | Dashboard (dark) |
 |---|---|
-| ![Dashboard (light)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png) | ![Dashboard (dark)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-dark.png) |
+| ![Dashboard (light)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-light.png) | ![Dashboard (dark)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-dark.png) |
 
 | Live log viewer | Alerts |
 |---|---|
-| ![Live log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
+| ![Live log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
 
 | Compose stacks | Historical metrics |
 |---|---|
-| ![Compose stacks](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/stacks-light.png) | ![Historical metrics](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/historical-metrics-light.png) |
+| ![Compose stacks](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/stacks-light.png) | ![Historical metrics](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/historical-metrics-light.png) |
 
 | System page | Host logs |
 |---|---|
@@ -75,9 +75,9 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 
 | Landing page | Dashboard on phone |
 |---|---|
-| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-phone-light.png) |
+| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-phone-light.png) |
 
-Screenshots show 7.0.1 (the live demo picture 7.1.0) with synthetic demo data. Older 6.2 screenshots
+Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo data. Older 6.2 screenshots
 remain under `docs/screenshots/v6.2/`.
 
 ---
@@ -114,7 +114,7 @@ docker compose up -d
 
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
 - `docker/entrypoint.sh` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.1.1`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
+- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.3.0`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development
