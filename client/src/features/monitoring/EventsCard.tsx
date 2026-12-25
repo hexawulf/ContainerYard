@@ -37,7 +37,8 @@ function timeLabel(iso: string): string {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`;
 }
 
-const newestOf = (row: EventRow) => (row.type === "group" ? row.createdAt : row.event.createdAt);
+/** The oldest event of a row: when any has a date, it has one. */
+const oldestOf = (row: EventRow) => (row.type === "group" ? row.events[row.events.length - 1] : row.event).createdAt;
 
 /** Time, badge and text stand in columns, so that the names are below each other. */
 function Row({ time, wide, badge, children }: { time: string; wide: boolean; badge: ReactNode; children: ReactNode }) {
@@ -118,7 +119,7 @@ export function EventsCard({ events, state }: EventsCardProps) {
   // B4: on phone the card shows fewer rows so the page stays inside its 2000px budget.
   const isPhone = useIsPhone();
   const rows = useMemo(() => groupEvents(events), [events]).slice(0, isPhone ? 3 : 8);
-  const wide = rows.some((row) => timeLabel(newestOf(row)).length > 8);
+  const wide = rows.some((row) => timeLabel(oldestOf(row)).length > 8);
   const streamText = STREAM_TEXT[state];
   const empty = rows.length === 0;
   const unsupported = state === "unsupported";

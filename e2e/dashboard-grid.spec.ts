@@ -331,6 +331,18 @@ test.describe("recent events (7.2)", () => {
     expect(found.violations.map((v) => v.id)).toEqual([]);
   });
 
+  test("a group from before midnight has room for the dates of its first events", async ({ page }) => {
+    // The container was created at 23:59:58, and it is healthy at 00:00:06.
+    await page.clock.install({ time: new Date("2026-01-15T00:05:00Z") });
+    const moved = recreate.map((e) => ({ ...e, createdAt: new Date(Date.parse(e.createdAt) - Date.parse(at(5)) + Date.parse("2026-01-14T23:59:58Z")).toISOString() }));
+    await open(page, 1440, { count: 5, samples: 4, events: moved });
+    await page.getByTestId("event-group").getByRole("button").click();
+    await expect(page.getByTestId("event-row").first()).toContainText(/^00:00:06/);
+    await expect(page.getByTestId("event-row").last()).toContainText(/^Jan 14 23:59:58/);
+    const heights = await page.getByTestId("event-row").evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)));
+    expect(new Set(heights).size, `heights of the rows: ${heights}`).toBe(1);
+  });
+
   test("8 rows at most, and a date for events that are not from today", async ({ page }) => {
     await page.clock.install({ time: NOW });
     const events = Array.from({ length: 20 }, (_, i) => event(40 - i, "a", "restart", at(i < 7 ? i : 60 * 24 * (i - 5))));
