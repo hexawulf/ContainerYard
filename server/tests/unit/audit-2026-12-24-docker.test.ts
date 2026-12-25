@@ -6,6 +6,7 @@ import http from "node:http";
 import os from "node:os";
 import type { HostConfig } from "../../src/config/hosts";
 import { createExpressErrorHandler } from "../../src/lib/httpError";
+import { LineSplitter } from "../../src/lib/lineSplitter";
 import * as docker from "../../src/services/docker";
 import { logFrame, startFakeDockerEngine, type FakeContainer, type FakeEngine } from "./_fakeDockerEngine";
 import { appAs, listen, until, withPatched, type TestUser } from "./_http";
@@ -108,6 +109,15 @@ describe("container logs", () => {
       assert.deepEqual((await Promise.all(answers)).sort(), [200, 200, 200, 200, 429, 429]);
       assert.equal((await fetch(`${url}/containers/${WEB}/logs`)).status, 200, "the slots are free again");
     });
+  });
+
+  test("API-003: LineSplitter slices oversized chunks to MAX_LIVE_LINE without stranding a remainder", () => {
+    const splitter = new LineSplitter();
+    const first = splitter.push("x".repeat(112 * 1024));
+    const second = splitter.push("x".repeat(16 * 1024));
+    const all = [...first, ...second];
+    assert.deepEqual(all.map((p) => p.length), [64 * 1024, 64 * 1024]);
+    assert.deepEqual(splitter.end(), []);
   });
 
   test("API-003: a live log hands on output without a newline in pieces", async () => {
