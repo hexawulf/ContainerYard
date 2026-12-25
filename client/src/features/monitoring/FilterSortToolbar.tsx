@@ -77,9 +77,9 @@ export function FilterSortToolbar({
             setFilters((prev) => ({ ...prev, name: "" }));
           }
         }}
-        className="h-8 pl-8 pr-9 sm:pr-14 text-xs"
+        className="h-8 pl-8 pr-9 sm:pr-14 lg:max-xl:pr-9 text-xs"
       />
-      <kbd className="hidden sm:inline-flex items-center px-1 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border border-border/80 rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
+      <kbd className="hidden sm:inline-flex lg:max-xl:hidden items-center px-1 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border border-border/80 rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
         {shortcutLabel(navigator.platform)}
       </kbd>
     </div>
@@ -211,7 +211,7 @@ export function FilterSortToolbar({
 
   // Desktop/tablet: one line (C1).
   return (
-    <div className="px-3 py-2 border-b bg-muted/20" data-testid="filter-toolbar">
+    <div className="px-4 py-2 border-b bg-muted/20" data-testid="filter-toolbar">
       <div className="flex flex-nowrap items-center gap-1.5">
         {searchInput}
         {stateSelect}

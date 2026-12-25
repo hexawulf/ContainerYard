@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 import { installVisualMocks, type VisualMockOptions } from "./visualMocks";
 
@@ -64,4 +65,184 @@ test.describe("dashboard accuracy (7.2)", () => {
       await page.getByLabel("Search containers by name").blur();
     }
   });
+});
+
+const box = async (page: Page, testId: string) => {
+  const b = await page.getByTestId(testId).boundingBox();
+  if (!b) throw new Error(`${testId} is not on the page`);
+  return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
+};
+const near = (a: number, b: number, what: string) => expect(Math.abs(a - b), `${what}: ${a} and ${b}`).toBeLessThanOrEqual(1);
+
+const HOSTS: Array<[string, VisualMockOptions]> = [
+  ["5 containers", { count: 5, samples: 4 }],
+  ["13 containers", { count: 13, samples: 4 }],
+  ["13 containers on a cAdvisor-only host", { count: 13, samples: 4, provider: "CADVISOR_ONLY" }],
+];
+
+test.describe("dashboard grid (7.2)", () => {
+  for (const [name, options] of HOSTS) {
+    for (const width of [1024, 1440, 2520]) {
+      test(`${name} at ${width}px: the cards share their edges, and no row is cut`, async ({ page }) => {
+        await open(page, width, options);
+        await expect(page.getByTestId("timeline-strip")).toBeVisible();
+        const cards = await page.getByTestId("summary-cards").locator(".shadcn-card").evaluateAll((all) =>
+          all.map((c) => ({ left: c.getBoundingClientRect().left, right: c.getBoundingClientRect().right })),
+        );
+        expect(cards).toHaveLength(3);
+        const measure = async () => {
+          const [list, inspector, events] = [await box(page, "container-list-card"), await box(page, "container-inspector"), await box(page, "events-card")];
+          near(list.left, cards[0].left, "list left = card 1 left");
+          near(list.right, cards[1].right, "list right = card 2 right");
+          near(inspector.left, cards[2].left, "inspector left = card 3 left");
+          near(inspector.right, cards[2].right, "inspector right = card 3 right");
+          near(list.top, inspector.top, "tops of row 2");
+          near(list.bottom, inspector.bottom, "bottoms of row 2");
+          near(events.left, cards[0].left, "events left = grid left");
+          near(events.right, cards[2].right, "events right = grid right");
+          expect(events.top, "events are below row 2").toBeGreaterThan(list.bottom);
+        };
+        await measure();
+
+        const window = await page.getByTestId("container-list-scroll").evaluate((el) => {
+          const w = el.getBoundingClientRect();
+          return {
+            rows: (el.clientHeight - el.querySelector("thead")!.getBoundingClientRect().height) / 56,
+            height: el.querySelector("tbody tr")!.getBoundingClientRect().height,
+            cut: Array.from(el.querySelectorAll("tbody tr"), (r) => r.getBoundingClientRect()).filter((r) => r.top < w.bottom - 1 && r.bottom > w.bottom + 1).length,
+          };
+        });
+        expect(window.height).toBe(56);
+        expect(window.cut, "rows cut by the window").toBe(0);
+        expect(Math.abs(window.rows - Math.round(window.rows)), `${window.rows} rows in the window`).toBeLessThan(0.05);
+        expect(window.rows).toBeGreaterThanOrEqual(Math.min(options.count!, 9) - 0.05);
+        const hint = page.getByTestId("container-list-hint");
+        if (Math.round(window.rows) < options.count!) {
+          await expect(hint).toHaveText(`${Math.round(window.rows)} of ${options.count} shown`);
+          // The end of the list takes the hint away, and nothing else moves.
+          await page.getByTestId("container-list-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
+          await expect(hint).toHaveCount(0);
+          await measure();
+        } else {
+          await expect(hint).toHaveCount(0);
+        }
+
+        await page.getByRole("tab", { name: "Stacks" }).click();
+        await expect(page.getByRole("button", { name: "Collapse shop" })).toBeVisible();
+        await measure();
+      });
+    }
+  }
+
+  test("no horizontal overflow from 360 to 2520px, also with very long names", async ({ page }) => {
+    await installVisualMocks(page, { count: 5, samples: 4 });
+    const long = "a-very-long-name-".repeat(20);
+    const container = {
+      id: "f".repeat(64), hostId: "local", provider: "DOCKER", name: long, image: `registry.example.invalid/${long}@sha256:${"9".repeat(64)}`,
+      state: "running", status: "Up", node: "local", createdAt: "2026-01-01T00:00:00Z", startedAt: "2026-01-01T00:00:00Z", labels: {}, health: null,
+      command: long, env: [], mounts: [], networks: [{ name: long, ipAddress: "192.0.2.1" }], ports: [{ privatePort: 1, publicPort: 2, protocol: "tcp" }],
+    };
+    await page.route("**/api/hosts/local/containers", (route) => route.fulfill({ json: [container] }));
+    await page.route(`**/api/hosts/local/containers/${container.id}`, (route) => route.fulfill({ json: container }));
+    await page.goto("/dashboard");
+    for (const width of [360, 390, 768, 1024, 1440, 2520]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByTestId("container-inspector").getByRole("heading", { level: 2 })).toBeVisible();
+      const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      await expect.poll(over, { message: `overflow at ${width}px` }).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("one column below 1024px, in the order summary, list, inspector, events", async ({ page }) => {
+    for (const width of [390, 768]) {
+      await open(page, width, { count: 5, samples: 4 });
+      const parts = [await box(page, width < 640 ? "summary-tiles" : "summary-cards"), await box(page, "container-list-card"), await box(page, "container-inspector"), await box(page, "events-card")];
+      for (let i = 1; i < parts.length; i++) {
+        near(parts[i].left, parts[0].left, `left edge at ${width}px`);
+        near(parts[i].right, parts[0].right, `right edge at ${width}px`);
+        expect(parts[i].top).toBeGreaterThan(parts[i - 1].bottom);
+      }
+    }
+  });
+});
+
+test.describe("container inspector (7.2)", () => {
+  test("each value is there once: rates and totals, limit, networks and ports", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-01-15T12:00:00Z") });
+    await open(page, 1440, { count: 5, samples: 4 });
+    const inspector = page.getByTestId("container-inspector");
+    // One sample has no line yet: the values are there, and the graphs say why they are empty.
+    await expect(inspector.getByText("Collecting samples")).toBeVisible();
+    await expect(page.getByTestId("timeline-value-mem")).toHaveText("128 MB");
+    const collecting = await box(page, "timeline-strip");
+    await page.clock.runFor(5000);
+    await expect(page.getByTestId("timeline-cpu")).toBeVisible();
+    await expect(inspector.getByText("Collecting samples")).toHaveCount(0);
+    const drawn = await box(page, "timeline-strip");
+    near(drawn.bottom - drawn.top, collecting.bottom - collecting.top, "height of the graphs");
+
+    await expect(inspector.getByRole("heading", { name: "web-frontend" })).toBeVisible();
+    await expect(inspector.getByText("running", { exact: true })).toHaveCount(1);
+    await expect(inspector.getByText("Started 2 hours ago")).toBeVisible();
+    await expect(inspector.getByText("Click a point to open its logs")).toBeVisible();
+    for (const [label, value] of [["Network in", /B\/s.*5\.\d MB total/], ["Network out", /4\.0 KB\/s.*1\.0 MB total/], ["Disk read", /0 B\/s.*1\.0 MB total/], ["Disk write", /8\.0 KB\/s.*2\.0 MB total/], ["Memory limit", /1\.0 GB/], ["Networks", /app-net/], ["Ports", /18080 → 8080\/tcp/]] as const) {
+      await expect(inspector.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd")).toHaveText(value);
+    }
+    await expect(inspector.getByText("128 MB")).toHaveCount(1);
+  });
+
+  test("a digest is short to see, and complete to copy and to hear", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await open(page, 1440, { count: 13, samples: 4 });
+    await page.getByRole("row", { name: /search-index/ }).click();
+    const image = page.getByTestId("container-image");
+    const full = `example/search@sha256:${"9".repeat(64)}`;
+    await expect(image.locator("[aria-hidden]").first()).toHaveText(`example/search@sha256:${"9".repeat(12)}…`);
+    await expect(image.locator(".sr-only").first()).toHaveText(full);
+    await image.getByRole("button", { name: "Copy image name" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(full);
+  });
+
+  test("a stopped container says so, at the height of the graphs", async ({ page }) => {
+    await open(page, 1440, { samples: 4 });
+    const graphs = await box(page, "timeline-strip");
+    await page.getByRole("row", { name: /backup-job/ }).click();
+    await expect(page.getByTestId("timeline-not-running")).toHaveText("Not running");
+    const stopped = await box(page, "timeline-not-running");
+    near(stopped.bottom - stopped.top, graphs.bottom - graphs.top, "height");
+    await expect(page.getByText("Click a point to open its logs")).toHaveCount(0);
+  });
+
+  test("the page asks the server no more often than before", async ({ page }) => {
+    await page.clock.install({ time: new Date("2026-01-15T12:00:00Z") });
+    const asked: Record<string, number> = {};
+    await open(page, 1440, { count: 5, samples: 4 });
+    page.on("request", (r) => {
+      const p = new URL(r.url()).pathname.replace(/[0-9a-f]{64}/, ":id");
+      if (p.startsWith("/api/")) asked[p] = (asked[p] ?? 0) + 1;
+    });
+    for (let i = 0; i < 12; i++) {
+      await page.clock.runFor(5000);
+      await page.evaluate(() => new Promise((done) => queueMicrotask(() => done(null))));
+    }
+    // Measured on 7.1.2 in the same way (polling, because the mocked stream never opens): 38 per minute.
+    expect(Object.values(asked).reduce((a, b) => a + b, 0), JSON.stringify(asked)).toBeLessThanOrEqual(38);
+  });
+
+  for (const theme of ["light", "dark"]) {
+    test(`axe finds nothing and the console stays empty (${theme})`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      await page.addInitScript((t) => localStorage.setItem("containeryard-theme", t), theme);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const width of [390, 1024, 1440]) {
+        await open(page, width, { count: 13, samples: 4 });
+        await expect(page.getByTestId("timeline-strip")).toBeVisible();
+        const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+        expect(found.violations.map((v) => `${v.id}: ${v.nodes[0].html}`), `${theme} ${width}px`).toEqual([]);
+      }
+      expect(errors).toEqual([]);
+    });
+  }
 });

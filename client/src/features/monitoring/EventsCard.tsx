@@ -34,7 +34,7 @@ export function EventsCard({ events, state }: EventsCardProps) {
   const isPhone = useIsPhone();
   const maxRows = isPhone ? 3 : 12;
   return (
-    <Card data-testid="events-card">
+    <Card className="min-w-0 lg:col-span-3" data-testid="events-card">
       <CardHeader className="pb-2 pt-3 sm:pb-3 sm:pt-4">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-base sm:text-lg">Recent events</CardTitle>

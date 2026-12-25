@@ -14,6 +14,7 @@ import type { ContainerSummary, ContainerStats, HostSummary } from "@shared/moni
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatPorts, memoryCell } from "@/lib/utils";
 import { ContainerActions } from "./ContainerActions";
+import { listRows } from "./listRows";
 
 interface ContainerTableProps {
   containers: ContainerSummary[];
@@ -79,9 +80,10 @@ function MemoryCell({ name, stats }: { name: string; stats: ContainerStats }) {
 /**
  * Row height is fixed (h-14 = 56px on sm+, h-12 = 48px on phone) so the list
  * scroll window is always an exact multiple of it (C4: no half row at the
- * bottom edge): 540px on sm+ = sticky header 36px + exactly 9 rows, 372px on
- * phone = header 36px + exactly 7 rows. The inner scroll also keeps the phone
- * page within its height budget no matter how many containers the host has.
+ * bottom edge): 540px on sm+ = sticky header 36px + 9 rows, 372px on phone =
+ * header 36px + 7 rows. Next to a higher inspector it shows more whole rows
+ * (.list-window in index.css). The inner scroll also keeps the phone page
+ * within its height budget no matter how many containers the host has.
  */
 
 export function ContainerTable({
@@ -151,20 +153,20 @@ export function ContainerTable({
   }, [updateHint]);
 
   return (
-    <>
-      <div className="relative">
+    <div className="list-window" style={listRows(containers.length)}>
+      <div className="absolute inset-0">
         <div
           ref={scrollRef}
           onScroll={updateHint}
           // Table brings its own overflow box; the header would stick to that one,
           // which never scrolls, instead of to this window.
-          className="max-h-[372px] sm:max-h-[540px] overflow-y-auto [&>div]:overflow-visible"
+          className="list-window-scroll overflow-y-auto [&>div]:overflow-visible"
           data-testid="container-list-scroll"
         >
       <Table className="w-full table-fixed">
         <TableHeader>
           <TableRow className="hover:bg-transparent">
-            <TableHead className="sticky top-0 z-10 bg-card px-3 h-9">Name</TableHead>
+            <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 sm:pl-4">Name</TableHead>
             <TableHead className="sticky top-0 z-10 bg-card px-2 h-9 w-[100px] sm:w-[120px]">Status</TableHead>
             {hasNetworkData && (
               <>
@@ -174,7 +176,7 @@ export function ContainerTable({
             )}
             <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">CPU</TableHead>
             <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">Memory</TableHead>
-            <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 w-[96px] sm:w-[132px] text-right">Actions</TableHead>
+            <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 w-[96px] sm:w-[132px] sm:pr-4 text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -219,7 +221,7 @@ export function ContainerTable({
                   }
                 }}
               >
-                <TableCell className="px-2 py-1 sm:px-3">
+                <TableCell className="px-2 py-1 sm:pl-3.5 sm:pr-3">
                   <div className="font-medium text-sm leading-5 truncate" title={container.name}>{container.name}</div>
                   <div className="flex text-xs leading-4 text-muted-foreground" title={container.image}>
                     <span className="truncate">{container.image}</span>
@@ -249,7 +251,7 @@ export function ContainerTable({
                     </>
                   )}
                 </TableCell>
-                <TableCell className="px-2 py-1 sm:px-3 text-right">
+                <TableCell className="px-2 py-1 sm:pl-3 sm:pr-4 text-right">
                   <div className="flex items-center justify-end gap-0.5">
                     {onLogsClick && (
                       <Button
@@ -293,10 +295,9 @@ export function ContainerTable({
         {hint && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-gradient-to-t from-card to-transparent"
+            className="pointer-events-none relative -mt-4 h-4 bg-gradient-to-t from-card to-transparent"
           />
         )}
-      </div>
       {hint && (
         <div
           data-testid="container-list-hint"
@@ -305,6 +306,7 @@ export function ContainerTable({
           {hint.visible} of {hint.total} shown
         </div>
       )}
-    </>
+      </div>
+    </div>
   );
 }

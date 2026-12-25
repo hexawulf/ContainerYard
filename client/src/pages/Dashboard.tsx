@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/components/AuthGate";
 import { getQueryFn, queryClient } from "@/lib/queryClient";
 import { Link } from "wouter";
@@ -35,7 +34,9 @@ import { LazyPart } from "@/components/LazyPart";
 import { loadContainerTable, loadStackView } from "@/features/monitoring/dashboardLazy";
 import { FilterSortToolbar } from "@/features/monitoring/FilterSortToolbar";
 import { DashboardOverlays } from "@/features/monitoring/DashboardOverlays";
-import { DashboardSideColumn } from "@/features/monitoring/DashboardSideColumn";
+import { ContainerInspector } from "@/features/monitoring/ContainerInspector";
+import { EventsCard } from "@/features/monitoring/EventsCard";
+import { listRows } from "@/features/monitoring/listRows";
 import { usePersistentFilters } from "@/features/monitoring/usePersistentFilters";
 import { useHostEvents } from "@/hooks/useHostEvents";
 import type { HostEventItem } from "@/hooks/useHostEvents";
@@ -273,7 +274,7 @@ export default function Dashboard() {
     [hosts, selectedHostId]
   );
 
-  const { history, normalizedHistory, statsHistory } = useStatsHistory(
+  const { history, statsHistory } = useStatsHistory(
     statsQuery.data,
     selectedHostId,
     selectedContainerId,
@@ -375,40 +376,37 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Summary cards: compact tiles on phone, direction-B cards from sm up. */}
-      {selectedHostId && (
-        <div className="mb-4 sm:mb-6">
-          <MetricsWidgets hostId={selectedHostId} containers={containers} hostName={host?.name} />
-        </div>
-      )}
+      {/* One grid with one gap: summary cards, list (2 columns) + inspector, events. One column below lg. */}
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
+        {selectedHostId && <MetricsWidgets hostId={selectedHostId} containers={containers} hostName={host?.name} />}
 
-      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "containers" | "stacks")}>
-        <Card className="overflow-hidden min-w-0">
-          <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-lg">Hosts</CardTitle>
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="containers" className="gap-1.5 text-xs sm:text-sm">
-                  <List className="h-3.5 w-3.5" />
-                  Containers
-                </TabsTrigger>
-                <TabsTrigger value="stacks" className="gap-1.5 text-xs sm:text-sm">
-                  <Layers className="h-3.5 w-3.5" />
-                  Stacks
-                </TabsTrigger>
-              </TabsList>
-            </div>
+        <Tabs
+          value={viewMode}
+          onValueChange={(v) => setViewMode(v as "containers" | "stacks")}
+          className="flex min-w-0 flex-col lg:col-span-2"
+        >
+        <Card className="flex min-w-0 flex-1 flex-col overflow-hidden" data-testid="container-list-card">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
+            <h2 className="text-base font-semibold leading-6 tracking-tight sm:text-lg sm:leading-6">Containers</h2>
             <HostSwitcher
               hosts={hosts}
               selectedHostId={selectedHostId}
               onChange={handleHostChange}
               isLoading={hostsLoading}
+              className="flex min-w-0 flex-1 items-center gap-2 sm:ml-auto sm:max-w-64"
             />
-          </CardHeader>
-          <Separator />
-          <CardContent className="p-0">
-              <TabsContent value="containers" forceMount className="mt-0 data-[state=inactive]:hidden">
+            <TabsList className="grid h-9 w-full grid-cols-2 sm:w-auto">
+              <TabsTrigger value="containers" className="h-7 gap-1.5 py-0 text-xs sm:text-sm">
+                <List className="h-3.5 w-3.5" />
+                Containers
+              </TabsTrigger>
+              <TabsTrigger value="stacks" className="h-7 gap-1.5 py-0 text-xs sm:text-sm">
+                <Layers className="h-3.5 w-3.5" />
+                Stacks
+              </TabsTrigger>
+            </TabsList>
+          </div>
+              <TabsContent value="containers" forceMount className="mt-0 flex flex-1 flex-col data-[state=inactive]:hidden">
               {viewMode === "containers" && (
               <>
               <FilterSortToolbar
@@ -422,7 +420,7 @@ export default function Dashboard() {
               <LazyPart
                 load={loadContainerTable}
                 label="The container list"
-                fallback={<div className="p-4 text-sm text-muted-foreground">Loading list…</div>}
+                fallback={<div className="list-window p-4 text-sm text-muted-foreground" style={listRows(filteredAndSortedContainers.length)}>Loading list…</div>}
                 props={{
                   containers: filteredAndSortedContainers,
                   host,
@@ -437,9 +435,10 @@ export default function Dashboard() {
               </>
               )}
               </TabsContent>
-              <TabsContent value="stacks" forceMount className="mt-0 data-[state=inactive]:hidden">
+              {/* From lg the stacks scroll inside the card, which stays as high as the inspector. */}
+              <TabsContent value="stacks" forceMount className="relative mt-0 flex-1 data-[state=inactive]:hidden lg:min-h-[614px]">
               {viewMode === "stacks" && selectedHostId && (
-                <div className="p-4">
+                <div className="p-4 lg:absolute lg:inset-0 lg:overflow-y-auto">
                   <LazyPart
                     load={loadStackView}
                     label="The stacks view"
@@ -456,22 +455,18 @@ export default function Dashboard() {
                 </div>
               )}
               </TabsContent>
-          </CardContent>
         </Card>
         </Tabs>
 
-        <div className="lg:sticky lg:top-20 min-w-0">
-          <DashboardSideColumn
-            normalizedHistory={normalizedHistory}
-            detailLoading={detailLoading}
-            host={host}
-            containerDetail={containerDetail}
-            history={history}
-            onTimelineClick={handleTimelineClick}
-            events={recentEvents}
-            eventsState={eventsState}
-          />
-        </div>
+        <ContainerInspector
+          host={host}
+          container={containerDetail ?? containers.find((c) => c.id === selectedContainerId) ?? null}
+          statsHistory={history}
+          onTimelineClick={handleTimelineClick}
+          events={recentEvents}
+        />
+
+        <EventsCard events={recentEvents} state={eventsState} />
       </div>
 
       <DashboardOverlays

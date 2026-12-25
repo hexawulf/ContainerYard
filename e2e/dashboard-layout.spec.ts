@@ -188,12 +188,12 @@ test.describe("dashboard layout contract (7.0)", () => {
 
   test("phone budget: page <= 2000px, first row inside the first 844px, stable height", async ({ page }) => {
     const settledHeight = () => page.evaluate(() => document.documentElement.scrollHeight);
-    // The parts that arrive last (the host summary and two lazy chunks) are held
-    // back, so the page is measured with their placeholders first.
+    // The parts that arrive last (the host summary, the first sample and a lazy
+    // chunk) are held back, so the page is measured with their placeholders first.
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
     const held = new Set<string>();
-    for (const part of ["**/assets/TimelineStrip-*.js", "**/assets/StatsChips-*.js", "**/api/hosts/*/summary"]) {
+    for (const part of ["**/assets/TimelineStrip-*.js", "**/api/hosts/*/containers/*/stats", "**/api/hosts/*/summary"]) {
       await page.route(part, async (route) => {
         held.add(part);
         await released;
@@ -216,29 +216,23 @@ test.describe("dashboard layout contract (7.0)", () => {
     // the command of "api" is a whole shell script.
     const api = demoByService(host, "api");
     await page.getByRole("row", { name: new RegExp(esc(api.name)) }).click();
-    await expect(page.getByText(`${api.name} • ${host.id}`)).toBeVisible();
-
-    // B4: wait for the page to finish loading before measuring. The dashboard
-    // auto-selects the first container, and the Real-time Metrics card appears
-    // when the first stats sample arrives (a second or two after the list);
-    // measuring before that would test initial data loading, not layout
-    // stability. The stability rule below still compares the settled page
-    // over 10s, and the budget applies to the settled (taller) page.
-    await expect(page.getByText("Real-time Metrics")).toBeVisible({ timeout: 15_000 });
-    // B5: also wait for the selected container's detail sections (Mem Usage,
-    // Networks, Ports …).
-    await expect(page.getByText("Mem Usage")).toBeVisible({ timeout: 15_000 });
+    const inspector = page.getByTestId("container-inspector");
+    await expect(inspector.getByRole("heading", { name: api.name, exact: true })).toBeVisible();
+    // B4: wait for the details (the command is only in them) before measuring:
+    // everything but the held parts is there.
+    await expect(inspector.getByTestId("container-command")).not.toBeEmpty({ timeout: 15_000 });
+    const diskWrite = inspector.locator("dl > div").filter({ hasText: "Disk write" }).locator("dd");
 
     // A placeholder has the height of what replaces it, on phone and desktop:
     // the page must not move under the reader when a late part arrives.
     await expect.poll(() => held.size, { message: "all three late parts must be held back" }).toBe(3);
-    await expect(page.getByText("Disk Write")).toHaveCount(0);
+    await expect(diskWrite).toHaveText("——");
     const withPlaceholders = { phone: await settledHeight(), desktop: 0 };
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(page.getByLabel("Filter by state")).toBeVisible();
     withPlaceholders.desktop = await settledHeight();
     release();
-    await expect(page.getByText("Disk Write")).toBeVisible({ timeout: 15_000 });
+    await expect(diskWrite).toContainText("total", { timeout: 15_000 });
     await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("summary-cards")).toHaveAttribute("aria-busy", "false", { timeout: 15_000 });
     const loaded = { phone: 0, desktop: await settledHeight() };

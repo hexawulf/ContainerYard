@@ -90,6 +90,11 @@ export function memoryCell(stats: { memPct: number; memBytes: number; memLimitBy
   };
 }
 
+/** An image name with the first 12 digits of its digest, as Docker writes it. */
+export function shortImage(image: string): string {
+  return image.replace(/(sha256:[0-9a-f]{12})[0-9a-f]{52}/, "$1…");
+}
+
 /** One byte formatter for the whole client (was three slightly different copies). */
 export function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return "0 B";
