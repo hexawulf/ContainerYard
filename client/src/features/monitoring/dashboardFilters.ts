@@ -135,8 +135,9 @@ export function filterAndSortContainers(
         return sort.direction === "desc" ? bCpu - aCpu : aCpu - bCpu;
       }
       case "memory": {
-        const aMem = aStats?.memoryPercent ?? 0;
-        const bMem = bStats?.memoryPercent ?? 0;
+        // Bytes, as the list and the summary card show it: limits differ per container.
+        const aMem = aStats?.memoryUsage ?? 0;
+        const bMem = bStats?.memoryUsage ?? 0;
         return sort.direction === "desc" ? bMem - aMem : aMem - bMem;
       }
       case "uptime": {

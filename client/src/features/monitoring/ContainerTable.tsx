@@ -11,7 +11,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { FileText, Info } from "lucide-react";
 import type { ContainerSummary, ContainerStats, HostSummary } from "@shared/monitoring";
-import { formatMemory, formatPorts } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { formatPorts, memoryCell } from "@/lib/utils";
 import { ContainerActions } from "./ContainerActions";
 
 interface ContainerTableProps {
@@ -44,6 +45,34 @@ function Meter({ value }: { value?: number }) {
     <span className="mt-1 block h-1 w-12 overflow-hidden rounded-full bg-muted" aria-hidden>
       <span className={`block h-full rounded-full ${meterTone(value)}`} style={{ width: `${pct}%` }} />
     </span>
+  );
+}
+
+/** Memory in bytes, with a meter for the share of the limit. The share is also a tooltip, for mouse and keyboard. */
+function MemoryCell({ name, stats }: { name: string; stats: ContainerStats }) {
+  const { value, share } = memoryCell({ memPct: stats.memoryPercent, memBytes: stats.memoryUsage, memLimitBytes: stats.memoryLimit });
+  const content = (
+    <>
+      <span className="block text-xs font-mono tabular-nums">{value}</span>
+      <Meter value={stats.memoryPercent} />
+    </>
+  );
+  if (!share) return <div className="flex flex-col items-end">{content}</div>;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="ml-auto flex min-w-12 flex-col items-end rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`Memory of ${name}: ${value}, ${share}`}
+        >
+          {content}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>
+        <p className="text-xs">{share}</p>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -201,10 +230,14 @@ export function ContainerTable({
                   <div className="flex justify-end"><Meter value={stats?.cpuPercent} /></div>
                 </TableCell>
                 <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
-                  <div className="text-xs font-mono tabular-nums">{stats
-                      ? formatMemory({ memPct: stats.memoryPercent, memBytes: stats.memoryUsage, memLimitBytes: stats.memoryLimit })
-                      : "—"}</div>
-                  <div className="flex justify-end"><Meter value={stats?.memoryPercent} /></div>
+                  {stats ? (
+                    <MemoryCell name={container.name} stats={stats} />
+                  ) : (
+                    <>
+                      <div className="text-xs font-mono tabular-nums">—</div>
+                      <div className="flex justify-end"><Meter /></div>
+                    </>
+                  )}
                 </TableCell>
                 <TableCell className="px-2 py-1 sm:px-3 text-right">
                   <div className="flex items-center justify-end gap-0.5">

@@ -125,7 +125,7 @@ export function FilterSortToolbar({
       <SelectContent>
         <SelectItem value="name">Name</SelectItem>
         <SelectItem value="cpu">CPU %</SelectItem>
-        <SelectItem value="memory">Memory %</SelectItem>
+        <SelectItem value="memory">Memory</SelectItem>
         <SelectItem value="uptime">Uptime</SelectItem>
       </SelectContent>
     </Select>

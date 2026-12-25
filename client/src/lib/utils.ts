@@ -81,6 +81,15 @@ export function formatMemory(stats: { memPct: number; memBytes: number; memLimit
   return stats.memLimitBytes || !stats.memBytes ? `${stats.memPct.toFixed(1)}%` : formatBytes(stats.memBytes);
 }
 
+/** Memory in the container list: bytes first, because limits differ, and the share of the limit apart from it. */
+export function memoryCell(stats: { memPct: number; memBytes: number; memLimitBytes?: number }): { value: string; share: string | null } {
+  if (!stats.memBytes && !stats.memLimitBytes) return { value: formatMemory(stats), share: null };
+  return {
+    value: formatBytes(stats.memBytes),
+    share: stats.memLimitBytes ? `${stats.memPct.toFixed(1)}% of ${formatBytes(stats.memLimitBytes)} limit` : null,
+  };
+}
+
 /** One byte formatter for the whole client (was three slightly different copies). */
 export function formatBytes(bytes?: number): string {
   if (!bytes || bytes <= 0) return "0 B";
