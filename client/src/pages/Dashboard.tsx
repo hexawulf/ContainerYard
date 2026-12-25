@@ -133,62 +133,79 @@ export default function Dashboard() {
   // would refetch it on every event too), and the detail panel refetches only when an event
   // of the burst is about the selected container.
   const eventRefetchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const burstContainerIds = useRef(new Set<string>());
+  // The containers of the burst, and for each whether it was removed.
+  const burst = useRef(new Map<string, boolean>());
+  // The Stacks view polls by itself and does not show the list, so there a burst
+  // is read again only when it is about the selected container, with one request.
+  // The list is read when it is shown, if something happened in between.
+  const listIsShown = viewMode === "containers";
+  const listIsShownRef = useRef(listIsShown);
+  const missedEvents = useRef(false);
   useEffect(() => {
-    const ids = burstContainerIds.current;
+    listIsShownRef.current = listIsShown;
+  }, [listIsShown]);
+  useEffect(() => {
+    const containersOfBurst = burst.current;
     return () => {
       if (eventRefetchTimer.current) clearTimeout(eventRefetchTimer.current);
       eventRefetchTimer.current = null;
-      ids.clear();
+      containersOfBurst.clear();
     };
   }, [selectedHostId, selectedContainerId]);
+  const readAgain = useCallback((...key: string[]) => {
+    void queryClient.invalidateQueries({ queryKey: ["/api/hosts", ...key], exact: true });
+  }, []);
   const refreshOnEvents = useCallback(
     (event: HostEventItem) => {
       if (!selectedHostId) return;
-      burstContainerIds.current.add(event.containerId);
+      missedEvents.current = true;
+      burst.current.set(event.containerId, event.action === "destroy" || burst.current.get(event.containerId) === true);
       if (eventRefetchTimer.current) return;
       eventRefetchTimer.current = setTimeout(() => {
         eventRefetchTimer.current = null;
-        const ids = new Set(burstContainerIds.current);
-        burstContainerIds.current.clear();
-        void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"], exact: true });
-        void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"], exact: true });
-        if (selectedContainerId && ids.has(selectedContainerId)) {
-          void queryClient.invalidateQueries({
-            queryKey: ["/api/hosts", selectedHostId, "containers", selectedContainerId],
-            exact: true,
-          });
+        // Undefined: no event was about the selected container.
+        const selectedRemoved = selectedContainerId ? burst.current.get(selectedContainerId) : undefined;
+        burst.current.clear();
+        if (listIsShownRef.current) {
+          missedEvents.current = false;
+          readAgain(selectedHostId, "containers");
+          readAgain(selectedHostId, "stacks");
+        } else if (selectedRemoved) {
+          // There are no details any more. Without it in the list, another container is selected.
+          readAgain(selectedHostId, "containers");
+          return;
         }
+        if (selectedContainerId && selectedRemoved !== undefined) readAgain(selectedHostId, "containers", selectedContainerId);
       }, 750);
     },
-    [selectedHostId, selectedContainerId],
+    [selectedHostId, selectedContainerId, readAgain],
   );
   // The stream is back after a gap: refetch immediately and broadly (prefix)
   // once, because anything may have been missed.
-  const refreshOnResync = useCallback(() => {
+  const refreshAll = useCallback(() => {
     if (!selectedHostId) return;
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"] });
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"] });
   }, [selectedHostId]);
-  // The Stacks view polls by itself, so there an event reads nothing again: the
-  // list and the details of the selected container are read when the list is
-  // shown, if something happened in between.
-  const listIsShown = viewMode === "containers";
-  const missedEvents = useRef(false);
-  const missed = useCallback(() => {
+  const refreshOnResync = useCallback(() => {
+    if (listIsShownRef.current) return refreshAll();
     missedEvents.current = true;
-  }, []);
+    if (!selectedHostId || !selectedContainerId) return;
+    // The selected container may have changed (details) or be gone (list).
+    readAgain(selectedHostId, "containers");
+    readAgain(selectedHostId, "containers", selectedContainerId);
+  }, [selectedHostId, selectedContainerId, refreshAll, readAgain]);
   const { state: eventsState, recent: recentEvents } = useHostEvents({
     hostId: selectedHostId,
     dockerCapable: selectedHostSummary ? selectedHostSummary.provider === "DOCKER" : undefined,
-    onEvent: listIsShown ? refreshOnEvents : missed,
-    onResync: listIsShown ? refreshOnResync : missed,
+    onEvent: refreshOnEvents,
+    onResync: refreshOnResync,
   });
   useEffect(() => {
     if (!listIsShown || !missedEvents.current) return;
     missedEvents.current = false;
-    refreshOnResync();
-  }, [listIsShown, refreshOnResync]);
+    refreshAll();
+  }, [listIsShown, refreshAll]);
 
   const { data: containersData, isLoading: containersLoading } = useQuery<ContainerSummary[]>({
     queryKey: containersQueryKey ?? [],

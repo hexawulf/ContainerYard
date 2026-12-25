@@ -375,7 +375,19 @@ test.describe("recent events (7.2)", () => {
     expect(await height()).toBe(closed);
   });
 
-  test("a viewer gets no exit codes: the page does not make a failure of that, and groups nothing", async ({ page }) => {
+  test("a viewer sees the same rows as an admin: how a container ended is not hidden", async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    // As the server answers a viewer: names, images and labels are hidden, plain exit codes and signals are not.
+    const shown = /^(exitCode|signal)$/;
+    const forViewer = [crash, ...recreate].map((e) => ({ ...e, attributes: { ...Object.fromEntries(Object.entries(e.attributes).map(([k, v]) => [k, shown.test(k) ? v : "[hidden]"])), name: "[hidden]" } }));
+    await open(page, 1440, { count: 5, samples: 4, events: forViewer });
+    await expect(page.getByTestId("event-group")).toHaveCount(1);
+    await expect(page.getByTestId("event-row")).toHaveCount(1);
+    await expect(page.getByTestId("event-row")).toContainText(/exit [1-9]/);
+    await expect(page.getByTestId("events-card")).not.toContainText("hidden");
+  });
+
+  test("an exit code that is hidden is no failure, and nothing is grouped", async ({ page }) => {
     await page.clock.install({ time: NOW });
     const hidden = [crash, ...recreate].map((e) => ({ ...e, attributes: Object.fromEntries(Object.keys(e.attributes).map((k) => [k, "[hidden]"])) }));
     await open(page, 1440, { count: 5, samples: 4, events: hidden });
@@ -418,7 +430,7 @@ test.describe("recent events (7.2)", () => {
     await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");
   });
 
-  test("events in the Stacks view cost no requests, and the list is new when it is shown again", async ({ page }) => {
+  test("events of other containers cost no requests in the Stacks view, and the list is new when it is shown again", async ({ page }) => {
     let send = () => {};
     const sent = new Promise<void>((resolve) => (send = resolve));
     let streams = 0;
@@ -434,13 +446,87 @@ test.describe("recent events (7.2)", () => {
     await page.getByRole("tab", { name: "Stacks" }).click();
     await expect(page.getByRole("button", { name: "Collapse shop" })).toBeVisible();
     let lists = 0;
+    let details = 0;
     page.on("request", (r) => new URL(r.url()).pathname.endsWith("/containers") && lists++);
+    page.on("request", (r) => /\/containers\/[0-9a-f]{64}$/.test(r.url()) && details++);
     send();
     await expect(page.getByTestId("event-row").filter({ hasText: "api-gateway" })).toHaveCount(4);
     await page.waitForTimeout(1500); // longer than the pause before a refetch
     expect(lists, "requests for a list that nobody sees").toBe(0);
+    expect(details, "requests about a container that had no event").toBe(0);
     await page.getByRole("tab", { name: "Containers" }).click();
     await expect.poll(() => lists).toBeGreaterThanOrEqual(1);
+  });
+
+  /** The Stacks view with web-frontend selected. `send` gives the page its live events; `again` ends the stream and opens the next one. */
+  async function stacksWithStream(page: Page) {
+    let send = (_actions: string[]) => {};
+    const sent = new Promise<string[]>((resolve) => (send = resolve));
+    let again = () => {};
+    const reopened = new Promise<void>((resolve) => (again = resolve));
+    let streams = 0;
+    await installVisualMocks(page, { count: 5, samples: 4 });
+    const connected = `event: connection\ndata: {"connected":true}\n\n`;
+    await page.route("**/events/stream", async (route) => {
+      const n = streams++;
+      if (n > 1) return new Promise<void>(() => {});
+      if (n === 1) {
+        await reopened;
+        return route.fulfill({ contentType: "text/event-stream", body: connected });
+      }
+      const frames = (await sent).map((action, i) => `event: event\ndata: ${JSON.stringify({ ...event(200 + i, "a", action, at(0), {}, "web-frontend"), hostId: "local" })}\n\n`);
+      return route.fulfill({ contentType: "text/event-stream", body: connected + frames.join("") });
+    });
+    await page.goto("/dashboard");
+    await expect(rows(page)).toHaveCount(5, { timeout: 15_000 });
+    await page.getByRole("row", { name: /web-frontend/ }).click();
+    const inspector = page.getByTestId("container-inspector");
+    await expect(inspector.getByText("running", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Stacks" }).click();
+    await expect(page.getByRole("button", { name: "Collapse shop" })).toBeVisible();
+    // From here on the server says that the container ended, with the health that Docker gives it then.
+    const path = `/api/hosts/local/containers/${containerId("a")}`;
+    const detail = await page.evaluate(async (url) => (await (await fetch(url)).json()) as object, path);
+    await page.route(`**${path}`, (route) => route.fulfill({ json: { ...detail, state: "exited", health: "unhealthy" } }));
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      const found = /\/containers(\/[0-9a-f]{64})?$/.exec(new URL(r.url()).pathname);
+      if (found) asked.push(found[1] === undefined ? "list" : found[1] === `/${containerId("a")}` ? "detail" : "detail of another");
+    });
+    return { send, again, inspector, asked };
+  }
+
+  test("the inspector follows its container in the Stacks view, for one request per burst", async ({ page }) => {
+    const { send, inspector, asked } = await stacksWithStream(page);
+    send(["kill", "die", "stop"]);
+    await expect(inspector.getByText("exited", { exact: true })).toBeVisible();
+    await page.waitForTimeout(1000); // longer than the pause before a refetch
+    expect(asked).toEqual(["detail"]);
+  });
+
+  test("when its container is removed in the Stacks view, the inspector shows another one", async ({ page }) => {
+    const { send, inspector, asked } = await stacksWithStream(page);
+    let list: { id: string }[] = await page.evaluate(async () => (await (await fetch("/api/hosts/local/containers")).json()) as { id: string }[]);
+    list = list.filter((c) => c.id !== containerId("a"));
+    await page.route("**/api/hosts/local/containers", (route) => route.fulfill({ json: list }));
+    await page.route(`**/api/hosts/local/containers/${containerId("a")}`, (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
+    asked.length = 0;
+    send(["kill", "die", "destroy"]);
+    await expect(inspector.getByRole("heading", { name: "web-frontend" })).toHaveCount(0);
+    await expect(inspector.getByRole("heading")).toHaveCount(1);
+    await page.waitForTimeout(1000);
+    expect(asked).toEqual(["list", "detail of another"]);
+  });
+
+  test("after a lost connection the Stacks view asks once what it may have missed", async ({ page }) => {
+    const { send, again, inspector, asked } = await stacksWithStream(page);
+    send([]);
+    await page.waitForTimeout(1000);
+    expect(asked).toEqual([]);
+    await expect(inspector.getByText("running", { exact: true })).toBeVisible();
+    again();
+    await expect(inspector.getByText("exited", { exact: true })).toBeVisible();
+    expect(asked.sort()).toEqual(["detail", "list"]);
   });
 
   test("the events stay when the Stacks view is open", async ({ page }) => {
