@@ -5,8 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.3.2] - 2026-12-25
+
+### Before you update
+- **The database does not change,** and no setting is new.
+
 ### Fixed
-- **Search engines: a self-hosted install no longer names itself as the official site.** The canonical link of every page is on `containeryard.org`. Before, a public install named its own address, and so competed with the official site in search results.
+- **Search engines: a self-hosted install no longer names itself as the official site.** The canonical link of every page is on `containeryard.org`. Before, a public install named its own address, and so competed with the official site in search results. (#118)
+
+### Changed
+- Updated packages, among them Helmet 9 (security headers) and express-rate-limit 8 (request limits) (#108, #109).
 
 ## [7.3.1] - 2026-12-25
 
