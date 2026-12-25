@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { containerStatus } from "../../src/components/StatusPill";
 import { hostLabel } from "../../src/lib/hostSelection";
 import { shortcutLabel } from "../../src/lib/shortcut";
 import { ioRates } from "../../src/lib/timeline";
@@ -48,4 +49,13 @@ test("rates are bytes per second between the last two running samples, and unkno
   assert.deepEqual(ioRates([sample(0, 100), sample(5, 600)]), { networkRx: 100, networkTx: 0, blockRead: 200, blockWrite: 0 });
   assert.deepEqual(ioRates([sample(0, 0), sample(5, 0, true)]), unknown, "stopped");
   assert.equal(ioRates([sample(0, 900), sample(5, 100)]).networkRx, 0, "a counter that starts again counts as 0, as in the graphs");
+});
+
+test("the health check says nothing about a container that is not running", () => {
+  // Docker calls every container with a health check "unhealthy" once it is stopped.
+  for (const state of ["exited", "created", "dead", "removing"]) assert.deepEqual(containerStatus(state, "unhealthy"), { tone: "neutral", label: state });
+  assert.equal(containerStatus("exited", "starting").label, "exited");
+  assert.equal(containerStatus("running", "unhealthy").label, "unhealthy");
+  assert.equal(containerStatus("restarting", "starting").label, "starting");
+  assert.equal(containerStatus("paused", "unhealthy").label, "unhealthy");
 });

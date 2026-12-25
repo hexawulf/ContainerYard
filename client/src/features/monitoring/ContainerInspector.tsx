@@ -3,7 +3,7 @@ import { Check, Copy } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { StatusPill, containerStatus } from "@/components/StatusPill";
+import { NOT_RUNNING, StatusPill, containerStatus } from "@/components/StatusPill";
 import { LazyPart } from "@/components/LazyPart";
 import type { ContainerDetail, ContainerStats, ContainerSummary, HostSummary } from "@shared/monitoring";
 import { formatBytes, formatPorts, formatRate, shortImage, startedLabel } from "@/lib/utils";
@@ -16,8 +16,6 @@ import { eventLabel, eventTone, timelineMarkType } from "@/lib/eventKind";
 const loadTimelineStrip = () =>
   import("@/components/TimelineStrip").then((m) => ({ default: m.TimelineStrip }));
 
-/** States in which a container has no values. While it restarts, its graphs stay. */
-const NOT_RUNNING = new Set(["created", "exited", "dead", "removing"]);
 /** Networks shown here; the others are in Inspect. */
 const MOST_NETWORKS = 3;
 
