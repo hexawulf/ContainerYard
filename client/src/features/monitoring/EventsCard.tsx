@@ -51,7 +51,8 @@ function Row({ time, wide, badge, children }: { time: string; wide: boolean; bad
 }
 
 function RawEvent({ event, wide }: { event: HostEventItem; wide: boolean }) {
-  const exitCode = event.attributes?.exitCode;
+  // Only an admin gets the attributes. For others the value is a note that it is hidden.
+  const exitCode = /^\d+$/.exec(event.attributes?.exitCode ?? "")?.[0];
   return (
     <li data-testid="event-row">
       <Row
@@ -129,7 +130,7 @@ export function EventsCard({ events, state }: EventsCardProps) {
         <h2 className="text-base font-semibold leading-6 tracking-tight sm:text-lg sm:leading-6">Recent events</h2>
         {empty && (
           <p className="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto" data-testid="events-empty">
-            {unsupported ? "This host does not report container events." : "No container events yet."}
+            {unsupported ? "This host does not report container events." : state === "idle" ? "\u00a0" : "No container events yet."}
           </p>
         )}
         {streamText && (

@@ -175,7 +175,9 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
           { name: "ml-trainer", id: containerId("k"), state: "restarting", cpuPct: 88.1, memBytes: 1024 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
           { name: "postgres-db", id: containerId("e"), state: "running", cpuPct: 6.8, memBytes: 768 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
         ],
-        byContainer,
+        // Like the server: nothing about containers that do not run.
+        byContainer: Object.fromEntries(Object.entries(byContainer).filter(([id]) =>
+          containers.some((c) => c.id === id && !["exited", "created"].includes(c.state)))),
         containers: containers.length,
       }));
     }
@@ -224,7 +226,7 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
     }
     if (p === `/api/hosts/${HOST_ID}/events`) {
       return provider === "DOCKER"
-        ? route.fulfill(json((opts.events ?? DEFAULT_EVENTS).map((e) => ({ ...e, hostId: HOST_ID }))))
+        ? route.fulfill(json((opts.events ?? DEFAULT_EVENTS).slice(0, Number(url.searchParams.get("limit") ?? 50)).map((e) => ({ ...e, hostId: HOST_ID }))))
         : route.fulfill(json({ message: "This host has no Docker events" }, 400));
     }
     if (p === `/api/hosts/${HOST_ID}/logs`) {

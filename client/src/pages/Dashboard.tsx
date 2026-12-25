@@ -170,12 +170,24 @@ export default function Dashboard() {
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"] });
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"] });
   }, [selectedHostId]);
+  // The Stacks view polls by itself, and nobody sees the list. It is read again
+  // when it is shown, if something happened in between.
+  const listIsShown = viewMode === "containers";
+  const missedEvents = useRef(false);
+  const missed = useCallback(() => {
+    missedEvents.current = true;
+  }, []);
   const { state: eventsState, recent: recentEvents } = useHostEvents({
     hostId: selectedHostId,
-    dockerCapable: selectedHostSummary?.provider === "DOCKER",
-    onEvent: refreshOnEvents,
-    onResync: refreshOnResync,
+    dockerCapable: selectedHostSummary ? selectedHostSummary.provider === "DOCKER" : undefined,
+    onEvent: listIsShown ? refreshOnEvents : missed,
+    onResync: listIsShown ? refreshOnResync : missed,
   });
+  useEffect(() => {
+    if (!listIsShown || !missedEvents.current) return;
+    missedEvents.current = false;
+    refreshOnResync();
+  }, [listIsShown, refreshOnResync]);
 
   const { data: containersData, isLoading: containersLoading } = useQuery<ContainerSummary[]>({
     queryKey: containersQueryKey ?? [],

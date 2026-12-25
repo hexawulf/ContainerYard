@@ -8,7 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 - **The dashboard has one grid.** Summary cards, container list, inspector and events share their edges and one gap, and the list and the inspector are equally high.
 - **One inspector for the selected container** instead of an overview and a card with real-time metrics. Each value is there once: the graphs with their current values, rate and total for network and disk, the memory limit, then image, command, networks and ports. Long image digests are short on the page; a button copies the full name.
-- **Recent events are under the list at full width,** at most 8 rows, with the date when it is not today and the exit code when it is not 0. A finished Compose recreate, and a short-lived container that ended without an error, are one row that opens. Failures always stay rows of their own.
+- **Recent events are under the list at full width,** at most 8 rows, with the date when it is not today and the exit code when it is not 0. A finished Compose recreate, and a short-lived container that ended without an error, are one row that opens. Failures always stay rows of their own. Viewers see single events only, because the server hides exit codes from them.
 
 ### Fixed
 - **Memory in the container list is in bytes,** like the summary card, and sorting by memory uses bytes too. The share of the limit is in the meter and in a tooltip.

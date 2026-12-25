@@ -33,16 +33,16 @@ export type EventsStreamState = "idle" | "connecting" | "live" | "reconnecting" 
 
 interface UseHostEventsOptions {
   hostId: string | null;
-  /** False for hosts without a Docker socket: no stream is opened. */
-  dockerCapable: boolean;
+  /** False for hosts without a Docker socket: no stream is opened. Undefined while the host is not known. */
+  dockerCapable: boolean | undefined;
   onEvent?: (event: HostEventItem) => void;
   onResync?: () => void;
 }
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
-const RECENT_MAX = 50;
-const INITIAL_LIMIT = 30;
+/** Room for a stack of services that was recreated: 7 events each, and a group needs all of them. */
+const RECENT_MAX = 100;
 
 export function useHostEvents({ hostId, dockerCapable, onEvent, onResync }: UseHostEventsOptions) {
   const [state, setState] = useState<EventsStreamState>("idle");
@@ -81,7 +81,7 @@ export function useHostEvents({ hostId, dockerCapable, onEvent, onResync }: UseH
 
   const fetchRecent = useCallback(async (id: string) => {
     try {
-      const res = await apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id)}/events?limit=${INITIAL_LIMIT}`, {
+      const res = await apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id)}/events?limit=${RECENT_MAX}`, {
         credentials: "include",
       });
       const data = (await res.json()) as HostEventItem[];
@@ -174,7 +174,7 @@ export function useHostEvents({ hostId, dockerCapable, onEvent, onResync }: UseH
     if (!hostId || !dockerCapable) {
       clearTimers();
       closeSource();
-      setState(dockerCapable ? "idle" : "unsupported");
+      setState(dockerCapable === false ? "unsupported" : "idle");
       setRecent([]);
       attemptRef.current = 0;
       return;
