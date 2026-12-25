@@ -119,7 +119,7 @@ export default function Dashboard() {
   }, [selectedHostId]);
 
 
-  // B4/F2: container events arrive over the server's shared per-host 
+  // B4/F2: container events arrive over the server's shared per-host
   // events stream (Docker or cAdvisor, one connection per host, shared by all clients). While the
   // stream is live the list refetches on each event plus a 60s safety net;
   // when it is not live (lost stream, ended session, a host without events) the 5s

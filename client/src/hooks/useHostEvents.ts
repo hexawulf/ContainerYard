@@ -148,7 +148,8 @@ export function useHostEvents({ hostId, hostKnown, onEvent, onResync }: UseHostE
       void apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id2)}/events?limit=1`, { credentials: "include" })
         .then(() => 200, (err: unknown) => (err instanceof ApiError && typeof err.status === "number" ? err.status : 0))
         .then((status) => {
-          if (disposedRef.current) return;
+          // The answer may come after a switch to another host.
+          if (disposedRef.current || hostIdRef.current !== id2) return;
           if (status === 401 || status === 403) {
             attemptRef.current = 0;
             setState("ended");

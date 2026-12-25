@@ -47,7 +47,8 @@ async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
     }
     if (at.pathname === "/api/v1.3/subcontainers" && req.method !== "HEAD") {
       if (fake.failLists-- > 0) return void res.writeHead(500).end();
-      return void setTimeout(() => json(fake.containers), fake.listMs);
+      const known = fake.containers;
+      return void setTimeout(() => json(known), fake.listMs);
     }
     if (at.pathname === "/api/v1.3/subcontainers") return json([]);
     if (at.pathname.startsWith("/api/v1.3/containers/")) {
@@ -152,6 +153,25 @@ describe("cAdvisor event stream", () => {
     cad.send(deleted(WEB), deleted(DB));
     await until(() => got.length === 3, "both ends");
     assert.deepEqual(seen(), ["start aaaaaaaaaaaa", "stop web", "stop db"]);
+    stream.destroy?.();
+  });
+
+  test("a name that is missed while the list is being read again is not forgotten", async () => {
+    const cad = await fakeCadvisor([spec(DB, "db")]);
+    cad.failLists = 1;
+    const lists = () => cad.asked.filter((u) => u.endsWith("/subcontainers")).length;
+    const { got, seen, stream } = await read(cad, { namesMs: 100 });
+    cad.listMs = 700;
+    await until(() => lists() === 3, "the second reading, with an answer from before the start");
+    cad.send(created(WEB));
+    await until(() => got.length === 1, "the start without a name");
+    cad.listMs = 0;
+    cad.containers = [spec(DB, "db"), spec(WEB, "web")];
+    await until(() => lists() === 4, "the third reading");
+    await new Promise((r) => setTimeout(r, 50));
+    cad.send(deleted(WEB));
+    await until(() => got.length === 2, "the stop");
+    assert.deepEqual(seen(), ["start aaaaaaaaaaaa", "stop web"]);
     stream.destroy?.();
   });
 
@@ -292,6 +312,7 @@ describe("events hub with a cAdvisor host", () => {
     assert.equal(h.hub.canReport(cad.host.id), true, "one refusal can be a proxy that is just starting");
     assert.deepEqual(await tries(h, 5), [2000, 4000, 8000, 600_000, 600_000]);
     assert.equal(h.hub.canReport(cad.host.id), false);
+    assert.equal(h.notices.filter((n) => n.type === "unsupported").length, 1, "who listens is told, once");
     cad.events = events;
     h.scheduled[5].fn();
     await until(() => h.hub.isConnected(cad.host.id), "the connection after an update");
@@ -310,6 +331,21 @@ describe("events hub with a cAdvisor host", () => {
     assert.deepEqual(await tries(h, 7), [2000, 4000, 8000, 16000, 30000, 30000, 30000]);
     assert.equal(h.hub.canReport(cad.host.id), true);
     h.hub.stop();
+  });
+});
+
+test("a live stream ends when the host turns out to have no events, so the browser asks why", async () => {
+  const { default: events } = await import("../../src/routes/events");
+  const { dockerEventsHub } = await import("../../src/services/dockerEvents");
+  const app = appAs({ id: "v", role: "VIEWER" });
+  app.use("/api/hosts", events);
+  let tell: ((notice: HubNotice) => void) | undefined;
+  const subscribe = (_host: string, listener: typeof tell) => ((tell = listener), () => undefined);
+  await withPatched(dockerEventsHub, { canReport: () => true, subscribe, isConnected: () => false }, async () => {
+    const res = await fetch(`${await listen(app)}/api/hosts/local/events/stream`, { signal: AbortSignal.timeout(3000) });
+    await until(() => tell !== undefined, "the subscription");
+    tell?.({ type: "unsupported" });
+    assert.match(await res.text(), /"connected":false/);
   });
 });
 

@@ -122,13 +122,17 @@ async function translate(host: HostConfig, response: http.IncomingMessage, out: 
   };
   // A name that is missing now is needed when the container stops, maybe in a month.
   let isMissing = false;
+  let isReading = false;
   const readListLater = async () => {
-    if (isMissing) return;
     isMissing = true;
+    if (isReading) return;
+    isReading = true;
     while (isMissing && !out.destroyed) {
       await sleep(namesMs, undefined, { ref: false });
-      isMissing = !(await readList());
+      isMissing = false; // A name that is missed from here on may not be in this list.
+      if (!(await readList())) isMissing = true;
     }
+    isReading = false;
   };
   const identify = async (id: string) => {
     for (const pause of [0, ...NAME_RETRY_MS]) {

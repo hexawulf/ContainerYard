@@ -337,3 +337,17 @@ test("events that come together are stored and sent in their order, also when th
   await settle();
   assert.deepEqual(sent, ["start", "die", "destroy"]);
 });
+
+test("an event that is never stored does not stop the ones after it", async () => {
+  const fake = makeDeps();
+  const save = fake.deps.saveEvent;
+  fake.deps.saveEvent = (row) => (row.action === "start" ? new Promise<never>(() => {}) : save(row));
+  const hub = new DockerEventsHub(fake.deps);
+  hub.subscribe("local", () => {});
+  await settle();
+  fake.streams[0].emitLine(startEvent("ctr-1", "job"));
+  fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: "die" });
+  const end = Date.now() + 8000;
+  while (fake.saved.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(fake.saved.map((r) => r.action), ["die"]);
+});

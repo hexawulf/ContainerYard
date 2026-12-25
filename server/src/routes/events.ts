@@ -148,6 +148,8 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
       writeConnection(notice.connected);
       return;
     }
+    // The client asks why the stream ended, and gets the 400.
+    if (notice.type === "unsupported") return closeStream();
     const row = notice.event;
     const json = rowToJson({ ...row, id: row.id ?? 0 }, role);
     writeSse(res, `event: event\ndata: ${JSON.stringify(json)}\n\n`);

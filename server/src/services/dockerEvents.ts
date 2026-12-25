@@ -47,7 +47,9 @@ export interface ContainerEventRow {
 /** What subscribers receive: an event, or a change of the connection to the host. */
 export type HubNotice =
   | { type: "event"; event: ContainerEventRow & { id?: number } }
-  | { type: "connection"; connected: boolean };
+  | { type: "connection"; connected: boolean }
+  /** The host turned out to have no events. */
+  | { type: "unsupported" };
 
 /** Minimal stream shape so tests can pass a fake (EventEmitter works). */
 export interface EventStreamLike {
@@ -336,6 +338,7 @@ export class DockerEventsHub {
       entry.failing = true;
       entry.refusals = error instanceof EventsUnsupported && entry.openedAt === 0 ? entry.refusals + 1 : 0;
       entry.unsupported = entry.refusals >= MAX_REFUSALS;
+      if (entry.refusals === MAX_REFUSALS) this.broadcast(entry, { type: "unsupported" });
       entry.backoffMs = entry.unsupported ? UNSUPPORTED_RETRY_MS : Math.min(entry.backoffMs, MAX_BACKOFF_MS);
       this.scheduleReconnect(hostId, entry);
     } finally {
