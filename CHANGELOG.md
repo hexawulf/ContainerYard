@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-25
+
+### Before you update
+- **Viewers can now read two more values of a container event:** the exit code and the signal. Everything else stays hidden from them.
+- **The database does not change.** For the new Redis image, take the new `docker-compose.yml` too.
+
 ### Changed
 - **The dashboard has one grid.** Summary cards, container list, inspector and events share their edges and one gap, and the list and the inspector are equally high.
 - **One inspector for the selected container** instead of an overview and a card with real-time metrics. Each value is there once: the graphs with their current values, rate and total for network and disk, the memory limit, then image, command, networks and ports. Long image digests are short on the page; a button copies the full name.
