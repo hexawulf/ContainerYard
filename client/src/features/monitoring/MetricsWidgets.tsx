@@ -111,7 +111,7 @@ export function MetricsWidgets({ hostId, containers, hostName }: MetricsWidgetsP
       </div>
       {/* sm+: the three direction-B summary cards. */}
       <div className="hidden sm:grid sm:grid-cols-3 gap-4" data-testid="summary-cards" aria-busy={summaryLoading}>
-        <SummaryCard icon={Activity} label="Average CPU" value={cpuValue} sub={cpuSub} loading={summaryLoading} />
+        <SummaryCard icon={Activity} label="Average CPU per container" value={cpuValue} sub={cpuSub} loading={summaryLoading} />
         <SummaryCard icon={HardDrive} label="Memory used" value={memValue} sub={memSub} loading={summaryLoading} />
         <SummaryCard icon={Boxes} label="Containers running" value={runningValue} sub={runningSub} loading={summaryLoading} />
       </div>

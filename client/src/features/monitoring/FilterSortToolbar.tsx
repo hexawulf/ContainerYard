@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useIsPhone } from "@/hooks/useIsPhone";
+import { shortcutLabel } from "@/lib/shortcut";
 import type {
   ContainerFilterState,
   ContainerSortState,
@@ -76,10 +77,10 @@ export function FilterSortToolbar({
             setFilters((prev) => ({ ...prev, name: "" }));
           }
         }}
-        className="h-8 pl-8 pr-9 text-xs"
+        className="h-8 pl-8 pr-9 sm:pr-14 text-xs"
       />
       <kbd className="hidden sm:inline-flex items-center px-1 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border border-border/80 rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
-        ⌘K
+        {shortcutLabel(navigator.platform)}
       </kbd>
     </div>
   );

@@ -31,3 +31,8 @@ export function storeHostId(hostId: string): void {
 export function hostDisplayName(hosts: HostSummary[], id: string): string {
   return hosts.find((host) => host.id === id)?.name ?? id;
 }
+
+/** Name of a host in a list. The node is added only when the name does not hold it already. */
+export function hostLabel(host: { name: string; nodeLabel: string }): string {
+  return host.name.toLowerCase().includes(host.nodeLabel.toLowerCase()) ? host.name : `${host.name} (${host.nodeLabel})`;
+}
