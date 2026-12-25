@@ -11,11 +11,18 @@ export function isNoindexPath(pathname: string): boolean {
   return NOINDEX_PATHS.has(normalized);
 }
 
+/**
+ * The official site, as in the static canonical of client/index.html.
+ * Self-hosted installs name it too, so a public install does not compete with
+ * containeryard.org in search results.
+ */
+export const SITE_ORIGIN = "https://containeryard.org";
+
 /** Base path of the public demo. */
 const DEMO_BASE = "/demo";
 
 /** Canonical address of the demo: every page below /demo points here. */
-export const DEMO_CANONICAL = "https://containeryard.org/demo";
+export const DEMO_CANONICAL = SITE_ORIGIN + DEMO_BASE;
 
 /** True for /demo and everything below it (with or without trailing slash). */
 export function isDemoPath(pathname: string): boolean {

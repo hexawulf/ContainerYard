@@ -65,7 +65,7 @@ function ProtectedHostLogs({ params }: { params: { hostId: string } }) {
 function RouteSeo() {
   const [location] = useLocation();
   useEffect(() => {
-    applyRouteSeo(document, { origin: window.location.origin, pathname: window.location.pathname });
+    applyRouteSeo(document, window.location.pathname);
   }, [location]);
   return null;
 }

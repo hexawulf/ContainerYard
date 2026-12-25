@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { applyRouteSeo, canonicalHref, isNoindexPath, type SeoDocument } from "../../src/lib/seo";
 
 type Node = { tag: string; attrs: Record<string, string>; removed?: boolean };
@@ -39,22 +40,33 @@ test("isNoindexPath flags login and styleguide only", () => {
   assert.equal(isNoindexPath("/dashboard"), false);
 });
 
-test("canonicalHref is origin + pathname without query or hash", () => {
-  assert.equal(canonicalHref("https://example.test", "/login"), "https://example.test/login");
+test("canonicalHref is the official host + pathname", () => {
+  assert.equal(canonicalHref("/login"), "https://containeryard.org/login");
+  assert.equal(canonicalHref("/hosts/a/logs"), "https://containeryard.org/hosts/a/logs");
+});
+
+test("canonicalHref names /demo for every demo page", () => {
+  assert.equal(canonicalHref("/demo"), "https://containeryard.org/demo");
+  assert.equal(canonicalHref("/demo/alerts"), "https://containeryard.org/demo");
+});
+
+test("canonicalHref uses the same host as the static canonical in index.html", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  assert.ok(html.includes(`<link rel="canonical" href="${canonicalHref("/")}" />`));
 });
 
 test("applyRouteSeo updates the canonical and adds noindex on /login", () => {
-  const { doc, nodes } = fakeDoc([{ tag: "link", attrs: { rel: "canonical", href: "https://example.test/" } }]);
-  applyRouteSeo(doc, { origin: "https://example.test", pathname: "/login" });
-  assert.equal(nodes[0].attrs.href, "https://example.test/login");
+  const { doc, nodes } = fakeDoc([{ tag: "link", attrs: { rel: "canonical", href: "https://containeryard.org/" } }]);
+  applyRouteSeo(doc, "/login");
+  assert.equal(nodes[0].attrs.href, "https://containeryard.org/login");
   const robots = nodes.find((n) => n.tag === "meta" && n.attrs.name === "robots");
   assert.equal(robots?.attrs.content, "noindex");
 });
 
 test("applyRouteSeo removes noindex again on an indexable route", () => {
   const { doc, nodes } = fakeDoc([{ tag: "meta", attrs: { name: "robots", content: "noindex" } }]);
-  applyRouteSeo(doc, { origin: "https://example.test", pathname: "/" });
+  applyRouteSeo(doc, "/");
   assert.equal(nodes.find((n) => n.tag === "meta")?.removed, true);
   const canonical = nodes.find((n) => n.tag === "link");
-  assert.equal(canonical?.attrs.href, "https://example.test/");
+  assert.equal(canonical?.attrs.href, "https://containeryard.org/");
 });
