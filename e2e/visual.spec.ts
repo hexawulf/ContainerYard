@@ -71,11 +71,13 @@ for (const theme of THEMES) {
       });
 
       test(`dashboard ${tag}`, async ({ page }) => {
-        await installVisualMocks(page);
+        // Two fixed samples, so that the picture has the graphs in it.
+        await installVisualMocks(page, { samples: 2 });
         await page.goto("/dashboard");
         await expect(
           page.getByTestId("container-list-scroll").locator("tbody tr").first(),
         ).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId("timeline-net")).toBeVisible({ timeout: 15000 });
         await shot(page, `dashboard-${tag}`);
       });
 
