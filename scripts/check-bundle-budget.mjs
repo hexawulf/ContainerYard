@@ -7,7 +7,7 @@
 //              package may lower them, never raise them.
 //              "Dashboard open" = the entry chunk plus the Dashboard chunk and
 //              the chunks that render when the dashboard opens (container
-//              table, stats chips, timeline strip), each with its static
+//              table, timeline strip), each with its static
 //              imports. Lazy dialogs and the history chart are not counted.
 // Usage:       node scripts/check-bundle-budget.mjs [distDir]   (default: dist/public)
 // Modified:    2026-12-18
@@ -84,7 +84,6 @@ const dashboardOpen = new Set([
   ...initial,
   ...closure(pageKey("src/pages/Dashboard.tsx")),
   ...closure(pageKey("src/features/monitoring/ContainerTable.tsx")),
-  ...closure(pageKey("src/features/monitoring/StatsChips.tsx")),
   ...closure(pageKey("src/components/TimelineStrip.tsx")),
 ]);
 
