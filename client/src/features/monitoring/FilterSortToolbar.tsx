@@ -77,9 +77,9 @@ export function FilterSortToolbar({
             setFilters((prev) => ({ ...prev, name: "" }));
           }
         }}
-        className="h-8 pl-8 pr-9 sm:pr-14 lg:max-xl:pr-9 text-xs"
+        className="h-8 pl-8 pr-9 sm:pr-14 text-xs text-ellipsis"
       />
-      <kbd className="hidden sm:inline-flex lg:max-xl:hidden items-center px-1 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border border-border/80 rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
+      <kbd className="hidden sm:inline-flex items-center px-1 py-0.5 text-[10px] font-mono text-muted-foreground bg-muted border border-border/80 rounded absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
         {shortcutLabel(navigator.platform)}
       </kbd>
     </div>
@@ -87,7 +87,7 @@ export function FilterSortToolbar({
 
   const stateSelect = (
     <Select value={filters.state} onValueChange={(value) => setFilters((prev) => ({ ...prev, state: value }))}>
-      <SelectTrigger className="w-[6.5rem] h-8 text-xs" aria-label="Filter by state">
+      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] h-8 text-xs" aria-label="Filter by state">
         <SelectValue placeholder="State" />
       </SelectTrigger>
       <SelectContent>
@@ -104,7 +104,7 @@ export function FilterSortToolbar({
       aria-label="Filter by label"
       value={filters.label}
       onChange={(e) => setFilters((prev) => ({ ...prev, label: e.target.value }))}
-      className="w-20 h-8 text-xs"
+      className="w-20 sm:max-xl:w-16 h-8 text-xs"
     />
   );
 
@@ -114,13 +114,13 @@ export function FilterSortToolbar({
       aria-label="Filter by image"
       value={filters.image}
       onChange={(e) => setFilters((prev) => ({ ...prev, image: e.target.value }))}
-      className="w-20 h-8 text-xs"
+      className="w-20 sm:max-xl:w-16 h-8 text-xs"
     />
   );
 
   const sortFieldSelect = (
     <Select value={sort.field} onValueChange={(field) => setSort((prev) => ({ ...prev, field }))}>
-      <SelectTrigger className="w-[6.5rem] h-8 text-xs" aria-label="Sort field">
+      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] h-8 text-xs" aria-label="Sort field">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -137,7 +137,7 @@ export function FilterSortToolbar({
       value={sort.direction}
       onValueChange={(direction) => setSort((prev) => ({ ...prev, direction }))}
     >
-      <SelectTrigger className="w-20 h-8 text-xs" aria-label="Sort direction">
+      <SelectTrigger className="w-20 sm:max-xl:w-[4.5rem] h-8 text-xs" aria-label="Sort direction">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

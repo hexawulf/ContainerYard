@@ -195,7 +195,9 @@ export function ContainerTable({
             </TableRow>
           ) : null}
           {containers.map((container) => {
-            const stats = statsByContainer[container.id];
+            // The sample of a stopped container is all zeros, which are not values.
+            const sample = statsByContainer[container.id];
+            const stats = sample?.stopped ? undefined : sample;
             const isSelected = container.id === selectedId;
             const networks = Array.isArray(container.networks) && container.networks.length
               ? container.networks.map((net) => net.name).join(", ")

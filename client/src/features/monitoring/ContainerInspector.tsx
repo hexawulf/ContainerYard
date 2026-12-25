@@ -114,6 +114,8 @@ export function ContainerInspector({ host, container, statsHistory, onTimelineCl
   const limited = host?.provider === "CADVISOR_ONLY";
   // cAdvisor has no logs, so there is nothing to jump to.
   const canPick = host?.provider === "DOCKER";
+  // One sample is no graph yet.
+  const hasGraphs = statsHistory.filter((s) => !s.stopped).length > 1;
   const command = "command" in container ? container.command || "—" : "";
 
   return (
@@ -142,10 +144,10 @@ export function ContainerInspector({ host, container, statsHistory, onTimelineCl
             props={{ samples: statsHistory, sampledByHost: limited, events: timelineEvents, onPick: canPick ? onTimelineClick : undefined }}
           />
         )}
-        {/* The line stays for a stopped container, so that the parts below keep their place. */}
+        {/* The line stays when there is nothing to click, so that the parts below keep their place. */}
         {canPick && (
           <p className="mt-1 h-4 text-right text-[11px] leading-4 text-muted-foreground">
-            {notRunning ? "" : "Click a point to open its logs"}
+            {hasGraphs && !notRunning ? "Click a point to open its logs" : ""}
           </p>
         )}
       </div>

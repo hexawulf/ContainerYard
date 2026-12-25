@@ -1,3 +1,5 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
 import { containerId, installVisualMocks, type MockEvent, type VisualMockOptions } from "./visualMocks";
@@ -5,8 +7,28 @@ import { containerId, installVisualMocks, type MockEvent, type VisualMockOptions
 /**
  * 7.2 dashboard: what the numbers say, and where the cards are. All answers are
  * synthetic (visualMocks.ts), so a host with 5 or 13 containers, a cAdvisor-only
- * host and a digest as image are the same on every machine, and no login is needed.
+ * host and a digest as image are the same on every machine.
+ *
+ * The server counts requests per address and per account. These tests open the
+ * page often, so they use the session of the suite and ask for each built file
+ * once: the few requests without a login are left for the specs about them.
  */
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
+
+const built = new Map<string, { status: number; headers: Record<string, string>; body: Buffer }>();
+test.beforeEach(async ({ page }) => {
+  await page.route("**/assets/**", async (route) => {
+    const url = route.request().url();
+    if (!built.has(url)) {
+      const answer = await route.fetch();
+      if (!answer.ok()) return route.fulfill({ response: answer });
+      built.set(url, { status: answer.status(), headers: answer.headers(), body: await answer.body() });
+    }
+    return route.fulfill(built.get(url)!);
+  });
+});
 
 const rows = (page: Page) => page.getByTestId("container-list-scroll").locator("tbody tr");
 
@@ -58,6 +80,13 @@ test.describe("dashboard accuracy (7.2)", () => {
     await expect(page.getByRole("combobox", { name: "Host", exact: true })).toHaveText("Local Docker");
     const apple = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform));
     await expect(page.locator("kbd")).toHaveText(apple ? "⌘K" : "Ctrl K");
+    // The search field is narrow from 1024px: both the key and the start of the text are there.
+    for (const width of [640, 1024, 1279, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [key, field] = [await page.locator("kbd").boundingBox(), await page.getByLabel("Search containers by name").boundingBox()];
+      expect(key, `shortcut at ${width}px`).not.toBeNull();
+      expect(key!.x - field!.x, `room for the text at ${width}px`).toBeGreaterThan(80);
+    }
     for (const shortcut of ["Control+k", "Meta+k"]) {
       await page.getByRole("heading", { name: "Dashboard" }).click();
       await page.keyboard.press(shortcut);
@@ -173,6 +202,7 @@ test.describe("container inspector (7.2)", () => {
     const inspector = page.getByTestId("container-inspector");
     // One sample has no line yet: the values are there, and the graphs say why they are empty.
     await expect(inspector.getByText("Collecting samples")).toBeVisible();
+    await expect(inspector.getByText("Click a point to open its logs"), "there is no point yet").toHaveCount(0);
     await expect(page.getByTestId("timeline-value-mem")).toHaveText("128 MB");
     const collecting = await box(page, "timeline-strip");
     await page.clock.runFor(5000);
@@ -211,6 +241,9 @@ test.describe("container inspector (7.2)", () => {
     const stopped = await box(page, "timeline-not-running");
     near(stopped.bottom - stopped.top, graphs.bottom - graphs.top, "height");
     await expect(page.getByText("Click a point to open its logs")).toHaveCount(0);
+    // Its newest sample is all zeros: the row does not show them as values.
+    await expect(page.getByRole("row", { name: /backup-job/ }).locator("td").filter({ hasText: /^—$/ }), "networks, ports, CPU and memory").toHaveCount(4);
+    await expect(page.getByRole("row", { name: /backup-job/ })).not.toContainText(/0\.0%|0 B/);
   });
 
   test("the page asks the server no more often than before", async ({ page }) => {
@@ -315,6 +348,74 @@ test.describe("recent events (7.2)", () => {
     await page.reload();
     await expect(page.getByTestId("events-empty")).toBeVisible();
     expect(await height()).toBe(closed);
+  });
+
+  test("a viewer gets no exit codes: the page does not make a failure of that, and groups nothing", async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    const hidden = [crash, ...recreate].map((e) => ({ ...e, attributes: Object.fromEntries(Object.keys(e.attributes).map((k) => [k, "[hidden]"])) }));
+    await open(page, 1440, { count: 5, samples: 4, events: hidden });
+    await expect(page.getByTestId("event-row")).toHaveCount(8);
+    await expect(page.getByTestId("events-card")).not.toContainText(/exit|hidden/);
+  });
+
+  test("a stack of eight services that was recreated is eight rows after a reload", async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    // Compose creates all new containers first, so their "create" events are the oldest.
+    const id = (n: number, kind: string) => `${kind}${n}`.padEnd(64, "0");
+    const services = Array.from({ length: 8 }, (_, n) => n);
+    const of = (n: number, kind: string, action: string, second: number, attributes = {}, name = `shop-${n}`): MockEvent => ({
+      id: 0, containerId: id(n, kind), containerName: name, action, attributes, createdAt: at(5, second),
+    });
+    const events = [
+      ...services.map((n) => of(n, "a", "create", 0, {}, `${id(n, "b").slice(0, 12)}_shop-${n}`)),
+      ...services.flatMap((n) => [
+        of(n, "b", "kill", 1, { signal: "15" }), of(n, "b", "stop", 2), of(n, "b", "die", 2, { exitCode: "0" }), of(n, "b", "destroy", 2),
+        of(n, "a", "start", 3), of(n, "a", "health_status: healthy", 8),
+      ]),
+    ].map((e, i) => ({ ...e, id: i + 1 })).reverse();
+    await open(page, 1440, { count: 5, samples: 4, events });
+    await expect(page.getByTestId("event-group")).toHaveCount(8);
+    await expect(page.getByTestId("event-row")).toHaveCount(0);
+  });
+
+  test("nothing is said about events before the host is known", async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await installVisualMocks(page, { count: 5, samples: 4, events: [] });
+    await page.route("**/api/hosts", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto("/dashboard");
+    await expect(page.getByTestId("events-card")).toBeVisible();
+    await expect(page.getByTestId("events-card")).not.toContainText(/No container events|does not report/);
+    answer();
+    await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");
+  });
+
+  test("events in the Stacks view cost no requests, and the list is new when it is shown again", async ({ page }) => {
+    let send = () => {};
+    const sent = new Promise<void>((resolve) => (send = resolve));
+    let streams = 0;
+    await installVisualMocks(page, { count: 5, samples: 4 });
+    await page.route("**/events/stream", async (route) => {
+      if (streams++ > 0) return new Promise<void>(() => {});
+      await sent;
+      const frames = [1, 2, 3].map((n) => `event: event\ndata: ${JSON.stringify({ ...event(100 + n, "b", "restart", at(0), {}, "api-gateway"), hostId: "local" })}\n\n`);
+      await route.fulfill({ contentType: "text/event-stream", body: `event: connection\ndata: {"connected":true}\n\n${frames.join("")}` });
+    });
+    await page.goto("/dashboard");
+    await expect(rows(page)).toHaveCount(5, { timeout: 15_000 });
+    await page.getByRole("tab", { name: "Stacks" }).click();
+    await expect(page.getByRole("button", { name: "Collapse shop" })).toBeVisible();
+    let lists = 0;
+    page.on("request", (r) => new URL(r.url()).pathname.endsWith("/containers") && lists++);
+    send();
+    await expect(page.getByTestId("event-row").filter({ hasText: "api-gateway" })).toHaveCount(4);
+    await page.waitForTimeout(1500); // longer than the pause before a refetch
+    expect(lists, "requests for a list that nobody sees").toBe(0);
+    await page.getByRole("tab", { name: "Containers" }).click();
+    await expect.poll(() => lists).toBeGreaterThanOrEqual(1);
   });
 
   test("the events stay when the Stacks view is open", async ({ page }) => {
