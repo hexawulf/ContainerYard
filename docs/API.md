@@ -27,7 +27,7 @@ The list below is checked against the code by `server/tests/unit/api-docs.test.t
 
 - `GET /api/hosts` — Lists configured hosts (`[{ id, name, provider, nodeLabel, ... }]`).
 - `GET /api/hosts/:hostId/summary` — Aggregated host telemetry: `{ totalCpu, memUsed, topCpu, topMem, byContainer, containers }`.
-- `GET /api/hosts/:hostId/events` — Recent container events from the shared per-host Docker events stream, newest first. Query: `limit` (1–200, default 50), `containerId`. Response: array of `{ id, hostId, containerId, containerName, action, attributes, createdAt }`; `attributes` (Docker labels) are redacted for non-admins. `400` for hosts without a Docker socket (cAdvisor-only).
+- `GET /api/hosts/:hostId/events` — Recent container events from the shared per-host Docker events stream, newest first. Query: `limit` (1–200, default 50), `containerId`. Response: array of `{ id, hostId, containerId, containerName, action, attributes, createdAt }`; `attributes` (Docker labels) are redacted for non-admins, except `exitCode` of a `die` and `signal` of a `kill` event. `400` for hosts without a Docker socket (cAdvisor-only).
 - `GET /api/hosts/:hostId/events/stream` — Server-Sent Events live feed of the same events (`event: event` with the event JSON, `event: connection` with `{ connected }` for the server's own Docker connection: first frame and every change; poll while it is false, refetch when it is true again, `:heartbeat`). Ends when the session ends. One server-side Docker events connection per host is shared by all subscribers. `400` for hosts without a Docker socket.
 - `GET /api/hosts/:hostId/containers` — Container summaries for one host (label-filtered per role).
 - `GET /api/hosts/:hostId/containers/:containerId` — One container summary.

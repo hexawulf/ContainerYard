@@ -65,6 +65,27 @@ export function labelsForRole(
   return Object.fromEntries(Object.entries(labels).map(([k, v]) => [k, isSafeLabel(k) ? v : HIDDEN_VALUE]));
 }
 
+/** How a container ended. Docker sets each of the two on one action only, as a number. */
+const ENDING: Record<string, string> = { die: "exitCode", kill: "signal" };
+
+/**
+ * Attributes of a container event. Docker puts the labels of the container
+ * between its own attributes, so the rule for labels applies. Non-admins also
+ * see the exit code and the signal, but only on the action where Docker itself
+ * writes them, and only a plain number: anywhere else it can be a label with
+ * that name.
+ */
+export function eventAttributesForRole(
+  action: string,
+  attributes: Record<string, string>,
+  role: string | undefined,
+): Record<string, string> {
+  const out = labelsForRole(attributes, role);
+  const key = ENDING[action];
+  if (!key || !/^[0-9]{1,3}$/.test(attributes[key] ?? "")) return out;
+  return { ...out, [key]: attributes[key] };
+}
+
 /** Per-role redaction for a container summary (lists, stacks). */
 export function summaryForRole<T extends { labels?: Record<string, string> }>(container: T, role: string | undefined): T {
   if (role === "ADMIN") return container;

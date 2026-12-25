@@ -52,7 +52,7 @@ function Row({ time, wide, badge, children }: { time: string; wide: boolean; bad
 }
 
 function RawEvent({ event, wide }: { event: HostEventItem; wide: boolean }) {
-  // Only an admin gets the attributes. For others the value is a note that it is hidden.
+  // Anything but a number is no exit code: the server puts a note there when it hides a value.
   const exitCode = /^\d+$/.exec(event.attributes?.exitCode ?? "")?.[0];
   return (
     <li data-testid="event-row">
