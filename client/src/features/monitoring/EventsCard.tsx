@@ -9,7 +9,7 @@ import { eventLabel, eventTone, type EventTone } from "@/lib/eventKind";
 
 /**
  * B4/F2: the recent events of the host, at the end of the dashboard. Live
- * events arrive through the shared server-side Docker events stream
+ * events arrive through the shared server-side events stream
  * (useHostEvents); when the stream is not live the dashboard polls again, and
  * this list refetches when the stream is back.
  */
@@ -113,9 +113,11 @@ function EventGroup({ row, wide }: { row: Extract<EventRow, { type: "group" }>; 
 interface EventsCardProps {
   events: HostEventItem[];
   state: EventsStreamState;
+  /** The events come from cAdvisor, which knows less than Docker. */
+  limited: boolean;
 }
 
-export function EventsCard({ events, state }: EventsCardProps) {
+export function EventsCard({ events, state, limited }: EventsCardProps) {
   // B4: on phone the card shows fewer rows so the page stays inside its 2000px budget.
   const isPhone = useIsPhone();
   const rows = useMemo(() => groupEvents(events), [events]).slice(0, isPhone ? 3 : 8);
@@ -147,6 +149,12 @@ export function EventsCard({ events, state }: EventsCardProps) {
           </span>
         )}
       </div>
+      {/* A container that crashed is a plain "stop" here, so the card says what is missing. */}
+      {limited && !unsupported && (
+        <p className="text-xs text-muted-foreground" data-testid="events-limits">
+          cAdvisor reports start, stop and out of memory, but no exit codes or health changes.
+        </p>
+      )}
       {/* B4: fixed height on phone so live events prepending rows cannot change
           the page height (390px scrollHeight stability rule). An open group scrolls. */}
       {empty ? (

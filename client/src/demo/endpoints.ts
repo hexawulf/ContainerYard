@@ -235,9 +235,8 @@ export function answer(world: DemoWorld, now: number, method: string, url: strin
 
   // --- events ---
   if (m === "GET" && seg[0] === "hosts" && seg.length === 3 && seg[2] === "events") {
-    if (seg[1] !== DEMO_HOST_LOCAL) return json(400, { error: `Host "${seg[1]}" has no Docker events (provider CADVISOR_ONLY)` });
     const limit = Math.min(200, Number(q.get("limit")) || 30);
-    return json(200, world.events.slice(0, limit));
+    return json(200, world.events.filter((e) => e.hostId === seg[1]).slice(0, limit));
   }
 
   // --- alerts ---

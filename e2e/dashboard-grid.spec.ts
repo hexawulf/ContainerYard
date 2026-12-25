@@ -459,13 +459,13 @@ test.describe("recent events (7.2)", () => {
   });
 
   /** The Stacks view with web-frontend selected. `send` gives the page its live events; `again` ends the stream and opens the next one. */
-  async function stacksWithStream(page: Page) {
+  async function stacksWithStream(page: Page, provider: VisualMockOptions["provider"] = "DOCKER") {
     let send = (_actions: string[]) => {};
     const sent = new Promise<string[]>((resolve) => (send = resolve));
     let again = () => {};
     const reopened = new Promise<void>((resolve) => (again = resolve));
     let streams = 0;
-    await installVisualMocks(page, { count: 5, samples: 4 });
+    await installVisualMocks(page, { count: 5, samples: 4, provider });
     const connected = `event: connection\ndata: {"connected":true}\n\n`;
     await page.route("**/events/stream", async (route) => {
       const n = streams++;
@@ -504,18 +504,25 @@ test.describe("recent events (7.2)", () => {
     expect(asked).toEqual(["detail"]);
   });
 
-  test("when its container is removed in the Stacks view, the inspector shows another one", async ({ page }) => {
-    const { send, inspector, asked } = await stacksWithStream(page);
+  for (const [provider, actions] of [["DOCKER", ["kill", "die", "destroy"]], ["CADVISOR_ONLY", ["stop"]]] as const) test(`when its container is removed in the Stacks view, the inspector shows another one (${provider})`, async ({ page }) => {
+    const { send, inspector, asked } = await stacksWithStream(page, provider);
     let list: { id: string }[] = await page.evaluate(async () => (await (await fetch("/api/hosts/local/containers")).json()) as { id: string }[]);
     list = list.filter((c) => c.id !== containerId("a"));
     await page.route("**/api/hosts/local/containers", (route) => route.fulfill({ json: list }));
     await page.route(`**/api/hosts/local/containers/${containerId("a")}`, (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
     asked.length = 0;
-    send(["kill", "die", "destroy"]);
+    send([...actions]);
     await expect(inspector.getByRole("heading", { name: "web-frontend" })).toHaveCount(0);
     await expect(inspector.getByRole("heading")).toHaveCount(1);
     await page.waitForTimeout(1000);
     expect(asked).toEqual(["list", "detail of another"]);
+  });
+
+  test("a container of a cAdvisor host that restarts stays selected in the Stacks view", async ({ page }) => {
+    const { send, inspector, asked } = await stacksWithStream(page, "CADVISOR_ONLY");
+    send(["stop", "start"]);
+    await expect.poll(() => asked).toEqual(["detail"]);
+    await expect(inspector.getByRole("heading", { name: "web-frontend" })).toBeVisible();
   });
 
   test("after a lost connection the Stacks view asks once what it may have missed", async ({ page }) => {
@@ -544,7 +551,26 @@ test.describe("recent events (7.2)", () => {
     await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");
     const line = await box(page, "events-card");
     expect(line.bottom - line.top).toBeLessThanOrEqual(60);
-    await open(page, 1440, { count: 5, samples: 4, provider: "CADVISOR_ONLY" });
+    await expect(page.getByTestId("events-limits")).toHaveCount(0);
+    await open(page, 1440, { count: 5, samples: 4, provider: "CADVISOR_ONLY", noEvents: true });
     await expect(page.getByTestId("events-empty")).toHaveText("This host does not report container events.");
+    await expect(page.getByTestId("events-limits")).toHaveCount(0);
+  });
+
+  test("a cAdvisor-only host shows its events and says what they lack", async ({ page }) => {
+    const events = [
+      event(3, "a", "start", at(0), {}, "web-frontend"),
+      event(2, "a", "stop", at(5), {}, "web-frontend"),
+      event(1, "a", "oom", at(6), {}, "web-frontend"),
+    ];
+    const heights: number[] = [];
+    for (const [width, list] of [[1440, events], [390, events], [390, []]] as const) {
+      await open(page, width, { count: 5, samples: 4, provider: "CADVISOR_ONLY", events: [...list] });
+      await expect(page.getByTestId("event-row")).toHaveText(list.map((e) => new RegExp(`${e.action}.*web-frontend$`)));
+      await expect(page.getByTestId("events-limits")).toHaveText("cAdvisor reports start, stop and out of memory, but no exit codes or health changes.");
+      const card = await box(page, "events-card");
+      if (width === 390) heights.push(card.bottom - card.top);
+    }
+    expect(heights[0], "the first event does not move the page").toBe(heights[1]);
   });
 });

@@ -23,9 +23,9 @@ flowchart LR
 | Layer | Technology | Responsibility |
 |---|---|---|
 | **Frontend (`client/`)** | React 19, TypeScript, Vite 8, Tailwind CSS 3, TanStack Query & Virtual, Recharts (history chart only), Wouter | Real-time dashboard, virtualized log streaming, Compose stack views, RBAC user/password modals, light/dark themes |
-| **API & SSE (`server/src/`)** | Node.js 22, Express 5, `dockerode`, Zod 4, Helmet, `prom-client` | REST API, Server-Sent Events log demuxing (`dockerDemux.ts`) and container-event broadcast (`routes/events.ts` over the shared `services/dockerEvents.ts` connection), container/stack lifecycle actions, the alert evaluation worker (`services/alertWorker.ts`) with SSRF-safe delivery (`lib/safeWebhook.ts`), Prometheus `/metrics` |
+| **API & SSE (`server/src/`)** | Node.js 22, Express 5, `dockerode`, Zod 4, Helmet, `prom-client` | REST API, Server-Sent Events log demuxing (`dockerDemux.ts`) and container-event broadcast (`routes/events.ts` over the shared `services/dockerEvents.ts` connection; `services/cadvisorEvents.ts` reads cAdvisor's event stream for hosts without a Docker socket), container/stack lifecycle actions, the alert evaluation worker (`services/alertWorker.ts`) with SSRF-safe delivery (`lib/safeWebhook.ts`), Prometheus `/metrics` |
 | **Sessions** | `express-session` + `connect-redis` (Redis 7 AOF on internal network) | Server-side session storage, `SameSite` cookies, instant revocation via `User.sessionVersion` |
-| **Persistence** | Prisma + SQLite (`/data/app.db`) | Users, RBAC roles (`ADMIN`/`VIEWER`), `AuditLog`, `LogBookmark`, `SavedSearch`, `NotificationChannel`, `AlertRule`, `AlertHistory`, `ContainerEvent` (Docker lifecycle events, pruned after 30 days), `ContainerMetricsHourly`, `ContainerRestart` |
+| **Persistence** | Prisma + SQLite (`/data/app.db`) | Users, RBAC roles (`ADMIN`/`VIEWER`), `AuditLog`, `LogBookmark`, `SavedSearch`, `NotificationChannel`, `AlertRule`, `AlertHistory`, `ContainerEvent` (lifecycle events, pruned after 30 days), `ContainerMetricsHourly`, `ContainerRestart` |
 | **Multi-Host Sources** | Docker Engine API, cAdvisor HTTP, PiDeck Agent API | Local read/write Docker host + remote read-only cAdvisor/Dozzle and host-log nodes |
 
 ## The public demo (`/demo`)
