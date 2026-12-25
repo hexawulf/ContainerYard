@@ -37,7 +37,7 @@ Internet / LAN
 │ Docker Compose network (cy-internal)                      │
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │ app (0xwulf/containeryard:7.1.2)                    │  │
+│  │ app (0xwulf/containeryard:7.3.0)                    │  │
 │  │  • uid 1000 (node), tini PID 1, read-only rootfs    │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
@@ -46,7 +46,7 @@ Internet / LAN
 │                 │                          │              │
 │                 ▼                          ▼              │
 │  ┌──────────────────────────┐   ┌──────────────────────┐  │
-│  │ redis (redis:7-alpine)   │   │ Remote Hosts (HTTP)  │  │
+│  │ redis (redis:7-bookworm) │   │ Remote Hosts (HTTP)  │  │
 │  │  • cy-redis:/data (AOF)  │   │  • edge-01 cAdvisor  │  │
 │  │  • internal-only         │   │  • nas-01 cAdvisor   │  │
 │  │                          │   │  • optional Dozzle   │  │
@@ -100,8 +100,8 @@ This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/hos
 Use `scripts/docker-deploy.sh` to pull a new version, back up the `cy-data` SQLite database volume, recreate the container, and verify `/health`:
 
 ```bash
-scripts/docker-deploy.sh 7.1.2 --dry-run   # preview actions
-scripts/docker-deploy.sh 7.1.2             # deploy and verify
+scripts/docker-deploy.sh 7.3.0 --dry-run   # preview actions
+scripts/docker-deploy.sh 7.3.0             # deploy and verify
 ```
 
 Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
@@ -110,7 +110,7 @@ Before it backs up or changes anything, the script verifies the image's **GitHub
 gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --repo hexawulf/ContainerYard \
   --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
-  --source-ref refs/tags/v7.1.2 \
+  --source-ref refs/tags/v7.3.0 \
   --deny-self-hosted-runners
 ```
 
@@ -154,6 +154,12 @@ users and history.
 **7.0 to 7.1.** Version 7.1 does not change the database. The deploy script asks for
 `CY_SKIP_DB_PUSH=1` on a rollback to 7.0 as well, because it does so for every step back to
 an older minor version.
+
+**7.1 to 7.2.** Version 7.2 does not change the database either; the same holds for a rollback
+to 7.1.
+
+**7.2 to 7.3.** No database change, and the same holds for a rollback to 7.2. That version keeps
+the stored events of cAdvisor hosts but does not show them.
 
 ### Backup & Restore
 
@@ -263,6 +269,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 - **cAdvisor has no login:** anyone who can reach its port sees every container of that host. Bind it to a private or VPN address and allow only the ContainerYard host in the firewall.
 - ContainerYard reads at most 32 MB and 1,000 containers per answer; wrong values in one container do not hide the others.
 - ContainerYard queries each remote host's `cadvisorUrl` for container lists and real-time CPU/memory/network telemetry.
+- It also keeps one connection per remote host open to cAdvisor's event stream (`/api/v1.3/events`), so containers that start, stop or run out of memory appear under Recent events. cAdvisor sends no usable exit codes and no health changes, and it can miss a container that runs for less than a second. Out-of-memory events need `/dev/kmsg` in the cAdvisor container and the right to read it (`--device /dev/kmsg --cap-add SYSLOG`). A proxy in front of cAdvisor must allow this path and must not close a quiet connection.
 - Lifecycle actions (start/stop/restart) are disabled on `CADVISOR_ONLY` hosts (`501`).
 - If `dozzleUrl` is set on a remote host entry, ContainerYard links out to Dozzle for remote container logs (`<dozzleUrl>/container/<short id>`).
 
@@ -317,7 +324,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 If you are currently running ContainerYard under PM2 on `:5008`:
 
 1. Ensure `REDIS_PASSWORD` is set in `.env` (`openssl rand -hex 24`).
-2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.1.2`.
+2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.3.0`.
 3. Once verified, remove the legacy PM2 process:
    ```bash
    pm2 delete containeryard-api && pm2 save

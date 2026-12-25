@@ -45,7 +45,7 @@ export interface DemoContainer {
   labels: Record<string, string>;
 }
 
-/** A container on the cAdvisor-only NAS host: visible, but no logs, events or actions. */
+/** A container on the cAdvisor-only NAS host: visible, with start and stop events, but no logs or actions. */
 export interface DemoNasContainer {
   id: string;
   name: string;

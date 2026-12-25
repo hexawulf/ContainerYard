@@ -50,8 +50,11 @@ test("the fleet of the runbook is there: shop, monitoring, and a cAdvisor-only N
   assert.deepEqual(hosts.map((h) => [h.id, h.provider]), [["local", "DOCKER"], ["nas", "CADVISOR_ONLY"]]);
   const nas = answer(w, NOW, "GET", "/api/hosts/nas/containers").json as Array<{ id: string; name: string }>;
   assert.equal(nas.length, 4);
-  // The NAS honestly cannot do events or actions.
-  assert.equal(answer(w, NOW, "GET", "/api/hosts/nas/events?limit=5").status, 400);
+  // The NAS has what cAdvisor sees, and no actions.
+  const eventsOf = (host: string) => (answer(w, NOW, "GET", `/api/hosts/${host}/events?limit=50`).json as Array<{ hostId: string; action: string; containerId: string }>);
+  assert.deepEqual(eventsOf("nas").map((e) => [e.hostId, e.action]), [["nas", "start"], ["nas", "stop"]]);
+  assert.ok(eventsOf("nas").every((e) => nas.some((c) => c.id === e.containerId)));
+  assert.ok(eventsOf("local").length > 0 && eventsOf("local").every((e) => e.hostId === "local"));
   assert.equal(answer(w, NOW, "POST", "/api/hosts/nas/containers/" + encodeURIComponent(nas[0].id) + "/actions", { action: "stop" }).status, 501);
 });
 

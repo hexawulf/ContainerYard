@@ -163,7 +163,7 @@ test.describe("demo actions and stream limits (§5)", () => {
     // The graphs go when a container stops, and one that ended long ago has none.
     await expect(page.getByTestId("timeline-not-running")).toBeVisible({ timeout: 15000 });
     await page.locator("tr", { hasText: "shop-migrate-1" }).first().click();
-    await expect(page.getByText("shop-migrate-1 •")).toBeVisible();
+    await expect(page.getByTestId("container-inspector").getByRole("heading", { name: "shop-migrate-1", exact: true })).toBeVisible();
     await page.waitForTimeout(6000); // the first samples have arrived
     await expect(page.getByTestId("timeline-not-running")).toBeVisible();
     await expect(page.getByTestId("timeline-strip")).toHaveCount(0);
@@ -229,11 +229,12 @@ test.describe("demo actions and stream limits (§5)", () => {
 
     // the NAS has no logs here: its graphs do not offer to open them
     const hostSelect = page.getByRole("combobox", { name: "Host", exact: true });
-    await expect(page.getByText("Performance Timeline (Click to jump logs)")).toBeVisible();
+    await expect(page.getByText("Click a point to open its logs")).toBeVisible();
     await hostSelect.click();
     await page.getByRole("option", { name: /NAS/ }).click();
     await expect(page.getByRole("img", { name: /^CPU:/ })).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("Performance Timeline", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("timeline-strip")).toBeVisible();
+    await expect(page.getByText("Click a point to open its logs")).toHaveCount(0);
     await hostSelect.click();
     await page.getByRole("option", { name: /Web server/ }).click();
     await expect(page.getByRole("button", { name: /^CPU .*Open the logs/ })).toBeVisible({ timeout: 10000 });

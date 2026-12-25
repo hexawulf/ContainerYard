@@ -9,7 +9,7 @@
 
 👉 **[Try the live demo](https://containeryard.org/demo)** — the full app in your browser with made-up data.
 
-![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png)
+![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-light.png)
 
 ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and run `docker compose up -d`. Built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
 
@@ -22,8 +22,10 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
   and the Host Logs page.
 - **Container events, live** — one shared Docker events connection per host
   records lifecycle events (start, stop, die, restart, pause, health status,
-  OOM, destroy) whether or not a browser is open; the dashboard shows an Events
-  card and timeline marks, and the list refetches on events.
+  OOM, destroy) whether or not a browser is open; remote hosts send start,
+  stop and OOM through cAdvisor; the dashboard shows them
+  under Recent events and as timeline marks, puts a finished Compose recreate
+  in one row, and refreshes the list.
 - **Alerting** — rules of six types (state, unhealthy, restarts, CPU, memory,
   log text) delivered through SSRF-hardened webhooks or native ntfy, with
   firing history and acknowledge. Rules fire once and resolve once.
@@ -47,15 +49,15 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
 
 | Dashboard (light) | Dashboard (dark) |
 |---|---|
-| ![Dashboard (light)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-light.png) | ![Dashboard (dark)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-dark.png) |
+| ![Dashboard (light)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-light.png) | ![Dashboard (dark)](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-dark.png) |
 
 | Live log viewer | Alerts |
 |---|---|
-| ![Live log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
+| ![Live log viewer](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/logs-drawer-light.png) | ![Alerts](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/alerts-light.png) |
 
 | Compose stacks | Historical metrics |
 |---|---|
-| ![Compose stacks](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/stacks-light.png) | ![Historical metrics](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/historical-metrics-light.png) |
+| ![Compose stacks](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/stacks-light.png) | ![Historical metrics](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/historical-metrics-light.png) |
 
 | System page | Host logs |
 |---|---|
@@ -63,16 +65,16 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
 
 | Landing page | Dashboard on phone |
 |---|---|
-| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/dashboard-phone-light.png) |
+| ![Landing page](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.0/landing-light.png) | ![Dashboard on phone](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-phone-light.png) |
 
-Screenshots show 7.0.1 with synthetic demo data.
+Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo data.
 
 ## Tags
 
 | Tag | Meaning |
 | --- | --- |
-| `7.1.2` | Exact release (recommended for production; pin it) |
-| `7.1` | Latest patch of the 7.1 line |
+| `7.3.0` | Exact release (recommended for production; pin it) |
+| `7.3` | Latest patch of the 7.3 line |
 | `latest` | Most recent stable release |
 
 Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub Actions from signed `vX.Y.Z` tags with Trivy scanning, SBOM, and SLSA provenance attestations. See the [changelog](https://github.com/hexawulf/ContainerYard/blob/main/CHANGELOG.md), [architecture guide](https://github.com/hexawulf/ContainerYard/blob/main/docs/ARCHITECTURE.md), and [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md).

@@ -6,9 +6,6 @@
  * stable reference so a retry creates exactly one fresh lazy component per
  * attempt.
  */
-export const loadStatsChips = () =>
-  import("@/features/monitoring/StatsChips").then((m) => ({ default: m.StatsChips }));
-
 export const loadContainerTable = () =>
   import("@/features/monitoring/ContainerTable").then((m) => ({
     default: m.ContainerTable,
