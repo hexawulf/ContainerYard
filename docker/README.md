@@ -73,7 +73,7 @@ Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo da
 
 | Tag | Meaning |
 | --- | --- |
-| `7.3.0` | Exact release (recommended for production; pin it) |
+| `7.3.1` | Exact release (recommended for production; pin it) |
 | `7.3` | Latest patch of the 7.3 line |
 | `latest` | Most recent stable release |
 

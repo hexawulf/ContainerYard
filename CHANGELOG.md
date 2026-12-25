@@ -5,6 +5,17 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.3.1] - 2026-12-25
+
+### Before you update
+- **The database does not change,** and no setting is new.
+
+### Fixed
+- **Live logs without line breaks no longer stall.** A container that writes a lot of text without a newline, such as a progress bar, could leave its last part waiting until the log ended. Such text now arrives in pieces of at most 64 KiB (#110).
+
+### Changed
+- Updated packages, among them TanStack Query and Virtual, and Trivy 0.77.0 for the scan before each release (#113, #114).
+
 ## [7.3.0] - 2026-12-25
 
 ### Before you update
