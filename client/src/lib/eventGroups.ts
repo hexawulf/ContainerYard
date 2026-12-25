@@ -44,8 +44,9 @@ function recreated(create: HostEventItem, history: HostEventItem[], all: HostEve
   const old = history.filter((e) => oldIds.has(e.containerId));
   const steps = old.filter((e) => !politeKill(e));
   const [, start, next] = mine;
+  // Every step once, in any order: it differs between Docker versions, and live events can overtake each other.
   const oldEndedWell =
-    oldIds.size === 1 && /^(stop )?die destroy$/.test(actions(steps)) && steps.some(cleanExit) && old.every((e) => e.containerName === name);
+    oldIds.size === 1 && /^destroy die( stop)?$/.test(steps.map((e) => e.action).sort().join(" ")) && steps.some(cleanExit) && old.every((e) => e.containerName === name);
   if (!oldEndedWell || start?.action !== "start" || start.containerName !== name) return null;
   if (history.indexOf(start) < history.indexOf(old[old.length - 1])) return null;
 

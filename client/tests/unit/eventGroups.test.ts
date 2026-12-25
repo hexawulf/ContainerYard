@@ -51,6 +51,18 @@ test("a compose recreate is one group, with its duration, and with the health re
   ]);
 });
 
+test("the last steps of the old container may come in another order", () => {
+  // Docker 29 sends "stop" before "die", other versions the other way round, and live events can overtake each other.
+  const [create, kill, stop, die, destroy, start] = RECREATE;
+  for (const end of [[die, stop, destroy], [die, destroy, stop], [destroy, stop, die], [die, destroy]]) {
+    const events = list([create, kill, ...end, start, HEALTHY]);
+    assert.deepEqual(groupEvents(events).map((row) => (row.type === "group" ? `${row.title}, ${row.detail}, ${row.events.length}` : "raw")),
+      [`shop-web-1 recreated, healthy, 3 s, ${events.length}`], end.map((s) => s[2]).join(" "));
+  }
+  allRaw([create, kill, stop, die, die, destroy, start], "it ended twice");
+  allRaw([create, kill, stop, destroy, start], "no exit code");
+});
+
 test("a short-lived container that ended without an error is one group", () => {
   const events = list(CLEAN);
   assert.deepEqual(groupEvents(events), [
