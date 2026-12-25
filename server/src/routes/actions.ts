@@ -9,7 +9,7 @@
  */
 import { errorInfo } from "../lib/httpError";
 import { Router, type NextFunction, type Request, type Response } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { containerActionSchema } from "@shared/schema";
 import { getHost } from "../config/hosts";
 import { performAction } from "../services/docker";

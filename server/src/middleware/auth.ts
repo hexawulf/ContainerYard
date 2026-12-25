@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import type { Role } from "@prisma/client";
 import { prisma } from "../db/client";
 import { env } from "../config/env";
@@ -47,6 +47,9 @@ export const globalRateLimiter = rateLimit({
 export const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   keyGenerator: rateLimitKey,
+  // The library only looks for its own helper in the source of the key function.
+  // rateLimitKey counts an IPv6 address by its /64 network, so the check is off here.
+  validate: { keyGeneratorIpFallback: false },
   max: 10,
   standardHeaders: "draft-7",
   legacyHeaders: false,

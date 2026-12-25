@@ -1,4 +1,4 @@
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import { rateLimitUserKey } from "./rateLimitKey";
 
 /** Rows of one kind a user may keep: as many as the list shows. */
