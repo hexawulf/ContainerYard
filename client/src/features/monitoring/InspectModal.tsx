@@ -50,7 +50,7 @@ export function InspectModal({ open, onOpenChange, container, containerName, isL
             {container?.name ?? containerName ?? "Container"}
             {isCadvisorOnly && (
               <Badge variant="secondary" className="ml-2">
-                CADVISOR_ONLY (limited data)
+                Limited metrics
               </Badge>
             )}
           </DialogDescription>

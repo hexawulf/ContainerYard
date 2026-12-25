@@ -101,6 +101,8 @@ export function ContainerTable({
   // OUTSIDE the scroll window, so the window keeps its exact row multiple
   // (C4) and the sticky header is untouched.
   const scrollRef = useRef<HTMLDivElement>(null);
+  // cAdvisor sends empty lists for both, which would read as "none".
+  const hasNetworkData = host?.provider !== "CADVISOR_ONLY";
   const [hint, setHint] = useState<{ visible: number; total: number } | null>(null);
 
   const updateHint = useCallback(() => {
@@ -164,8 +166,12 @@ export function ContainerTable({
           <TableRow className="hover:bg-transparent">
             <TableHead className="sticky top-0 z-10 bg-card px-3 h-9">Name</TableHead>
             <TableHead className="sticky top-0 z-10 bg-card px-2 h-9 w-[100px] sm:w-[120px]">Status</TableHead>
-            <TableHead className="sticky top-0 z-10 bg-card hidden 2xl:table-cell px-2 h-9 w-[140px]">Networks</TableHead>
-            <TableHead className="sticky top-0 z-10 bg-card hidden xl:table-cell px-2 h-9 w-[130px]">Ports</TableHead>
+            {hasNetworkData && (
+              <>
+                <TableHead className="sticky top-0 z-10 bg-card hidden 2xl:table-cell px-2 h-9 w-[140px]">Networks</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-card hidden xl:table-cell px-2 h-9 w-[130px]">Ports</TableHead>
+              </>
+            )}
             <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">CPU</TableHead>
             <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">Memory</TableHead>
             <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 w-[96px] sm:w-[132px] text-right">Actions</TableHead>
@@ -223,8 +229,12 @@ export function ContainerTable({
                 <TableCell className="px-1 py-1 sm:px-2 whitespace-nowrap">
                   <StatusPill {...containerStatus(container.state, container.health)} />
                 </TableCell>
-                <TableCell className="hidden 2xl:table-cell px-2 py-1 text-xs text-muted-foreground max-w-[120px] truncate">{networks}</TableCell>
-                <TableCell className="hidden xl:table-cell px-2 py-1 text-xs font-mono text-muted-foreground max-w-[140px] truncate">{ports}</TableCell>
+                {hasNetworkData && (
+                  <>
+                    <TableCell className="hidden 2xl:table-cell px-2 py-1 text-xs text-muted-foreground max-w-[120px] truncate">{networks}</TableCell>
+                    <TableCell className="hidden xl:table-cell px-2 py-1 text-xs font-mono text-muted-foreground max-w-[140px] truncate">{ports}</TableCell>
+                  </>
+                )}
                 <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
                   <div className="text-xs font-mono tabular-nums">{formatPercent(stats?.cpuPercent)}</div>
                   <div className="flex justify-end"><Meter value={stats?.cpuPercent} /></div>

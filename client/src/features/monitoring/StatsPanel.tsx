@@ -47,11 +47,12 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
   const notRunning = Boolean(
     detail && detail.state !== "restarting" && (latestStats?.stopped ?? NOT_RUNNING.has(detail.state)),
   );
+  const limited = host?.provider === "CADVISOR_ONLY";
   // cAdvisor has no logs, so there is nothing to jump to.
   const canPick = Boolean(onTimelineClick && host?.provider === "DOCKER");
 
   return (
-    <Card className="flex-1">
+    <Card className="flex-1" data-testid="container-inspector">
       <CardHeader className="pb-2 sm:pb-3">
         <CardTitle className="text-base sm:text-lg">Container overview</CardTitle>
         <CardDescription>
@@ -66,7 +67,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
         ) : (
           <>
             <div className="flex flex-wrap gap-2 items-center">
-              <Badge variant="secondary">{detail.provider}</Badge>
+              <Badge variant="secondary">{limited ? "Limited metrics" : "Docker"}</Badge>
               <StatusPill {...containerStatus(detail.state, detail.health)} />
               <span className="text-xs text-muted-foreground">
                 Started {startedLabel(detail)}
@@ -111,6 +112,9 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
 
             <Separator />
 
+            {limited ? (
+              <p className="text-sm text-muted-foreground">cAdvisor does not report networks and ports.</p>
+            ) : (
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <h3 className="text-sm font-semibold">Networks</h3>
@@ -143,6 +147,7 @@ export function StatsPanel({ host, detail, statsHistory, onTimelineClick, events
                 </div>
               </div>
             </div>
+            )}
 
             {host?.provider === "CADVISOR_ONLY" && host.dozzleUrl ? (
               <div>
