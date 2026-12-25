@@ -317,6 +317,16 @@ test.describe("recent events (7.2)", () => {
     expect(await height()).toBe(closed);
   });
 
+  test("the events stay when the Stacks view is open", async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    await open(page, 1440, { count: 5, samples: 4, events: [crash, ...recreate] });
+    await expect(page.getByTestId("event-row")).toHaveCount(1);
+    await page.getByRole("tab", { name: "Stacks" }).click();
+    await expect(page.getByRole("button", { name: "Collapse shop" })).toBeVisible();
+    await expect(page.getByTestId("event-row")).toHaveCount(1);
+    await expect(page.getByTestId("events-empty")).toHaveCount(0);
+  });
+
   test("without events the card is one line, and a host that has none says so", async ({ page }) => {
     await open(page, 1440, { count: 5, samples: 4, events: [] });
     await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");

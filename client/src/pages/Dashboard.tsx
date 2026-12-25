@@ -173,7 +173,6 @@ export default function Dashboard() {
   const { state: eventsState, recent: recentEvents } = useHostEvents({
     hostId: selectedHostId,
     dockerCapable: selectedHostSummary?.provider === "DOCKER",
-    active: viewMode === "containers",
     onEvent: refreshOnEvents,
     onResync: refreshOnResync,
   });
