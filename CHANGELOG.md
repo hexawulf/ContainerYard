@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Search engines: a self-hosted install no longer names itself as the official site.** The canonical link of every page is on `containeryard.org`. Before, a public install named its own address, and so competed with the official site in search results.
+
 ## [7.3.1] - 2026-12-25
 
 ### Before you update

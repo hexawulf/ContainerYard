@@ -5,15 +5,15 @@
  * The server already sends noindex routes marked (server/src/spaFallback.ts);
  * this keeps the tags right when the user navigates inside the app.
  */
-import { isNoindexPath, isDemoPath, DEMO_CANONICAL } from "@shared/seo";
+import { isNoindexPath, isDemoPath, DEMO_CANONICAL, SITE_ORIGIN } from "@shared/seo";
 
 export { isNoindexPath };
 
-export function canonicalHref(origin: string, pathname: string): string {
+export function canonicalHref(pathname: string): string {
   // Every demo page names /demo as its canonical address, so there is one
   // good search result instead of five.
   if (isDemoPath(pathname)) return DEMO_CANONICAL;
-  return origin + pathname;
+  return SITE_ORIGIN + pathname;
 }
 
 /** Minimal DOM surface used by applyRouteSeo (lets unit tests run without a browser). */
@@ -23,7 +23,7 @@ export interface SeoDocument {
   createElement(tag: string): { setAttribute(name: string, value: string): void };
 }
 
-export function applyRouteSeo(doc: SeoDocument, loc: { origin: string; pathname: string }): void {
+export function applyRouteSeo(doc: SeoDocument, pathname: string): void {
   let canonical = doc.querySelector('link[rel="canonical"]');
   if (!canonical) {
     const el = doc.createElement("link");
@@ -31,10 +31,10 @@ export function applyRouteSeo(doc: SeoDocument, loc: { origin: string; pathname:
     doc.head.appendChild(el);
     canonical = doc.querySelector('link[rel="canonical"]');
   }
-  canonical?.setAttribute("href", canonicalHref(loc.origin, loc.pathname));
+  canonical?.setAttribute("href", canonicalHref(pathname));
 
   const robots = doc.querySelector('meta[name="robots"]');
-  if (isNoindexPath(loc.pathname)) {
+  if (isNoindexPath(pathname)) {
     if (robots) {
       robots.setAttribute("content", "noindex");
     } else {
