@@ -87,7 +87,7 @@ export function FilterSortToolbar({
 
   const stateSelect = (
     <Select value={filters.state} onValueChange={(value) => setFilters((prev) => ({ ...prev, state: value }))}>
-      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] h-8 text-xs" aria-label="Filter by state">
+      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] sm:max-xl:px-2 h-8 text-xs" aria-label="Filter by state">
         <SelectValue placeholder="State" />
       </SelectTrigger>
       <SelectContent>
@@ -104,7 +104,7 @@ export function FilterSortToolbar({
       aria-label="Filter by label"
       value={filters.label}
       onChange={(e) => setFilters((prev) => ({ ...prev, label: e.target.value }))}
-      className="w-20 sm:max-xl:w-16 h-8 text-xs"
+      className="w-20 sm:max-xl:w-16 sm:max-xl:px-2 h-8 text-xs"
     />
   );
 
@@ -114,13 +114,13 @@ export function FilterSortToolbar({
       aria-label="Filter by image"
       value={filters.image}
       onChange={(e) => setFilters((prev) => ({ ...prev, image: e.target.value }))}
-      className="w-20 sm:max-xl:w-16 h-8 text-xs"
+      className="w-20 sm:max-xl:w-16 sm:max-xl:px-2 h-8 text-xs"
     />
   );
 
   const sortFieldSelect = (
     <Select value={sort.field} onValueChange={(field) => setSort((prev) => ({ ...prev, field }))}>
-      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] h-8 text-xs" aria-label="Sort field">
+      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] sm:max-xl:px-2 h-8 text-xs" aria-label="Sort field">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -137,7 +137,7 @@ export function FilterSortToolbar({
       value={sort.direction}
       onValueChange={(direction) => setSort((prev) => ({ ...prev, direction }))}
     >
-      <SelectTrigger className="w-20 sm:max-xl:w-[4.5rem] h-8 text-xs" aria-label="Sort direction">
+      <SelectTrigger className="w-20 sm:max-xl:w-[4.5rem] sm:max-xl:px-2 h-8 text-xs" aria-label="Sort direction">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

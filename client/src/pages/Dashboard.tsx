@@ -170,8 +170,9 @@ export default function Dashboard() {
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "containers"] });
     void queryClient.invalidateQueries({ queryKey: ["/api/hosts", selectedHostId, "stacks"] });
   }, [selectedHostId]);
-  // The Stacks view polls by itself, and nobody sees the list. It is read again
-  // when it is shown, if something happened in between.
+  // The Stacks view polls by itself, so there an event reads nothing again: the
+  // list and the details of the selected container are read when the list is
+  // shown, if something happened in between.
   const listIsShown = viewMode === "containers";
   const missedEvents = useRef(false);
   const missed = useCallback(() => {

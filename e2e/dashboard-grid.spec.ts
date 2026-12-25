@@ -86,6 +86,19 @@ test.describe("dashboard accuracy (7.2)", () => {
       const [key, field] = [await page.locator("kbd").boundingBox(), await page.getByLabel("Search containers by name").boundingBox()];
       expect(key, `shortcut at ${width}px`).not.toBeNull();
       expect(key!.x - field!.x, `room for the text at ${width}px`).toBeGreaterThan(80);
+      const cut = () => page.getByTestId("filter-toolbar").evaluate((bar) => {
+        const pen = document.createElement("canvas").getContext("2d")!;
+        return Array.from(bar.querySelectorAll<HTMLElement>("input:not([aria-label^=Search]), [role=combobox]"), (el) => {
+          const css = getComputedStyle(el);
+          pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+          const icon = el.querySelector("svg")?.getBoundingClientRect().width ?? 0;
+          const room = el.getBoundingClientRect().width - 2 * parseFloat(css.borderLeftWidth) - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - icon;
+          // The longest word that each of them shows.
+          const words = { "Filter by state": "Running", "Sort field": "Memory", "Sort direction": "Desc" }[el.getAttribute("aria-label")!] ?? el.getAttribute("placeholder")!;
+          return { words, over: pen.measureText(words).width - room };
+        }).filter((c) => c.over > 0);
+      });
+      await expect.poll(cut, { message: `cut words at ${width}px` }).toEqual([]);
     }
     for (const shortcut of ["Control+k", "Meta+k"]) {
       await page.getByRole("heading", { name: "Dashboard" }).click();
