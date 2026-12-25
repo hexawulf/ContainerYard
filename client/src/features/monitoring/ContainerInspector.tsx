@@ -142,10 +142,12 @@ export function ContainerInspector({ host, container, statsHistory, onTimelineCl
             props={{ samples: statsHistory, sampledByHost: limited, events: timelineEvents, onPick: canPick ? onTimelineClick : undefined }}
           />
         )}
-        {/* The line stays when there is nothing to click, so that the parts below keep their place. */}
-        <p className="mt-1 h-4 text-right text-[11px] leading-4 text-muted-foreground">
-          {canPick && !notRunning ? "Click a point to open its logs" : ""}
-        </p>
+        {/* The line stays for a stopped container, so that the parts below keep their place. */}
+        {canPick && (
+          <p className="mt-1 h-4 text-right text-[11px] leading-4 text-muted-foreground">
+            {notRunning ? "" : "Click a point to open its logs"}
+          </p>
+        )}
       </div>
 
       <dl className="mt-3 space-y-1 text-xs">

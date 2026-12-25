@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
-import { installVisualMocks, type VisualMockOptions } from "./visualMocks";
+import { containerId, installVisualMocks, type MockEvent, type VisualMockOptions } from "./visualMocks";
 
 /**
  * 7.2 dashboard: what the numbers say, and where the cards are. All answers are
@@ -245,4 +245,84 @@ test.describe("container inspector (7.2)", () => {
       expect(errors).toEqual([]);
     });
   }
+});
+
+test.describe("recent events (7.2)", () => {
+  test.use({ timezoneId: "UTC" });
+  const NOW = new Date("2026-01-15T12:00:00Z");
+  const at = (minute: number, second = 0) => new Date(NOW.getTime() - minute * 60_000 + second * 1000).toISOString();
+  const event = (id: number, key: string, action: string, createdAt: string, attributes = {}, containerName = "web-frontend"): MockEvent => ({
+    id, containerId: containerId(key), containerName, action, attributes, createdAt,
+  });
+  const recreate = [
+    event(17, "a", "health_status: healthy", at(5, 8)),
+    event(16, "a", "start", at(5, 3)),
+    event(15, "l", "destroy", at(5, 2)),
+    event(14, "l", "die", at(5, 2), { exitCode: "0" }),
+    event(13, "l", "stop", at(5, 1)),
+    event(12, "l", "kill", at(5, 1), { signal: "15" }),
+    event(11, "a", "create", at(5), {}, `${containerId("l").slice(0, 12)}_web-frontend`),
+  ];
+  const crash = event(20, "k", "die", at(1), { exitCode: "137" }, "ml-trainer");
+
+  test("a group opens with the mouse and the keyboard, and a failure stays a row", async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    await open(page, 1440, { count: 5, samples: 4, events: [crash, ...recreate] });
+    const card = page.getByTestId("events-card");
+    await expect(card.getByTestId("event-row")).toHaveCount(1);
+    await expect(card.getByTestId("event-row")).toHaveText(/11:59:00.*die.*ml-trainer.*exit 137/);
+    const group = card.getByTestId("event-group").getByRole("button", { name: /web-frontend recreated/ });
+    await expect(group).toContainText("healthy, 8 s");
+    await expect(group).toHaveAttribute("aria-expanded", "false");
+    await group.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    await expect(card.getByTestId("event-row")).toHaveCount(8);
+    await page.keyboard.press("Enter");
+    await expect(card.getByTestId("event-row")).toHaveCount(1);
+    await page.keyboard.press("Space");
+    await expect(card.getByTestId("event-row")).toHaveCount(8);
+    const found = await new AxeBuilder({ page }).include("[data-testid=events-card]").analyze();
+    expect(found.violations.map((v) => v.id)).toEqual([]);
+  });
+
+  test("8 rows at most, and a date for events that are not from today", async ({ page }) => {
+    await page.clock.install({ time: NOW });
+    const events = Array.from({ length: 20 }, (_, i) => event(40 - i, "a", "restart", at(i < 7 ? i : 60 * 24 * (i - 5))));
+    await open(page, 1440, { count: 5, samples: 4, events });
+    const shown = page.getByTestId("event-row");
+    await expect(shown).toHaveCount(8);
+    await expect(shown.first()).toContainText(/^12:00:00/);
+    await expect(shown.nth(7)).toContainText(/^Jan 13 12:00:00/);
+  });
+
+  test("on phone the card keeps its height: with events, without, and with an open group", async ({ page }) => {
+    const height = async () => {
+      const b = await box(page, "events-card");
+      return Math.round(b.bottom - b.top);
+    };
+    await page.clock.install({ time: NOW });
+    await open(page, 390, { count: 5, samples: 4, events: [crash, ...recreate] });
+    const group = page.getByTestId("event-group").getByRole("button");
+    await expect(group).toBeVisible();
+    const closed = await height();
+    await group.click();
+    await expect(page.getByTestId("event-row")).toHaveCount(8);
+    expect(await height()).toBe(closed);
+    await page.getByTestId("event-row").last().scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("event-row").last()).toBeInViewport();
+
+    await page.route("**/api/hosts/local/events?**", (route) => route.fulfill({ json: [] }));
+    await page.reload();
+    await expect(page.getByTestId("events-empty")).toBeVisible();
+    expect(await height()).toBe(closed);
+  });
+
+  test("without events the card is one line, and a host that has none says so", async ({ page }) => {
+    await open(page, 1440, { count: 5, samples: 4, events: [] });
+    await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");
+    const line = await box(page, "events-card");
+    expect(line.bottom - line.top).toBeLessThanOrEqual(60);
+    await open(page, 1440, { count: 5, samples: 4, provider: "CADVISOR_ONLY" });
+    await expect(page.getByTestId("events-empty")).toHaveText("This host does not report container events.");
+  });
 });
