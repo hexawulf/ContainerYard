@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { clampLogTail, MAX_LOG_TAIL } from "../../src/services/docker";
 import { isDockerContainerPath, urlForLog } from "../../src/services/cadvisor";
 import { escapeCsvField, MAX_METRICS_DAYS, safeParseInt } from "../../src/routes/metrics";
-import { channelConfigForRole, containerDetailForRole, HIDDEN_VALUE, labelsForRole, summaryForRole } from "../../src/lib/redact";
+import { channelConfigForRole, containerDetailForRole, eventAttributesForRole, HIDDEN_VALUE, labelsForRole, summaryForRole } from "../../src/lib/redact";
 import type { ContainerDetail } from "../../src/models/containers";
 import { isPlaceholderSecret, redisUrlHasPlaceholderPassword } from "../../src/lib/placeholderSecrets";
 
@@ -430,6 +430,22 @@ describe("CY-03 (review): container label values are admin-only", () => {
     assert.equal(out["com.docker.compose.project.working_dir"], HIDDEN_VALUE);
     assert.equal(out["com.docker.compose.project.config_files"], HIDDEN_VALUE);
     assert.deepEqual(labelsForRole(labels, "ADMIN"), labels);
+  });
+
+  test("of an event, non-admins see how the container ended, and nothing a label can put there", () => {
+    const see = (action: string, attributes: Record<string, string>, role = "VIEWER") => eventAttributesForRole(action, attributes, role);
+    const shop = { "com.docker.compose.project": "shop" };
+    assert.deepEqual(see("die", { ...shop, name: "web", image: "registry.example/web:1", exitCode: "137" }), { ...shop, name: HIDDEN_VALUE, image: HIDDEN_VALUE, exitCode: "137" });
+    assert.deepEqual(see("die", { exitCode: "0" }), { exitCode: "0" });
+    assert.deepEqual(see("kill", { signal: "15" }), { signal: "15" });
+    // Docker sets each value on one action only. Elsewhere, or in another form, it is a label of the container.
+    assert.deepEqual(see("start", { exitCode: "0", signal: "9" }), { exitCode: HIDDEN_VALUE, signal: HIDDEN_VALUE });
+    assert.deepEqual(see("die", { signal: "9" }), { signal: HIDDEN_VALUE });
+    assert.deepEqual(see("kill", { exitCode: "0" }), { exitCode: HIDDEN_VALUE });
+    for (const exitCode of ["hunter2", "", "1234", "0\n", " 0", "-1", "0x1", "٣"]) assert.deepEqual(see("die", { exitCode }), { exitCode: HIDDEN_VALUE }, JSON.stringify(exitCode));
+    const all = { ...shop, name: "web", exitCode: "x", other: "y" };
+    assert.deepEqual(see("die", all, "ADMIN"), all);
+    assert.deepEqual(eventAttributesForRole("die", { exitCode: "x", name: "web" }, undefined), { exitCode: HIDDEN_VALUE, name: HIDDEN_VALUE });
   });
 
   test("summaries and details apply the label filter", () => {

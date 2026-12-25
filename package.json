@@ -1,6 +1,6 @@
 {
   "name": "containeryard",
-  "version": "7.1.2",
+  "version": "7.2.0",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -10,7 +10,7 @@
     "build:client": "vite build",
     "verify:dist": "bash scripts/verify-dist.sh",
     "e2e": "playwright test",
-    "test:e2e:ci": "playwright test e2e/theme.spec.ts e2e/hostlogs-switcher.spec.ts e2e/header-actions.spec.ts e2e/dashboard.spec.ts e2e/logs.spec.ts e2e/deep-links.spec.ts e2e/viewer.spec.ts e2e/phone.spec.ts e2e/health.spec.ts e2e/refresh.spec.ts e2e/dashboard-layout.spec.ts e2e/log-stream.spec.ts e2e/events.spec.ts e2e/alerts.spec.ts e2e/system.spec.ts e2e/a11y.spec.ts e2e/keyboard.spec.ts e2e/startup.spec.ts e2e/demo.spec.ts",
+    "test:e2e:ci": "playwright test e2e/theme.spec.ts e2e/hostlogs-switcher.spec.ts e2e/header-actions.spec.ts e2e/dashboard.spec.ts e2e/logs.spec.ts e2e/deep-links.spec.ts e2e/viewer.spec.ts e2e/phone.spec.ts e2e/health.spec.ts e2e/refresh.spec.ts e2e/dashboard-layout.spec.ts e2e/dashboard-grid.spec.ts e2e/log-stream.spec.ts e2e/events.spec.ts e2e/alerts.spec.ts e2e/system.spec.ts e2e/a11y.spec.ts e2e/keyboard.spec.ts e2e/startup.spec.ts e2e/demo.spec.ts",
     "test:visual": "bash scripts/test-visual.sh",
     "start": "NODE_ENV=production node -r dotenv/config dist/index.js",
     "check": "tsc",

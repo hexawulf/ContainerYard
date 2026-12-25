@@ -99,7 +99,7 @@
 - Responsive breakpoints:
   - Mobile (`375px`–`767px`): Single column, stacked views, wrapped action bars, zero horizontal overflow
   - Tablet (`768px`–`1023px`): Multi-card grids
-  - Desktop (`1024px+`): Two-column split (`minmax(0,1.25fr)_minmax(0,1fr)`) for container list + telemetry overview
+  - Desktop (`1024px+`): the dashboard is one grid of three equal columns with one gap (see "Dashboard grid" in section G)
 
 ### D. Theme System Implementation
 
@@ -139,10 +139,34 @@ calm cards (`rounded-xl border bg-card`) with a card title row, and outline
 status pills (section E) instead of tinted badges. The landing hero carries no
 decorative gradient. Areas, order and actions of the 6.2 screens are unchanged.
 
+- **Dashboard grid (7.2).** From `lg`, everything stands on one grid of three
+  equal columns with one gap (`gap-6`): the three summary cards; the container
+  list over two columns with the inspector beside it, both equally high; the
+  recent events over all three. Below `lg` it is one column in that order. All
+  cards have the same inner edge (`p-4`) and the same title size. Cards are not
+  movable or resizable. `e2e/dashboard-grid.spec.ts` measures the edges.
+- **Container inspector (7.2).** One card for the selected container: name,
+  status and start time; one line each for CPU, memory and network with the
+  value on the left and its graph on the right; rate and total for network and
+  disk; then image, command, networks and ports. Each current value is there
+  once. A part without data keeps its height and says why ("Collecting
+  samples", "Not running"). A rate or total that is not known is "—", never 0.
+- **Say what is known.** The provider decides, not an empty list: a cAdvisor
+  host has no Networks and Ports columns and one sentence about it, while a
+  Docker container without ports says "No exposed ports".
+- **Memory is in bytes** in the list, the summary, the inspector and when
+  sorting. The meter and the tooltip show the share of the limit.
+- **Recent events (7.2).** At most 8 rows (3 on phone, at a fixed height). Two
+  complete runs are one row that opens: a Compose recreate, and a short-lived
+  container that ended with exit code 0. A failure, an unhealthy container, a
+  crash loop, a gap or anything unclear is never put in a group
+  (`client/src/lib/eventGroups.ts`). Without the exit code nothing is known to
+  have ended well, so the server sends it, and the signal, to viewers too.
 - **Container list.** Fixed-height rows (image on a second line), status pill in
   every row at every width, CPU/memory values with thin meters, rare and
   destructive actions in a per-row menu. The scroll window is an exact multiple
-  of the row height; below the window a quiet hint — a soft edge plus
+  of the row height, up to the height of the inspector beside it, and with few
+  containers the space below the last row stays empty; below the window a quiet hint — a soft edge plus
   "N of M shown" — appears only when more rows exist and disappears at the end
   of the list. The sticky header is untouched by the hint.
 - **Empty states say why.** The history chart states its reason when empty: no

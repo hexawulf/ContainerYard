@@ -41,12 +41,10 @@ test.describe("Docker healthchecks in the dashboard", () => {
     const workerRow = page.getByRole("row", { name: new RegExp(esc(worker.name)) });
     await expect(workerRow.getByText("unhealthy", { exact: true })).toBeVisible({ timeout: 45000 });
     await workerRow.click();
-    // The detail panel is the card titled "Container overview" (CardTitle
-    // renders a div, so match by text, not by heading role); its status pill
-    // is sentence-case like every other pill since the 7.0 ui-foundation.
-    const overview = page
-      .locator(".shadcn-card")
-      .filter({ has: page.getByText("Container overview", { exact: true }) });
-    await expect(overview.getByText("unhealthy", { exact: true })).toBeVisible({ timeout: 15000 });
+    // The detail panel is the container inspector; its status pill is
+    // sentence-case like every other pill since the 7.0 ui-foundation.
+    const inspector = page.getByTestId("container-inspector");
+    await expect(inspector.getByRole("heading", { name: worker.name, exact: true })).toBeVisible();
+    await expect(inspector.getByText("unhealthy", { exact: true })).toBeVisible({ timeout: 15000 });
   });
 });

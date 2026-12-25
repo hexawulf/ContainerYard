@@ -34,7 +34,6 @@ interface TimelineStripProps {
 interface Graph {
   metric: TimelineMetric;
   title: string;
-  shortTitle: string;
   icon: ReactNode;
   color: string;
   values: Array<number | null>;
@@ -74,15 +73,14 @@ function buildGraphs(samples: TimelineSample[]): Graph[] {
   const of = (pick: (s: TimelineSample) => number) => samples.map((s) => (s.stopped ? null : pick(s)));
   const cpu = of((s) => s.cpuPercent);
   const net = networkRates(samples);
-  // Nothing says how much memory the container may use: bytes instead of percent.
-  const inBytes = samples.every((s) => s.stopped || s.memoryLimit <= 0) && samples.some((s) => s.memoryUsage > 0);
+  // Bytes, as in the container list. Percent only when nothing else is known.
+  const inBytes = samples.some((s) => s.memoryUsage > 0);
   const mem = of((s) => (inBytes ? s.memoryUsage : s.memoryPercent));
   return [
     {
       metric: "cpu",
       title: "CPU",
-      shortTitle: "CPU",
-      icon: <Activity className="h-3 w-3 text-[hsl(var(--chart-1))]" />,
+      icon: <Activity aria-hidden className="h-3 w-3 text-[hsl(var(--chart-1))]" />,
       color: "hsl(var(--chart-1))",
       values: cpu,
       max: scaleMax(known(cpu), 5),
@@ -91,8 +89,7 @@ function buildGraphs(samples: TimelineSample[]): Graph[] {
     {
       metric: "mem",
       title: "Memory",
-      shortTitle: "Mem",
-      icon: <HardDrive className="h-3 w-3 text-[hsl(var(--chart-2))]" />,
+      icon: <HardDrive aria-hidden className="h-3 w-3 text-[hsl(var(--chart-2))]" />,
       color: "hsl(var(--chart-2))",
       values: mem,
       max: inBytes ? scaleMaxBytes(known(mem), 1024 * 1024) : scaleMax(known(mem), 1),
@@ -101,8 +98,7 @@ function buildGraphs(samples: TimelineSample[]): Graph[] {
     {
       metric: "net",
       title: "Network",
-      shortTitle: "Net",
-      icon: <Network className="h-3 w-3 text-[hsl(var(--chart-5))]" />,
+      icon: <Network aria-hidden className="h-3 w-3 text-[hsl(var(--chart-5))]" />,
       color: "hsl(var(--chart-5))",
       values: net,
       max: scaleMaxBytes(known(net)),
@@ -157,16 +153,10 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
   const [activeTime, setActiveTime] = useState<number | null>(null);
   const [spoken, setSpoken] = useState("");
 
-  if (!usable.some((s) => !s.stopped)) {
-    return (
-      <div className="flex h-32 items-center justify-center bg-card/50 text-sm text-muted-foreground" data-testid="timeline-strip">
-        Waiting for the first values
-      </div>
-    );
-  }
-
   const marks = events.map((event) => ({ ...event, time: Date.parse(event.ts) }));
-  const { start, end } = timelineSpan(times, marks.map((m) => m.time));
+  // One sample is no line yet: its values are shown, and the place of the graphs says why it is empty.
+  const collecting = usable.filter((s) => !s.stopped).length < 2;
+  const { start, end } = collecting ? { start: 0, end: 1 } : timelineSpan(times, marks.map((m) => m.time));
   const x = (ts: number) => ((ts - start) / (end - start)) * 100;
   const last = times.length - 1;
   const found = activeTime === null ? -1 : times.indexOf(activeTime);
@@ -178,7 +168,7 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
     return times.reduce((best, ts, i) => (Math.abs(ts - at) < Math.abs(times[best] - at) ? i : best), 0);
   };
   const text = (graph: Graph, index: number) => {
-    const value = graph.values[index];
+    const value = graph.values[index] ?? null;
     return value === null ? "—" : graph.format(value);
   };
   const onKeyDown = (event: KeyboardEvent, graph: Graph) => {
@@ -192,8 +182,8 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
   };
 
   return (
-    <div className="h-32 bg-card/50" data-testid="timeline-strip">
-      <div className="grid h-full grid-cols-3 divide-x">
+    <div className="relative h-40" data-testid="timeline-strip">
+      <div className="grid h-full grid-rows-3 divide-y divide-border/60">
         {graphs.map((graph) => {
           const index = active ?? last;
           const top = `max ${graph.format(graph.max).replace(".0", "")}`;
@@ -229,7 +219,7 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
             </>
           );
           const shared = {
-            className: "relative mt-1.5 block w-full min-h-0 flex-1 rounded-sm text-left",
+            className: "relative block h-full w-full rounded-sm text-left",
             onMouseMove: (event: MouseEvent<HTMLElement>) => setActiveTime(times[nearest(event)]),
             onMouseLeave: () => setActiveTime(null),
             "data-testid": `timeline-${graph.metric}`,
@@ -237,18 +227,17 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
             "data-end": end,
           };
           return (
-            <div key={graph.metric} className="flex min-w-0 flex-col p-2">
-              <div className="flex h-4 items-center gap-1.5 text-xs">
-                <span className="hidden sm:inline" aria-hidden="true">{graph.icon}</span>
-                <span className="text-muted-foreground">
-                  <span className="sm:hidden">{graph.shortTitle}</span>
-                  <span className="hidden sm:inline">{graph.title}</span>
-                </span>
-                <span className="ml-auto truncate font-mono tabular-nums" data-testid={`timeline-value-${graph.metric}`}>
+            <div key={graph.metric} className="grid min-h-0 grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-2 py-1.5">
+              <div className="min-w-0 text-xs leading-4">
+                <div className="flex items-center gap-1.5 text-muted-foreground">
+                  {graph.icon}
+                  {graph.title}
+                </div>
+                <div className="truncate font-mono text-sm font-medium leading-5 tabular-nums" data-testid={`timeline-value-${graph.metric}`}>
                   {text(graph, index)}
-                </span>
+                </div>
               </div>
-              {onPick ? (
+              {collecting ? <div /> : onPick ? (
                 <button
                   type="button"
                   {...shared}
@@ -277,6 +266,11 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
           );
         })}
       </div>
+      {collecting && (
+        <p className="absolute inset-y-0 left-[6.5rem] right-0 flex items-center justify-center text-xs text-muted-foreground">
+          Collecting samples
+        </p>
+      )}
       <span className="sr-only" aria-live="polite">{spoken}</span>
     </div>
   );

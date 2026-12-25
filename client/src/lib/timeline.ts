@@ -99,6 +99,17 @@ export function networkRates(samples: TimelineSample[]): Array<number | null> {
   });
 }
 
+const IO_COUNTERS = ["networkRx", "networkTx", "blockRead", "blockWrite"] as const;
+
+/** Bytes per second at the newest sample. Without two running samples there is no rate: null. */
+export function ioRates(samples: ContainerStats[]): Record<(typeof IO_COUNTERS)[number], number | null> {
+  const [previous, latest] = [samples.at(-2), samples.at(-1)];
+  const known = previous && latest && !previous.stopped && !latest.stopped;
+  const rate = (key: (typeof IO_COUNTERS)[number]) =>
+    known ? counterRate({ ts: previous.timestamp, value: previous[key] }, { ts: latest.timestamp, value: latest[key] }) : null;
+  return { networkRx: rate("networkRx"), networkTx: rate("networkTx"), blockRead: rate("blockRead"), blockWrite: rate("blockWrite") };
+}
+
 /**
  * The history with one more sample. The same sample can arrive twice (after a
  * change of container), and a clock that was set back starts a new history.

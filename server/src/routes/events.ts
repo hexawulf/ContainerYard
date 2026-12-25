@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { getHost } from "../config/hosts";
 import { prisma } from "../db/client";
 import { errorInfo } from "../lib/httpError";
-import { labelsForRole } from "../lib/redact";
+import { eventAttributesForRole } from "../lib/redact";
 import { acquireSseStreamSlot, isClientGone, isSseSessionValid, writeSse } from "../lib/sseGuard";
 import { dockerEventsHub, type ContainerEventRow } from "../services/dockerEvents";
 
@@ -12,7 +12,8 @@ import { dockerEventsHub, type ContainerEventRow } from "../services/dockerEvent
  *
  *   GET /api/hosts/:hostId/events?limit=&containerId=   recent events, newest
  *     first. Event attributes (Docker labels) are redacted for non-admins with
- *     the same labelsForRole rule the container views use.
+ *     the rule for labels; the exit code and the signal stay readable
+ *     (eventAttributesForRole).
  *   GET /api/hosts/:hostId/events/stream                SSE. One server-side
  *     Docker connection per host is shared by every subscriber; the stream
  *     ends when the session ends (heartbeat session check, same as the log
@@ -39,12 +40,12 @@ interface EventJson {
   createdAt: string;
 }
 
-/** Attributes JSON string -> role-redacted object (labelsForRole rule). */
-function attributesForRole(raw: string | null, role: string | undefined): Record<string, string> | null {
+/** Attributes JSON string -> role-redacted object. */
+function attributesForRole(action: string, raw: string | null, role: string | undefined): Record<string, string> | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, string>;
-    return labelsForRole(parsed, role);
+    return eventAttributesForRole(action, parsed, role);
   } catch {
     return null;
   }
@@ -57,7 +58,7 @@ function rowToJson(row: ContainerEventRow & { id: number }, role: string | undef
     containerId: row.containerId,
     containerName: row.containerName,
     action: row.action,
-    attributes: attributesForRole(row.attributes, role),
+    attributes: attributesForRole(row.action, row.attributes, role),
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -147,15 +148,7 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
       return;
     }
     const row = notice.event;
-    const json: EventJson = {
-      id: row.id ?? 0,
-      hostId: row.hostId,
-      containerId: row.containerId,
-      containerName: row.containerName,
-      action: row.action,
-      attributes: attributesForRole(row.attributes, role),
-      createdAt: row.createdAt.toISOString(),
-    };
+    const json = rowToJson({ ...row, id: row.id ?? 0 }, role);
     writeSse(res, `event: event\ndata: ${JSON.stringify(json)}\n\n`);
   });
   if (!unsubscribe) {

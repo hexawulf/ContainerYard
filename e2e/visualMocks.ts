@@ -30,16 +30,47 @@ const CONTAINERS = [
   { key: "j", name: "cache-warmer", image: "example/warmer:1.0.0", state: "paused", health: null, cpu: 0, mem: 16, port: null },
   { key: "k", name: "ml-trainer", image: "example/trainer:0.4.2", state: "restarting", health: "starting", cpu: 88.1, mem: 1024, port: null },
   { key: "l", name: "old-batch", image: "example/batch:0.9.9", state: "exited", health: null, cpu: 0, mem: 0, port: null },
-] as const;
+];
+/** Only used when a test asks for more containers than the reference images show. */
+const EXTRA = { key: "0", name: "search-index", image: `example/search@sha256:${hex("9")}`, state: "running", health: null, cpu: 5.5, mem: 384, port: 9200 };
 
-const containerId = (key: string) => hex(key);
+type MockContainer = Omit<(typeof CONTAINERS)[number], "health" | "port"> & { health: string | null; port: number | null };
 
-function containerSummary(c: (typeof CONTAINERS)[number], index: number) {
+export interface MockEvent {
+  id: number;
+  containerId: string;
+  containerName: string;
+  action: string;
+  attributes: Record<string, string>;
+  createdAt: string;
+}
+
+export interface VisualMockOptions {
+  signedOut?: boolean;
+  /** CADVISOR_ONLY: everything runs, and there are no networks, ports, health states or events. */
+  provider?: "DOCKER" | "CADVISOR_ONLY";
+  /** Number of containers on the host, up to 13. */
+  count?: number;
+  events?: MockEvent[];
+  /** Every answer for stats is five seconds newer than the one before, up to this number of samples. */
+  samples?: number;
+}
+
+/** Docker ids are hexadecimal, so each key gets its own digit. */
+export const containerId = (key: string) => hex("abcdefghijkl0".indexOf(key).toString(16));
+
+function containerSummary(c: MockContainer, index: number, provider: "DOCKER" | "CADVISOR_ONLY") {
+  if (provider === "CADVISOR_ONLY") {
+    return {
+      ...containerSummary({ ...c, state: "running" }, index, "DOCKER"),
+      provider, status: "running", startedAt: null, networks: [], ports: [], health: null,
+    };
+  }
   const running = c.state === "running";
   return {
     id: containerId(c.key),
     hostId: HOST_ID,
-    provider: "DOCKER",
+    provider: provider as string,
     name: c.name,
     image: c.image,
     state: c.state,
@@ -57,18 +88,11 @@ function containerSummary(c: (typeof CONTAINERS)[number], index: number) {
   };
 }
 
-const containers = CONTAINERS.map(containerSummary);
-const byContainer = Object.fromEntries(
-  CONTAINERS.map((c) => [
-    containerId(c.key),
-    {
-      cpuPct: c.cpu,
-      memPct: c.mem / 10.24,
-      memBytes: c.mem * 1024 * 1024,
-      memLimitBytes: 1024 * 1024 * 1024,
-    },
-  ]),
-);
+const DEFAULT_EVENTS: MockEvent[] = [
+  { id: 3, containerId: containerId("k"), containerName: "ml-trainer", action: "restart", attributes: {}, createdAt: minutesAgo(4) },
+  { id: 2, containerId: containerId("b"), containerName: "api-gateway", action: "health_status: healthy", attributes: {}, createdAt: minutesAgo(9) },
+  { id: 1, containerId: containerId("a"), containerName: "web-frontend", action: "start", attributes: {}, createdAt: hoursAgo(2) },
+];
 
 const LOG_LINES = [
   "2026-01-15T11:59:58.104Z [info] server listening on :8080",
@@ -80,7 +104,22 @@ const LOG_LINES = [
 ].join("\n");
 
 /** Installs fixed answers for every API the screens use. */
-export async function installVisualMocks(page: Page, opts: { signedOut?: boolean } = {}) {
+export async function installVisualMocks(page: Page, opts: VisualMockOptions = {}) {
+  const provider = opts.provider ?? "DOCKER";
+  const fleet: MockContainer[] = [...CONTAINERS, EXTRA].slice(0, opts.count ?? CONTAINERS.length);
+  const containers = fleet.map((c, i) => containerSummary(c, i, provider));
+  const byContainer = Object.fromEntries(
+    fleet.map((c) => [
+      containerId(c.key),
+      {
+        cpuPct: c.cpu,
+        memPct: c.mem / 10.24,
+        memBytes: c.mem * 1024 * 1024,
+        memLimitBytes: 1024 * 1024 * 1024,
+      },
+    ]),
+  );
+  const asked = new Map<string, number>();
   const json = (body: unknown, status = 200) => ({
     status,
     contentType: "application/json",
@@ -120,7 +159,7 @@ export async function installVisualMocks(page: Page, opts: { signedOut?: boolean
     }
     if (p === "/api/hosts") {
       return route.fulfill(json([
-        { id: HOST_ID, name: "Local Docker", provider: "DOCKER", nodeLabel: "local", dozzleUrl: null },
+        { id: HOST_ID, name: "Local Docker", provider, nodeLabel: "local", dozzleUrl: null },
       ]));
     }
     if (p === `/api/hosts/${HOST_ID}/containers`) return route.fulfill(json(containers));
@@ -136,8 +175,20 @@ export async function installVisualMocks(page: Page, opts: { signedOut?: boolean
           { name: "ml-trainer", id: containerId("k"), state: "restarting", cpuPct: 88.1, memBytes: 1024 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
           { name: "postgres-db", id: containerId("e"), state: "running", cpuPct: 6.8, memBytes: 768 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
         ],
-        byContainer,
+        // Like the server: nothing about containers that do not run.
+        byContainer: Object.fromEntries(Object.entries(byContainer).filter(([id]) =>
+          containers.some((c) => c.id === id && !["exited", "created"].includes(c.state)))),
         containers: containers.length,
+      }));
+    }
+    if (p === `/api/hosts/${HOST_ID}/stacks`) {
+      const inState = (state: string) => containers.filter((c) => c.state === state).length;
+      return route.fulfill(json({
+        stacks: [{
+          name: "shop", containers, containerCount: containers.length, runningCount: inState("running"),
+          stoppedCount: inState("exited"), restartingCount: inState("restarting"), pausedCount: inState("paused"), healthStatus: "partial",
+        }],
+        standaloneContainers: [],
       }));
     }
     // Container-scoped answers work for every container id, not just the
@@ -151,10 +202,15 @@ export async function installVisualMocks(page: Page, opts: { signedOut?: boolean
       if (!summary) return route.fulfill(json({ message: "Not found" }, 404));
       if (sub === "stats") {
         const stat = byContainer[id];
+        const n = Math.min(asked.get(id) ?? 0, (opts.samples ?? 1) - 1);
+        asked.set(id, n + 1);
+        const wave = 1 + 0.2 * Math.sin(n * 1.7);
         return route.fulfill(json({
-          cpuPct: stat.cpuPct, memPct: stat.memPct, memBytes: stat.memBytes,
+          cpuPct: stat.cpuPct * wave, memPct: stat.memPct, memBytes: stat.memBytes,
           memLimitBytes: stat.memLimitBytes,
-          blkRead: 1048576, blkWrite: 2097152, netRx: 5242880, netTx: 1048576, ts: FIXED_NOW,
+          blkRead: 1048576, blkWrite: 2097152 + n * 40960, netRx: 5242880 + n * 61440 * wave, netTx: 1048576 + n * 20480,
+          ts: new Date(Date.parse(FIXED_NOW) + n * 5000).toISOString(),
+          stopped: summary.state === "exited",
         }));
       }
       if (sub === "logs") {
@@ -169,11 +225,9 @@ export async function installVisualMocks(page: Page, opts: { signedOut?: boolean
       }));
     }
     if (p === `/api/hosts/${HOST_ID}/events`) {
-      return route.fulfill(json([
-        { id: 3, hostId: HOST_ID, containerId: containerId("k"), containerName: "ml-trainer", action: "restart", attributes: {}, createdAt: minutesAgo(4) },
-        { id: 2, hostId: HOST_ID, containerId: containerId("b"), containerName: "api-gateway", action: "health_status: healthy", attributes: {}, createdAt: minutesAgo(9) },
-        { id: 1, hostId: HOST_ID, containerId: containerId("a"), containerName: "web-frontend", action: "start", attributes: {}, createdAt: hoursAgo(2) },
-      ]));
+      return provider === "DOCKER"
+        ? route.fulfill(json((opts.events ?? DEFAULT_EVENTS).slice(0, Number(url.searchParams.get("limit") ?? 50)).map((e) => ({ ...e, hostId: HOST_ID }))))
+        : route.fulfill(json({ message: "This host has no Docker events" }, 400));
     }
     if (p === `/api/hosts/${HOST_ID}/logs`) {
       return route.fulfill(json({
