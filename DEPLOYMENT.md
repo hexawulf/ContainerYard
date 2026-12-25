@@ -158,6 +158,9 @@ an older minor version.
 **7.1 to 7.2.** Version 7.2 does not change the database either; the same holds for a rollback
 to 7.1.
 
+**7.2 to 7.3.** No database change, and the same holds for a rollback to 7.2. That version keeps
+the stored events of cAdvisor hosts but does not show them.
+
 ### Backup & Restore
 
 **Volumes:**
