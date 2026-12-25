@@ -36,8 +36,10 @@ const MAX_WAITING = 50;
 const KEEP_ALIVE_MS = 30_000;
 const MAX_LINE = 64 * 1024;
 const MAX_PATH = 255;
-/** Containers whose name is remembered for their "stop", when cAdvisor no longer knows them. */
+/** Names that are remembered of running containers, and of ended ones. */
 const MAX_NAMES = 2000;
+/** Pause before the list is read again because a name was missing. */
+const NAMES_MS = 30_000;
 
 /** The server answers, but not with events: asking again soon is no use. */
 export class EventsUnsupported extends Error {}
@@ -48,7 +50,7 @@ interface Identity {
 }
 
 /** Opens the event stream of the host's cAdvisor. Errors never contain its address: users can read this log. */
-export async function openCadvisorEvents(host: HostConfig, { answerMs = ANSWER_MS } = {}): Promise<PassThrough> {
+export async function openCadvisorEvents(host: HostConfig, { answerMs = ANSWER_MS, namesMs = NAMES_MS } = {}): Promise<PassThrough> {
   const response = await requestEvents(host.cadvisorUrl!.trim().replace(/\/+$/, "") + EVENTS_PATH, answerMs);
   const status = response.statusCode ?? 0;
   if (status !== 200) {
@@ -60,7 +62,7 @@ export async function openCadvisorEvents(host: HostConfig, { answerMs = ANSWER_M
   }
   const out = new PassThrough();
   out.on("close", () => response.destroy());
-  void translate(host, response, out)
+  void translate(host, response, out, namesMs)
     .catch(() => undefined) // The connection broke: for the hub that is an end like any other.
     .finally(() => out.end());
   return out;
@@ -83,17 +85,51 @@ function requestEvents(url: string, answerMs: number): Promise<http.IncomingMess
   });
 }
 
-async function translate(host: HostConfig, response: http.IncomingMessage, out: PassThrough): Promise<void> {
-  const service = getCadvisorService(host);
-  const names = new Map<string, Identity>();
-  const remember = (id: string, identity: Identity) => {
-    names.delete(id);
-    names.set(id, identity);
-    if (names.size > MAX_NAMES) names.delete(names.keys().next().value!);
-  };
-  const running = await service?.listContainers(host).catch(() => []);
-  for (const { id, name, image } of running ?? []) remember(id, { name, image });
+/** The names of a host's containers: what runs, and what ended lately, because an "oom" can come after its "stop". */
+class Names {
+  private readonly running = new Map<string, Identity>();
+  private readonly ended = new Map<string, Identity>();
 
+  get(id: string): Identity | undefined {
+    return this.running.get(id) ?? this.ended.get(id);
+  }
+
+  started(id: string, identity: Identity): void {
+    keep(this.running, id, identity);
+  }
+
+  stopped(id: string): void {
+    const identity = this.running.get(id);
+    if (!identity) return;
+    this.running.delete(id);
+    keep(this.ended, id, identity);
+  }
+}
+
+function keep(names: Map<string, Identity>, id: string, identity: Identity): void {
+  names.delete(id);
+  names.set(id, identity);
+  if (names.size > MAX_NAMES) names.delete(names.keys().next().value!);
+}
+
+async function translate(host: HostConfig, response: http.IncomingMessage, out: PassThrough, namesMs: number): Promise<void> {
+  const service = getCadvisorService(host);
+  const names = new Names();
+  const readList = async () => {
+    const list = await service?.listContainers(host).catch(() => undefined);
+    for (const { id, name, image } of list ?? []) names.started(id, { name, image });
+    return list !== undefined;
+  };
+  // A name that is missing now is needed when the container stops, maybe in a month.
+  let isMissing = false;
+  const readListLater = async () => {
+    if (isMissing) return;
+    isMissing = true;
+    while (isMissing && !out.destroyed) {
+      await sleep(namesMs, undefined, { ref: false });
+      isMissing = !(await readList());
+    }
+  };
   const identify = async (id: string) => {
     for (const pause of [0, ...NAME_RETRY_MS]) {
       if (pause) await sleep(pause);
@@ -105,17 +141,24 @@ async function translate(host: HostConfig, response: http.IncomingMessage, out: 
 
   // The questions run side by side, the events stay in order: a "stop" must not pass its "start".
   const waiting: Array<Promise<void>> = [];
-  let last = Promise.resolve();
+  let last: Promise<void> = readList().then((ok) => {
+    if (!ok) void readListLater();
+  });
   try {
     for await (const line of linesOf(response)) {
       const event = parseLine(line);
       if (!event) continue;
-      const answer = event.action === "start" ? Promise.race([identify(event.id), sleep(NAME_MS, undefined, { ref: false })]) : undefined;
+      const { id, action } = event;
+      const receivedAt = Date.now();
+      const isNeeded = action === "start" || (action === "oom" && !names.get(id));
+      const answer = isNeeded ? Promise.race([identify(id), sleep(NAME_MS, undefined, { ref: false })]) : undefined;
       last = last.then(async () => {
         const identity = await answer;
-        if (identity) remember(event.id, identity);
-        const attributes = names.get(event.id) ?? { name: shortId(event.id) };
-        out.write(`${JSON.stringify({ Type: "container", Action: event.action, Actor: { ID: event.id, Attributes: attributes } })}\n`);
+        if (identity) names.started(id, identity);
+        else if (action === "start" && !names.get(id)) void readListLater();
+        const attributes = names.get(id) ?? { name: shortId(id) };
+        if (action === "stop") names.stopped(id);
+        out.write(`${JSON.stringify({ Type: "container", Action: action, Actor: { ID: id, Attributes: attributes }, receivedAt })}\n`);
       });
       waiting.push(last);
       if (waiting.length > MAX_WAITING) await waiting.shift();

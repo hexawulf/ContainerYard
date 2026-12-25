@@ -26,6 +26,9 @@ async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
     containers,
     streams: [] as ServerResponse[],
     asked: [] as string[],
+    /** Answers to the list that fail, and how long each one takes. */
+    failLists: 0,
+    listMs: 0,
     events: (_req: IncomingMessage, res: ServerResponse) => {
       res.writeHead(200);
       res.flushHeaders();
@@ -42,7 +45,11 @@ async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
       if (at.searchParams.get("stream") === "true") return fake.events(req, res);
       return json([]);
     }
-    if (at.pathname === "/api/v1.3/subcontainers") return json(fake.containers);
+    if (at.pathname === "/api/v1.3/subcontainers" && req.method !== "HEAD") {
+      if (fake.failLists-- > 0) return void res.writeHead(500).end();
+      return void setTimeout(() => json(fake.containers), fake.listMs);
+    }
+    if (at.pathname === "/api/v1.3/subcontainers") return json([]);
     if (at.pathname.startsWith("/api/v1.3/containers/")) {
       const found = fake.containers.find((c) => c.name === at.pathname.slice("/api/v1.3/containers".length));
       if (found) return json(found);
@@ -53,7 +60,7 @@ async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
   return fake;
 }
 
-type Line = { Type: string; Action: string; Actor: { ID: string; Attributes: Record<string, string> } };
+type Line = { receivedAt: number; Type: string; Action: string; Actor: { ID: string; Attributes: Record<string, string> } };
 async function read(fake: Awaited<ReturnType<typeof fakeCadvisor>>, timing?: Parameters<typeof openCadvisorEvents>[1]) {
   const stream = await openCadvisorEvents(fake.host, timing);
   const got: Line[] = [];
@@ -71,7 +78,9 @@ describe("cAdvisor event stream", () => {
     cad.send(created(WEB), deleted(WEB), deleted(DB));
     await until(() => got.length === 3, "three events");
     assert.deepEqual(seen(), ["start web", "stop web", "stop db"]);
-    assert.deepEqual(got[0], { Type: "container", Action: "start", Actor: { ID: WEB, Attributes: { name: "web", image: "example/web:1" } } });
+    const { receivedAt, ...first } = got[0];
+    assert.ok(Math.abs(Date.now() - receivedAt) < 5000);
+    assert.deepEqual(first, { Type: "container", Action: "start", Actor: { ID: WEB, Attributes: { name: "web", image: "example/web:1" } } });
     stream.destroy?.();
   });
 
@@ -118,6 +127,44 @@ describe("cAdvisor event stream", () => {
     assert.ok(Date.now() - began < 1500, `took ${Date.now() - began} ms`);
     assert.deepEqual(seen(), ids.flatMap((_, i) => (i % 3 === 0 ? ["start cccccccccccc", "stop cccccccccccc"] : [`start n${i}`])));
     stream.destroy?.();
+  });
+
+  test("a container that runs for long keeps its name, however many short ones come and go", async () => {
+    const cad = await fakeCadvisor([spec(DB, "db")]);
+    const { got, stream } = await read(cad);
+    const ids = Array.from({ length: 2100 }, (_, i) => `/docker/${i.toString(16).padStart(64, "0")}`);
+    cad.containers.push(...ids.map((id) => spec(id, "job")));
+    cad.send(...ids.flatMap((id) => [created(id), deleted(id)]), deleted(DB));
+    await until(() => got.length === 4201, "all events", 20_000);
+    assert.equal(got[4200].Actor.Attributes.name, "db");
+    stream.destroy?.();
+  });
+
+  test("names that are missed once are read later", async () => {
+    const cad = await fakeCadvisor([spec(DB, "db")]);
+    cad.failLists = 1;
+    const { got, seen, stream } = await read(cad, { namesMs: 100 });
+    cad.send(created(WEB));
+    await until(() => got.length === 1, "the start without a name");
+    cad.containers.push(spec(WEB, "web"));
+    await until(() => cad.asked.filter((u) => u.endsWith("/subcontainers")).length >= 4, "the list, read again");
+    await new Promise((r) => setTimeout(r, 50));
+    cad.send(deleted(WEB), deleted(DB));
+    await until(() => got.length === 3, "both ends");
+    assert.deepEqual(seen(), ["start aaaaaaaaaaaa", "stop web", "stop db"]);
+    stream.destroy?.();
+  });
+
+  test("events that come while the first list is read have the time they came, and are not lost with the connection", async () => {
+    const cad = await fakeCadvisor([spec(DB, "db")]);
+    cad.listMs = 300;
+    const { got, seen } = await read(cad);
+    cad.send(deleted(DB));
+    const sent = Date.now();
+    setTimeout(() => cad.streams[0].destroy(), 50);
+    await until(() => got.length === 1, "the event");
+    assert.deepEqual(seen(), ["stop db"]);
+    assert.ok(Date.now() - sent >= 250 && got[0].receivedAt - sent < 150, `${got[0].receivedAt - sent} ms`);
   });
 
   test("a line without an end does not fill the memory", async () => {
@@ -225,14 +272,43 @@ describe("events hub with a cAdvisor host", () => {
     h.hub.stop();
   });
 
-  test("a server without events is asked again only now and then", async () => {
+  /** Runs the next tries, one after the other, and gives the pauses before them. */
+  async function tries(h: ReturnType<typeof hubFor>, count: number) {
+    const from = h.scheduled.length;
+    for (let i = from; i < from + count; i++) {
+      h.scheduled[i - 1].fn();
+      await until(() => h.scheduled.length === i + 1, `try ${i}`);
+    }
+    return h.scheduled.slice(from).map((s) => s.ms);
+  }
+
+  test("a server without events is asked again only now and then, once that is sure", async () => {
     const cad = await fakeCadvisor();
+    const { events } = cad;
     cad.events = (_req, res) => void res.writeHead(404).end();
     const h = hubFor(cad.host);
     h.listen();
     await until(() => h.scheduled.length === 1, "the next try");
+    assert.equal(h.hub.canReport(cad.host.id), true, "one refusal can be a proxy that is just starting");
+    assert.deepEqual(await tries(h, 5), [2000, 4000, 8000, 600_000, 600_000]);
     assert.equal(h.hub.canReport(cad.host.id), false);
-    assert.ok(h.scheduled[0].ms >= 600_000);
+    cad.events = events;
+    h.scheduled[5].fn();
+    await until(() => h.hub.isConnected(cad.host.id), "the connection after an update");
+    assert.equal(h.hub.canReport(cad.host.id), true);
+    h.hub.stop();
+  });
+
+  test("a server that sent events before is never taken for one without", async () => {
+    const cad = await fakeCadvisor();
+    const h = hubFor(cad.host);
+    h.listen();
+    await until(() => h.hub.isConnected(cad.host.id), "the connection");
+    cad.events = (_req, res) => void res.writeHead(404).end();
+    cad.streams[0].destroy();
+    await until(() => h.scheduled.length === 1, "the first try");
+    assert.deepEqual(await tries(h, 7), [2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+    assert.equal(h.hub.canReport(cad.host.id), true);
     h.hub.stop();
   });
 });

@@ -119,12 +119,13 @@ export default function Dashboard() {
   }, [selectedHostId]);
 
 
-  // B4/F2: container events arrive over the server's shared per-host Docker
-  // events stream (one connection per host, shared by all clients). While the
+  // B4/F2: container events arrive over the server's shared per-host 
+  // events stream (Docker or cAdvisor, one connection per host, shared by all clients). While the
   // stream is live the list refetches on each event plus a 60s safety net;
-  // when it is not live (cAdvisor host, lost stream, ended session) the 5s
+  // when it is not live (lost stream, ended session, a host without events) the 5s
   // polling fallback applies, so a paused container still shows within seconds.
   const selectedHostSummary = hosts.find((h) => h.id === selectedHostId) ?? null;
+  const isCadvisor = selectedHostSummary?.provider === "CADVISOR_ONLY";
   // Events arrive in bursts (a restart is die+start ~200ms apart; a
   // crash-looping container repeats that every few seconds). One refetch runs
   // 750 ms after the first event of a burst, so the request budget stays flat
@@ -159,7 +160,10 @@ export default function Dashboard() {
     (event: HostEventItem) => {
       if (!selectedHostId) return;
       missedEvents.current = true;
-      burst.current.set(event.containerId, event.action === "destroy" || burst.current.get(event.containerId) === true);
+      // cAdvisor knows only containers that run: one that stops leaves the list, until it starts again.
+      const isGone = event.action === "destroy" || (isCadvisor && event.action === "stop");
+      const wasGone = burst.current.get(event.containerId) === true;
+      burst.current.set(event.containerId, isGone || (wasGone && event.action !== "start"));
       if (eventRefetchTimer.current) return;
       eventRefetchTimer.current = setTimeout(() => {
         eventRefetchTimer.current = null;
@@ -178,7 +182,7 @@ export default function Dashboard() {
         if (selectedContainerId && selectedRemoved !== undefined) readAgain(selectedHostId, "containers", selectedContainerId);
       }, 750);
     },
-    [selectedHostId, selectedContainerId, readAgain],
+    [selectedHostId, selectedContainerId, isCadvisor, readAgain],
   );
   // The stream is back after a gap: refetch immediately and broadly (prefix)
   // once, because anything may have been missed.
@@ -495,7 +499,7 @@ export default function Dashboard() {
           events={recentEvents}
         />
 
-        <EventsCard events={recentEvents} state={eventsState} limited={selectedHostSummary?.provider === "CADVISOR_ONLY"} />
+        <EventsCard events={recentEvents} state={eventsState} limited={isCadvisor} />
       </div>
 
       <DashboardOverlays

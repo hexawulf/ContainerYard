@@ -11,7 +11,7 @@ import { API_BASE, ApiError, apiFetch, openEventStream } from "@/lib/api";
  * - Before each reconnect the session is probed: 401/403 means the session
  *   ended, so the hook enters "ended" and stops; a 400 from the events
  *   endpoint means the host cannot do events ("unsupported"), and the
- *   dashboard keeps polling.
+ *   dashboard keeps polling. It asks again every ten minutes.
  * - The server reports the state of its own connection to the host. While that is
  *   down the stream is not "live", even though the browser is connected.
  * - When the stream is live again after any gap, the hook refetches the recent
@@ -40,6 +40,7 @@ interface UseHostEventsOptions {
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
+const UNSUPPORTED_RETRY_MS = 10 * 60_000;
 /** Room for a stack of services that was recreated: 7 events each, and a group needs all of them. */
 const RECENT_MAX = 100;
 
@@ -156,6 +157,7 @@ export function useHostEvents({ hostId, hostKnown, onEvent, onResync }: UseHostE
           if (status === 400 || status === 404) {
             attemptRef.current = 0;
             setState("unsupported");
+            retryTimerRef.current = setTimeout(() => connect(), UNSUPPORTED_RETRY_MS);
             return;
           }
           attemptRef.current += 1;

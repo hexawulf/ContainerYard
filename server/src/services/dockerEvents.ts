@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { dockerClient } from "./docker";
 import { EventsUnsupported, openCadvisorEvents } from "./cadvisorEvents";
 import { restartTracker } from "./restartTracker";
@@ -29,6 +30,8 @@ export interface DockerEventMessage {
   Actor?: { ID?: string; Attributes?: Record<string, string> };
   time?: number;
   timeNano?: number;
+  /** When the line came, if it had to wait for a name (cadvisorEvents.ts). */
+  receivedAt?: number;
 }
 
 /** The row written to ContainerEvent (attributes stays a JSON string). */
@@ -67,6 +70,8 @@ export interface DockerEventsHubDeps {
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
+/** Refusals in a row before a host counts as one without events: a proxy also refuses while cAdvisor starts. */
+const MAX_REFUSALS = 5;
 /** A server that has no events may get them with an update. */
 const UNSUPPORTED_RETRY_MS = 10 * 60_000;
 
@@ -76,6 +81,8 @@ const MAX_ATTRIBUTE_VALUE = 255;
 /** Rows kept per host, besides the limit of 30 days, and rows stored per host and hour. */
 const MAX_EVENT_ROWS = 50_000;
 const MAX_EVENTS_PER_HOUR = 5000;
+/** The next event waits this long for the one before it to be stored. */
+const MAX_HANDLING_MS = 5000;
 
 const KEPT_ATTRIBUTES = new Set(["name", "image", "exitCode", "signal"]);
 
@@ -191,7 +198,9 @@ interface HostStream {
   openedAt: number;
   /** The last try to open failed: the log has a line about it. */
   failing: boolean;
-  /** The host answered that it has no events. */
+  /** Refusals in a row, for a host that never sent events. */
+  refusals: number;
+  /** The host has no events. */
   unsupported: boolean;
   backoffMs: number;
   reconnectTimer: unknown;
@@ -247,6 +256,7 @@ export class DockerEventsHub {
         handled: Promise.resolve(),
         openedAt: 0,
         failing: false,
+        refusals: 0,
         unsupported: false,
         listeners: new Set(),
         stream: null,
@@ -308,6 +318,7 @@ export class DockerEventsHub {
       entry.stream = stream;
       entry.openedAt = this.deps.now!().getTime();
       entry.failing = false;
+      entry.refusals = 0;
       entry.unsupported = false;
       entry.buffer = "";
       entry.skipLine = false;
@@ -323,10 +334,9 @@ export class DockerEventsHub {
         log(`Events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`, "warn");
       }
       entry.failing = true;
-      if (error instanceof EventsUnsupported) {
-        entry.unsupported = true;
-        entry.backoffMs = UNSUPPORTED_RETRY_MS;
-      }
+      entry.refusals = error instanceof EventsUnsupported && entry.openedAt === 0 ? entry.refusals + 1 : 0;
+      entry.unsupported = entry.refusals >= MAX_REFUSALS;
+      entry.backoffMs = entry.unsupported ? UNSUPPORTED_RETRY_MS : Math.min(entry.backoffMs, MAX_BACKOFF_MS);
       this.scheduleReconnect(hostId, entry);
     } finally {
       entry.starting = false;
@@ -342,9 +352,9 @@ export class DockerEventsHub {
       const msg = entry.skipLine || line.length > MAX_EVENT_LINE ? null : parseEventLine(line);
       entry.skipLine = false;
       if (msg) {
-        const at = this.deps.now!();
+        const at = msg.receivedAt ? new Date(msg.receivedAt) : this.deps.now!();
         entry.handled = entry.handled
-          .then(() => this.handleMessage(hostId, entry, msg, at))
+          .then(() => Promise.race([this.handleMessage(hostId, entry, msg, at), sleep(MAX_HANDLING_MS, undefined, { ref: false })]))
           .catch(() => log(`Host ${hostId} sent a container event that cannot be read`, "warn"));
       }
       newline = entry.buffer.indexOf("\n");

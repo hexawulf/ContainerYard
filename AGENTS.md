@@ -182,7 +182,8 @@ npx madge client/src --extensions ts,tsx --ts-config tsconfig.json --circular
 **Key Integrations**
 - Docker API via Dockerode (server/src/services/docker.ts)
 - cAdvisor for container metrics (server/src/services/cadvisor.ts)
-- One shared Docker events connection per host (server/src/services/dockerEvents.ts),
+- One shared events connection per host (server/src/services/dockerEvents.ts; Docker,
+  or cAdvisor through server/src/services/cadvisorEvents.ts),
   broadcast to clients over SSE (server/src/routes/events.ts)
 - Alert evaluation worker (server/src/services/alertWorker.ts) with SSRF-safe
   delivery (server/src/services/notifications.ts, server/src/lib/safeWebhook.ts)
