@@ -14,7 +14,7 @@
 # The image is pinned to a fixed busybox release; nothing here is pulled from
 # a private registry.
 x-base: &base
-  image: busybox:1.37
+  image: busybox:1.38
   mem_limit: 64m
   pids_limit: 32
   cpus: 0.25

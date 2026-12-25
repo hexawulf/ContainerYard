@@ -10,8 +10,7 @@ function createHistoryKey(hostId: string, containerId: string) {
 
 /**
  * Real-time stats history for the selected container: a ring buffer of the
- * last 30 samples, kept both as NormalizedStats (sparklines) and as the
- * legacy ContainerStats shape (timeline). Keyed per host+container.
+ * last 30 samples. Keyed per host+container.
  */
 export function useStatsHistory(
   stats: NormalizedStats | undefined,
@@ -22,22 +21,13 @@ export function useStatsHistory(
   failedAt: number,
 ) {
   const [statsHistory, setStatsHistory] = useState<Record<string, ContainerStats[]>>({});
-  const [normalizedStatsHistory, setNormalizedStatsHistory] = useState<
-    Record<string, NormalizedStats[]>
-  >({});
 
   useEffect(() => {
     if (!stats || !selectedHostId || !selectedContainerId) return;
 
     const key = createHistoryKey(selectedHostId, selectedContainerId);
 
-    // Store normalized stats for sparklines
-    setNormalizedStatsHistory((prev) => {
-      return { ...prev, [key]: appendSample(prev[key] ?? [], stats, (s) => s.ts, HISTORY_POINTS) };
-    });
-
-    // Convert to ContainerStats for backward compatibility
-    const legacyStats: TimelineSample & ContainerStats = {
+    const sample: TimelineSample & ContainerStats = {
       failedAt,
       id: selectedContainerId,
       hostId: selectedHostId,
@@ -55,7 +45,7 @@ export function useStatsHistory(
     };
 
     setStatsHistory((prev) => {
-      return { ...prev, [key]: appendSample(prev[key] ?? [], legacyStats, (s) => s.timestamp, HISTORY_POINTS) };
+      return { ...prev, [key]: appendSample(prev[key] ?? [], sample, (s) => s.timestamp, HISTORY_POINTS) };
     });
   }, [stats, selectedHostId, selectedContainerId, provider, failedAt]);
 
@@ -64,7 +54,6 @@ export function useStatsHistory(
       ? createHistoryKey(selectedHostId, selectedContainerId)
       : null;
   const history = statsKey ? statsHistory[statsKey] ?? [] : [];
-  const normalizedHistory = statsKey ? normalizedStatsHistory[statsKey] ?? [] : [];
 
-  return { history, normalizedHistory, statsHistory };
+  return { history, statsHistory };
 }

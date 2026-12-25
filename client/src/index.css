@@ -328,6 +328,38 @@
   }
 }
 
+/*
+ * The window of the container list. It is a header and whole rows, never a cut
+ * one: up to 9 rows (7 on phone), and more when the card is higher than that.
+ * Rows inside do not push the card, so a long list scrolls in it. The line with
+ * "N of M shown" has its place as soon as the list is longer than the window.
+ */
+@layer components {
+  .list-window {
+    --head: 36px;
+    --row: 48px;
+    --most: 7;
+    --hint: clamp(0px, (var(--rows) - var(--most)) * 25px, 25px);
+    position: relative;
+    flex: 1 1 auto;
+    min-height: calc(var(--head) + min(max(var(--rows), 2), var(--most)) * var(--row) + var(--hint));
+  }
+  .list-window-scroll {
+    max-height: calc(var(--head) + var(--most) * var(--row));
+  }
+  @supports (height: round(down, 1px, 1px)) {
+    .list-window-scroll {
+      max-height: calc(var(--head) + round(down, 100% - var(--head) - var(--hint), var(--row)));
+    }
+  }
+  @media (min-width: 640px) {
+    .list-window {
+      --row: 56px;
+      --most: 9;
+    }
+  }
+}
+
 /* Log Level Colors (theme-aware, WCAG AA in both light & dark) */
 @layer utilities {
   .log-error {

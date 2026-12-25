@@ -66,6 +66,21 @@ test("filterAndSortContainers filters by name and sorts by CPU/Memory across all
   assert.deepEqual(byMemDesc.map((c) => c.id), ["c", "b", "a"]);
 });
 
+test("memory sorts by bytes, as the list shows it, and not by the share of each limit", () => {
+  const stat = (id: string, memoryUsage: number, memoryLimit: number): ContainerStats => ({
+    id, hostId: "local", provider: "DOCKER", cpuPercent: 0, memoryUsage, memoryLimit,
+    memoryPercent: memoryLimit ? (memoryUsage / memoryLimit) * 100 : 0,
+    networkRx: 0, networkTx: 0, blockRead: 0, blockWrite: 0, timestamp: "",
+  });
+  const list = ["small-but-full", "large", "no-limit", "stopped"].map((id) => makeContainer({ id, name: id }));
+  // 90 % of a small limit, 10 % of a large one, and one without a limit (0 %).
+  const stats = { "small-but-full": stat("small-but-full", 90, 100), large: stat("large", 1000, 10_000), "no-limit": stat("no-limit", 500, 0) };
+  const order = (direction: string) =>
+    filterAndSortContainers(list, { name: "", state: "all", label: "", image: "" }, { field: "memory", direction }, stats).map((c) => c.id);
+  assert.deepEqual(order("desc"), ["large", "no-limit", "small-but-full", "stopped"]);
+  assert.deepEqual(order("asc"), ["stopped", "small-but-full", "no-limit", "large"]);
+});
+
 test("mergeSummaryStats seeds all containers from host summary and overlays fresher polled stats", () => {
   const merged = mergeSummaryStats(
     {

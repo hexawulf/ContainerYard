@@ -449,6 +449,13 @@ class CadvisorService {
     }
   }
 
+  /** Name and image of a container. It fails without a line in the log: a container that just ended is not a problem. */
+  async identify(containerId: string): Promise<{ name: string; image: string }> {
+    assertContainerPath(containerId);
+    const container = await this.fetchContainer(containerId);
+    return { name: computeName(container), image: container.spec?.image ?? "" };
+  }
+
   async getContainer(host: HostConfig, containerId: string): Promise<ContainerDetail> {
     assertContainerPath(containerId);
     try {

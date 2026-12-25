@@ -41,7 +41,7 @@ npm run check:budget           # Client bundle budget
 
 # Docker Compose (production)
 docker compose up -d           # Pull/run 0xwulf/containeryard + redis on 127.0.0.1:5008
-scripts/docker-deploy.sh 7.1.1 # Pull tagged release, backup cy-data DB, recreate & verify
+scripts/docker-deploy.sh 7.3.1 # Pull tagged release, backup cy-data DB, recreate & verify
 ```
 
 ## Universal Conventions
@@ -182,7 +182,8 @@ npx madge client/src --extensions ts,tsx --ts-config tsconfig.json --circular
 **Key Integrations**
 - Docker API via Dockerode (server/src/services/docker.ts)
 - cAdvisor for container metrics (server/src/services/cadvisor.ts)
-- One shared Docker events connection per host (server/src/services/dockerEvents.ts),
+- One shared events connection per host (server/src/services/dockerEvents.ts; Docker,
+  or cAdvisor through server/src/services/cadvisorEvents.ts),
   broadcast to clients over SSE (server/src/routes/events.ts)
 - Alert evaluation worker (server/src/services/alertWorker.ts) with SSRF-safe
   delivery (server/src/services/notifications.ts, server/src/lib/safeWebhook.ts)
