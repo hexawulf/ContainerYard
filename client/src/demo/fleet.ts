@@ -1,7 +1,7 @@
 // client/src/demo/fleet.ts
 // The demo fleet of the runbook: a "Web server" Docker host (local) with the
 // shop and monitoring Compose projects, and a "NAS" host that only has
-// cAdvisor (no events, no actions, no logs). Container ids are derived from
+// cAdvisor (start and stop events, no actions, no logs). Container ids are derived from
 // the name, so a copied log link still opens after a reload.
 
 import type { HostSummary } from "@shared/monitoring";
@@ -119,12 +119,24 @@ export function createWorld(seed: number, now: number): DemoWorld {
     attributes: {},
     createdAt: ago(now, min),
   });
+  /** cAdvisor's events: start and stop, without attributes that say why. */
+  const nasEv = (id: number, name: string, action: string, min: number): DemoEvent => ({
+    id,
+    hostId: DEMO_HOST_NAS,
+    containerId: nas.find((c) => c.name === name)!.id,
+    containerName: name,
+    action,
+    attributes: {},
+    createdAt: ago(now, min),
+  });
   const events: DemoEvent[] = [
-    ev(6, "monitoring-prometheus-1", "health_status: unhealthy", 4),
-    ev(5, "shop-worker-1", "start", 131.8),
-    ev(4, "shop-worker-1", "die", 132.0),
-    ev(3, "shop-migrate-1", "die", MIGRATE_END_MIN),
-    ev(2, "shop-migrate-1", "start", MIGRATE_START_MIN),
+    ev(8, "monitoring-prometheus-1", "health_status: unhealthy", 4),
+    ev(7, "shop-worker-1", "start", 131.8),
+    ev(6, "shop-worker-1", "die", 132.0),
+    ev(5, "shop-migrate-1", "die", MIGRATE_END_MIN),
+    ev(4, "shop-migrate-1", "start", MIGRATE_START_MIN),
+    nasEv(3, "nas-backup-1", "start", 410.2),
+    nasEv(2, "nas-backup-1", "stop", 410.3),
   ];
 
   const channels: DemoChannel[] = [
@@ -187,7 +199,7 @@ export function createWorld(seed: number, now: number): DemoWorld {
     containers,
     nas,
     events,
-    eventSeq: 6,
+    eventSeq: 8,
     rules,
     ruleSeq: 5,
     channels,

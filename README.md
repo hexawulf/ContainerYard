@@ -30,7 +30,7 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v7.2.0)
+## ✨ Highlights (v7.3.0)
 
 | Area | Capabilities |
 |---|---|
@@ -43,11 +43,11 @@ ContainerYard bridges the gap between bare log viewers and heavyweight monitorin
 | **Supply-Chain Hardening** | Digest-pinned `node:22-bookworm-slim` (no `npm`/`yarn`/`corepack` in runtime), non-root `uid 1000` under `tini`, `read_only` rootfs + `cap_drop: [ALL]`, Compose memory/PID/CPU limits, Trivy CRITICAL gate + SARIF, SBOM & SLSA provenance, weekly security rebuilds |
 | **UX & Accessibility** | Canonical teal light/dark themes (WCAG AA, zero flash on load), responsive desktop & mobile layouts, container name search (`Cmd/Ctrl+K`, `Esc`), log shortcuts (`Cmd/Ctrl+F`, `Cmd/Ctrl+L`), keyboard-accessible table rows, and About diagnostics modal |
 
-> Full version history (v3.0–v7.2) lives in [CHANGELOG.md](./CHANGELOG.md).
+> Full version history (v3.0–v7.3) lives in [CHANGELOG.md](./CHANGELOG.md).
 
 ## What 7.0 adds (see the [CHANGELOG](./CHANGELOG.md))
 
-- **Container events, live.** One shared Docker events connection per host records lifecycle events (start, stop, die, restart, pause, health status, OOM, destroy) whether or not a browser is open; the dashboard shows them under Recent events and as marks on the performance timeline, puts a finished Compose recreate in one row that opens, and the list refetches on events (bursts coalesced) instead of only polling.
+- **Container events, live.** One shared Docker events connection per host records lifecycle events (start, stop, die, restart, pause, health status, OOM, destroy) whether or not a browser is open; remote hosts send start, stop and OOM through cAdvisor; the dashboard shows them under Recent events and as marks on the performance timeline, puts a finished Compose recreate in one row that opens, and the list refetches on events (bursts coalesced) instead of only polling.
 - **A real Alerts page.** `/alerts` manages notification channels (SSRF-hardened webhooks, native ntfy) and rules of six types (state, unhealthy, restarts, CPU, memory, log text) with firing history and acknowledge; rules fire once, resolve once, and a rule switch turns them on and off.
 - **One log viewer everywhere.** The container log drawer and Host Logs share a single virtualized viewer: ANSI colours, severity filter, JSON line expansion, reconnecting live tail with a visible state, bookmarks and saved searches.
 - **A System page.** `/system` shows disk usage (images, containers, volumes, build cache), a guarded dangling-image clean-up with preview, and the audit log as a readable activity feed.
@@ -114,7 +114,7 @@ docker compose up -d
 
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
 - `docker/entrypoint.sh` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.2.0`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
+- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.3.0`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development

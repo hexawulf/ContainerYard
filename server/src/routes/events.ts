@@ -8,22 +8,23 @@ import { acquireSseStreamSlot, isClientGone, isSseSessionValid, writeSse } from 
 import { dockerEventsHub, type ContainerEventRow } from "../services/dockerEvents";
 
 /**
- * B4/F2: container events from the shared per-host Docker events connection.
+ * B4/F2: container events from the shared per-host events connection.
  *
  *   GET /api/hosts/:hostId/events?limit=&containerId=   recent events, newest
  *     first. Event attributes (Docker labels) are redacted for non-admins with
  *     the rule for labels; the exit code and the signal stay readable
  *     (eventAttributesForRole).
  *   GET /api/hosts/:hostId/events/stream                SSE. One server-side
- *     Docker connection per host is shared by every subscriber; the stream
+ *     connection per host is shared by every subscriber; the stream
  *     ends when the session ends (heartbeat session check, same as the log
  *     follow streams). The first frame, and every later change, is
  *     `event: connection` with {"connected": boolean} for the server's own
- *     Docker connection: the client polls while it is false and refetches when
+ *     connection to the host: the client polls while it is false and refetches when
  *     it is true again.
  *
- * Hosts without a Docker socket (cAdvisor-only) answer 400; the client falls
- * back to polling for them.
+ * A host without a Docker socket has the events of its cAdvisor: start, stop
+ * and oom, without exit codes. When that cAdvisor refuses to send events both
+ * answer 400, and the client falls back to polling.
  */
 
 const r = Router();
@@ -66,8 +67,8 @@ function rowToJson(row: ContainerEventRow & { id: number }, role: string | undef
 r.get("/:hostId/events", async (req, res) => {
   try {
     const host = getHost(String(req.params.hostId));
-    if (!host.docker?.socketPath) {
-      return res.status(400).json({ error: `Host "${host.id}" has no Docker events (provider ${host.provider})` });
+    if (!dockerEventsHub.canReport(host.id)) {
+      return res.status(400).json({ error: `Host "${host.id}" does not report container events` });
     }
     if (!prisma) {
       return res.status(503).json({ error: "Database unavailable" });
@@ -77,7 +78,7 @@ r.get("/:hostId/events", async (req, res) => {
     const containerId = req.query.containerId ? String(req.query.containerId).slice(0, 128) : undefined;
     const rows = await prisma.containerEvent.findMany({
       where: containerId ? { hostId: host.id, containerId } : { hostId: host.id },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit,
     });
     const role = req.session.user?.role;
@@ -96,8 +97,8 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
     const { message, status } = errorInfo(e);
     return res.status(status === 404 ? 404 : 500).json({ error: message || "Unknown host" });
   }
-  if (!host.docker?.socketPath) {
-    return res.status(400).json({ error: `Host "${host.id}" has no Docker events (provider ${host.provider})` });
+  if (!dockerEventsHub.canReport(host.id)) {
+    return res.status(400).json({ error: `Host "${host.id}" does not report container events` });
   }
 
   const userKey = req.session?.user?.id || req.ip || "anon";
@@ -147,13 +148,15 @@ r.get("/:hostId/events/stream", async (req: Request, res: Response) => {
       writeConnection(notice.connected);
       return;
     }
+    // The client asks why the stream ended, and gets the 400.
+    if (notice.type === "unsupported") return closeStream();
     const row = notice.event;
     const json = rowToJson({ ...row, id: row.id ?? 0 }, role);
     writeSse(res, `event: event\ndata: ${JSON.stringify(json)}\n\n`);
   });
   if (!unsubscribe) {
-    // Host lost its socket between the check and subscribe.
-    writeSse(res, `event: error\ndata: ${JSON.stringify({ message: "Docker events unavailable" })}\n\n`);
+    // The server is shutting down.
+    writeSse(res, `event: error\ndata: ${JSON.stringify({ message: "Events unavailable" })}\n\n`);
     closeStream();
     return;
   }

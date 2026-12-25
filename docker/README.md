@@ -22,7 +22,8 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
   and the Host Logs page.
 - **Container events, live** — one shared Docker events connection per host
   records lifecycle events (start, stop, die, restart, pause, health status,
-  OOM, destroy) whether or not a browser is open; the dashboard shows them
+  OOM, destroy) whether or not a browser is open; remote hosts send start,
+  stop and OOM through cAdvisor; the dashboard shows them
   under Recent events and as timeline marks, puts a finished Compose recreate
   in one row, and refreshes the list.
 - **Alerting** — rules of six types (state, unhealthy, restarts, CPU, memory,
@@ -72,8 +73,8 @@ Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo da
 
 | Tag | Meaning |
 | --- | --- |
-| `7.2.0` | Exact release (recommended for production; pin it) |
-| `7.2` | Latest patch of the 7.2 line |
+| `7.3.0` | Exact release (recommended for production; pin it) |
+| `7.3` | Latest patch of the 7.3 line |
 | `latest` | Most recent stable release |
 
 Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub Actions from signed `vX.Y.Z` tags with Trivy scanning, SBOM, and SLSA provenance attestations. See the [changelog](https://github.com/hexawulf/ContainerYard/blob/main/CHANGELOG.md), [architecture guide](https://github.com/hexawulf/ContainerYard/blob/main/docs/ARCHITECTURE.md), and [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md).

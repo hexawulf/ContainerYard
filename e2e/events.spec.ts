@@ -97,6 +97,9 @@ test.describe("container events (7.0)", () => {
     await page.getByRole("row", { name: new RegExp(esc(burner.name)) }).click();
     const timeline = page.getByTestId("timeline-strip");
     await expect(timeline).toBeVisible({ timeout: 15_000 });
+    // Marks are placed by time, so there are none before the second sample. It
+    // comes 5 s after the first, plus the time Docker needs for its answer.
+    await expect(page.getByText("Collecting samples")).toHaveCount(0, { timeout: 15_000 });
 
     // Restart it: the restart produces stop+start marks on the timeline.
     const restartButton = page.getByTestId(`button-actions-${burner.name}`);

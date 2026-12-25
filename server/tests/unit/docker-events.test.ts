@@ -222,11 +222,12 @@ test("a started host records events without any subscriber, and stop() ends it",
   assert.equal(fake.scheduled.length, 0, "no reconnect after stop");
 });
 
-test("a host without a Docker socket cannot subscribe (cAdvisor fallback)", () => {
+test("a host with neither a Docker socket nor a cAdvisor address cannot subscribe", () => {
   const fake = makeDeps();
   const hub = new DockerEventsHub(fake.deps);
   assert.equal(hub.subscribe("remote", () => {}), null);
   assert.equal(hub.subscribe("unknown-host", () => {}), null);
+  assert.deepEqual(["remote", "unknown-host", "local"].map((id) => hub.canReport(id)), [false, false, true]);
   assert.equal(fake.openCalls, 0);
 });
 
@@ -312,4 +313,41 @@ test("backoff doubles over consecutive failures and is capped at 30s", async () 
     await settle();
   }
   assert.deepEqual(delays, [1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000]);
+});
+
+test("events that come together are stored and sent in their order, also when the first one takes longer to store", async () => {
+  const fake = makeDeps();
+  const save = fake.deps.saveEvent;
+  fake.deps.saveEvent = async (row) => {
+    if (row.action === "start") await new Promise((r) => setTimeout(r, 20));
+    return save(row);
+  };
+  const hub = new DockerEventsHub(fake.deps);
+  const sent: string[] = [];
+  hub.subscribe("local", (n) => n.type === "event" && sent.push(n.event.action));
+  await settle();
+  fake.streams[0].emitLine(startEvent("ctr-1", "job"));
+  fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: "die" });
+  await new Promise((r) => setTimeout(r, 60));
+  assert.deepEqual(fake.saved.map((r) => r.action), ["start", "die"]);
+  assert.deepEqual(sent, ["start", "die"]);
+  // One that cannot be handled does not hold up the next.
+  fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: 5 });
+  fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: "destroy" });
+  await settle();
+  assert.deepEqual(sent, ["start", "die", "destroy"]);
+});
+
+test("an event that is never stored does not stop the ones after it", async () => {
+  const fake = makeDeps();
+  const save = fake.deps.saveEvent;
+  fake.deps.saveEvent = (row) => (row.action === "start" ? new Promise<never>(() => {}) : save(row));
+  const hub = new DockerEventsHub(fake.deps);
+  hub.subscribe("local", () => {});
+  await settle();
+  fake.streams[0].emitLine(startEvent("ctr-1", "job"));
+  fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: "die" });
+  const end = Date.now() + 8000;
+  while (fake.saved.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(fake.saved.map((r) => r.action), ["die"]);
 });
