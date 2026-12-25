@@ -5,8 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.3.0] - 2026-12-25
+
+### Before you update
+- **The database does not change,** and no setting is new.
+- A proxy in front of a remote cAdvisor must let `/api/v1.3/events` through. If it does not, that host works as before, without events.
+
 ### Added
 - **Events of cAdvisor hosts.** Containers that start, stop or run out of memory on a remote host are now under Recent events and on the timeline, live and for 30 days, like those of a Docker host. Nothing needs to be installed there. cAdvisor sends no exit codes and no health changes, and the card says so. Out-of-memory events need two more options for the cAdvisor container, see [DEPLOYMENT.md](DEPLOYMENT.md#remote-hosts-cadvisor--dozzle).
+
+### Fixed
+- **Events that come at the same moment keep their order.** The stop of a very short container could be listed before its start.
+- **A late answer about one host** no longer changes the event status of the host that was chosen after it.
 
 ## [7.2.0] - 2026-12-25
 
