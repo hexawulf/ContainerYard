@@ -162,6 +162,8 @@ decorative gradient. Areas, order and actions of the 6.2 screens are unchanged.
   crash loop, a gap or anything unclear is never put in a group
   (`client/src/lib/eventGroups.ts`). Without the exit code nothing is known to
   have ended well, so the server sends it, and the signal, to viewers too.
+  A cAdvisor host sends no exit codes, so its "stop" can be a crash: a line
+  under the title says what is missing, and nothing is put in a group.
 - **Container list.** Fixed-height rows (image on a second line), status pill in
   every row at every width, CPU/memory values with thin meters, rare and
   destructive actions in a per-row menu. The scroll window is an exact multiple

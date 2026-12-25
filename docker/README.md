@@ -22,7 +22,8 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
   and the Host Logs page.
 - **Container events, live** — one shared Docker events connection per host
   records lifecycle events (start, stop, die, restart, pause, health status,
-  OOM, destroy) whether or not a browser is open; the dashboard shows them
+  OOM, destroy) whether or not a browser is open; remote hosts send start,
+  stop and OOM through cAdvisor; the dashboard shows them
   under Recent events and as timeline marks, puts a finished Compose recreate
   in one row, and refreshes the list.
 - **Alerting** — rules of six types (state, unhealthy, restarts, CPU, memory,

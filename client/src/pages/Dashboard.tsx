@@ -197,7 +197,7 @@ export default function Dashboard() {
   }, [selectedHostId, selectedContainerId, refreshAll, readAgain]);
   const { state: eventsState, recent: recentEvents } = useHostEvents({
     hostId: selectedHostId,
-    dockerCapable: selectedHostSummary ? selectedHostSummary.provider === "DOCKER" : undefined,
+    hostKnown: Boolean(selectedHostSummary),
     onEvent: refreshOnEvents,
     onResync: refreshOnResync,
   });
@@ -495,7 +495,7 @@ export default function Dashboard() {
           events={recentEvents}
         />
 
-        <EventsCard events={recentEvents} state={eventsState} />
+        <EventsCard events={recentEvents} state={eventsState} limited={selectedHostSummary?.provider === "CADVISOR_ONLY"} />
       </div>
 
       <DashboardOverlays

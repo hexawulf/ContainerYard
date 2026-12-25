@@ -5,6 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Events of cAdvisor hosts.** Containers that start, stop or run out of memory on a remote host are now under Recent events and on the timeline, live and for 30 days, like those of a Docker host. Nothing needs to be installed there. cAdvisor sends no exit codes and no health changes, and the card says so. Out-of-memory events need `/dev/kmsg` in the cAdvisor container.
+
 ## [7.2.0] - 2026-12-25
 
 ### Before you update

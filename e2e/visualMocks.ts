@@ -47,11 +47,13 @@ export interface MockEvent {
 
 export interface VisualMockOptions {
   signedOut?: boolean;
-  /** CADVISOR_ONLY: everything runs, and there are no networks, ports, health states or events. */
+  /** CADVISOR_ONLY: everything runs, and there are no networks, ports or health states. */
   provider?: "DOCKER" | "CADVISOR_ONLY";
   /** Number of containers on the host, up to 13. */
   count?: number;
   events?: MockEvent[];
+  /** The host refuses to send events. */
+  noEvents?: boolean;
   /** Every answer for stats is five seconds newer than the one before, up to this number of samples. */
   samples?: number;
 }
@@ -132,6 +134,9 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
 
     // Streams stay open forever: with the fixed clock no reconnect timer ever
     // fires, so the stream state in the screenshot is stable.
+    if (opts.noEvents && p.startsWith(`/api/hosts/${HOST_ID}/events`)) {
+      return route.fulfill(json({ error: `Host "${HOST_ID}" does not report container events` }, 400));
+    }
     if (p.endsWith("/events/stream") || p.endsWith("/logs/stream")) {
       await new Promise(() => {});
       return;
@@ -225,9 +230,9 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
       }));
     }
     if (p === `/api/hosts/${HOST_ID}/events`) {
-      return provider === "DOCKER"
-        ? route.fulfill(json((opts.events ?? DEFAULT_EVENTS).slice(0, Number(url.searchParams.get("limit") ?? 50)).map((e) => ({ ...e, hostId: HOST_ID }))))
-        : route.fulfill(json({ message: "This host has no Docker events" }, 400));
+      // cAdvisor knows neither health nor restarts.
+      const events = opts.events ?? DEFAULT_EVENTS.filter((e) => provider === "DOCKER" || e.action === "start");
+      return route.fulfill(json(events.slice(0, Number(url.searchParams.get("limit") ?? 50)).map((e) => ({ ...e, hostId: HOST_ID }))));
     }
     if (p === `/api/hosts/${HOST_ID}/logs`) {
       return route.fulfill(json({

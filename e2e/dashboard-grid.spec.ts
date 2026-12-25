@@ -544,7 +544,26 @@ test.describe("recent events (7.2)", () => {
     await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");
     const line = await box(page, "events-card");
     expect(line.bottom - line.top).toBeLessThanOrEqual(60);
-    await open(page, 1440, { count: 5, samples: 4, provider: "CADVISOR_ONLY" });
+    await expect(page.getByTestId("events-limits")).toHaveCount(0);
+    await open(page, 1440, { count: 5, samples: 4, provider: "CADVISOR_ONLY", noEvents: true });
     await expect(page.getByTestId("events-empty")).toHaveText("This host does not report container events.");
+    await expect(page.getByTestId("events-limits")).toHaveCount(0);
+  });
+
+  test("a cAdvisor-only host shows its events and says what they lack", async ({ page }) => {
+    const events = [
+      event(3, "a", "start", at(0), {}, "web-frontend"),
+      event(2, "a", "stop", at(5), {}, "web-frontend"),
+      event(1, "a", "oom", at(6), {}, "web-frontend"),
+    ];
+    const heights: number[] = [];
+    for (const [width, list] of [[1440, events], [390, events], [390, []]] as const) {
+      await open(page, width, { count: 5, samples: 4, provider: "CADVISOR_ONLY", events: [...list] });
+      await expect(page.getByTestId("event-row")).toHaveText(list.map((e) => new RegExp(`${e.action}.*web-frontend$`)));
+      await expect(page.getByTestId("events-limits")).toHaveText("cAdvisor reports start, stop and out of memory, but no exit codes or health changes.");
+      const card = await box(page, "events-card");
+      if (width === 390) heights.push(card.bottom - card.top);
+    }
+    expect(heights[0], "the first event does not move the page").toBe(heights[1]);
   });
 });

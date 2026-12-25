@@ -1,4 +1,5 @@
 import { dockerClient } from "./docker";
+import { EventsUnsupported, openCadvisorEvents } from "./cadvisorEvents";
 import { restartTracker } from "./restartTracker";
 import { prisma } from "../db/client";
 import { getHost } from "../config/hosts";
@@ -7,10 +8,11 @@ import { isSafeLabel } from "../lib/redact";
 import { log } from "../../vite";
 
 /**
- * B4/F2: one Docker events connection per host on the server, shared by all
- * browser clients. dockerode's getEvents() resolves with the raw NDJSON
- * response stream, so lines are parsed here. The server starts the hub for
- * every Docker host at boot: events and restarts are recorded whether or not a
+ * B4/F2: one events connection per host on the server, shared by all browser
+ * clients. dockerode's getEvents() resolves with the raw NDJSON response
+ * stream, so lines are parsed here; a host without a Docker socket has the
+ * events of its cAdvisor, translated to the same form (cadvisorEvents.ts). The
+ * server starts the hub for every host at boot: events and restarts are recorded whether or not a
  * browser is open. The hub reconnects with growing backoff when the stream ends
  * (Docker restart, daemon upgrade) and tells subscribers when the connection is
  * lost and when it is back, so they poll in between and then refetch. Events
@@ -39,7 +41,7 @@ export interface ContainerEventRow {
   createdAt: Date;
 }
 
-/** What subscribers receive: an event, or a change of the Docker connection. */
+/** What subscribers receive: an event, or a change of the connection to the host. */
 export type HubNotice =
   | { type: "event"; event: ContainerEventRow & { id?: number } }
   | { type: "connection"; connected: boolean };
@@ -53,7 +55,7 @@ export interface EventStreamLike {
 
 export interface DockerEventsHubDeps {
   getHost(hostId: string): HostConfig | undefined;
-  openStream(socketPath: string): Promise<EventStreamLike>;
+  openStream(host: HostConfig): Promise<EventStreamLike>;
   /** Returns the id of the stored row, when there is one. */
   saveEvent(row: ContainerEventRow): Promise<number | undefined>;
   recordRestart(row: { hostId: string; containerId: string; containerName: string }): Promise<void>;
@@ -65,6 +67,8 @@ export interface DockerEventsHubDeps {
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
+/** A server that has no events may get them with an update. */
+const UNSUPPORTED_RETRY_MS = 10 * 60_000;
 
 /** Longest events line that is parsed. Docker's own lines are a few kilobytes: mostly the labels. */
 const MAX_EVENT_LINE = 256 * 1024;
@@ -136,10 +140,15 @@ export function eventContainerId(msg: DockerEventMessage): string | null {
   return typeof id === "string" && id.length > 0 ? id : null;
 }
 
-async function openDockerEventsStream(socketPath: string): Promise<EventStreamLike> {
-  const client = dockerClient(socketPath, "stream");
+async function openEventsStream(host: HostConfig): Promise<EventStreamLike> {
+  if (!host.docker?.socketPath) return openCadvisorEvents(host);
+  const client = dockerClient(host.docker.socketPath, "stream");
   const stream = (await client.getEvents()) as unknown as EventStreamLike;
   return stream;
+}
+
+function hasEventSource(host: HostConfig | undefined): host is HostConfig {
+  return Boolean(host?.docker?.socketPath || host?.cadvisorUrl?.trim());
 }
 
 async function saveEventRow(row: ContainerEventRow): Promise<number | undefined> {
@@ -165,7 +174,7 @@ const defaultDeps: DockerEventsHubDeps = {
       return undefined;
     }
   },
-  openStream: openDockerEventsStream,
+  openStream: openEventsStream,
   saveEvent: saveEventRow,
   recordRestart: async (row) => {
     await restartTracker.recordRestart(row);
@@ -173,8 +182,17 @@ const defaultDeps: DockerEventsHubDeps = {
 };
 
 interface HostStream {
+  host: HostConfig;
   listeners: Set<(notice: HubNotice) => void>;
   stream: EventStreamLike | null;
+  /** The events that are being stored. One after the other: a "stop" must not get the lower id, or be sent first. */
+  handled: Promise<void>;
+  /** When the current stream opened. */
+  openedAt: number;
+  /** The last try to open failed: the log has a line about it. */
+  failing: boolean;
+  /** The host answered that it has no events. */
+  unsupported: boolean;
   backoffMs: number;
   reconnectTimer: unknown;
   starting: boolean;
@@ -202,9 +220,9 @@ export class DockerEventsHub {
   }
 
   /**
-   * Subscribe to a host's events. Starts the shared Docker connection on
-   * first use. Returns the unsubscribe function, or null when the host has
-   * no Docker socket (cAdvisor-only hosts have no events).
+   * Subscribe to a host's events. Starts the shared connection on first use.
+   * Returns the unsubscribe function, or null when the host has neither a
+   * Docker socket nor a cAdvisor address.
    */
   subscribe(hostId: string, listener: (notice: HubNotice) => void): (() => void) | null {
     const entry = this.start(hostId);
@@ -216,15 +234,20 @@ export class DockerEventsHub {
   }
 
   /**
-   * Open a host's Docker connection without a subscriber. The server calls this
+   * Open a host's events connection without a subscriber. The server calls this
    * at boot, so the history has no holes while nobody looks at the dashboard.
    */
   start(hostId: string): HostStream | null {
     const host = this.deps.getHost(hostId);
-    if (!host?.docker?.socketPath || this.stopped) return null;
+    if (this.stopped || !hasEventSource(host)) return null;
     let entry = this.hosts.get(hostId);
     if (!entry) {
       entry = {
+        host,
+        handled: Promise.resolve(),
+        openedAt: 0,
+        failing: false,
+        unsupported: false,
         listeners: new Set(),
         stream: null,
         backoffMs: INITIAL_BACKOFF_MS,
@@ -237,11 +260,11 @@ export class DockerEventsHub {
       };
       this.hosts.set(hostId, entry);
     }
-    void this.ensureStream(hostId, host.docker.socketPath, entry);
+    void this.ensureStream(hostId, entry);
     return entry;
   }
 
-  /** Close every Docker connection and stay closed (server shutdown). */
+  /** Close every connection and stay closed (server shutdown). */
   stop(): void {
     this.stopped = true;
     for (const entry of Array.from(this.hosts.values())) {
@@ -253,7 +276,12 @@ export class DockerEventsHub {
     }
   }
 
-  /** True while the host's Docker events connection is established. */
+  /** False when the host has no events: no source for them, or a cAdvisor that refused to send them. */
+  canReport(hostId: string): boolean {
+    return hasEventSource(this.deps.getHost(hostId)) && !this.hosts.get(hostId)?.unsupported;
+  }
+
+  /** True while the host's events connection is established. */
   isConnected(hostId: string): boolean {
     return Boolean(this.hosts.get(hostId)?.stream);
   }
@@ -268,28 +296,38 @@ export class DockerEventsHub {
     }
   }
 
-  private async ensureStream(hostId: string, socketPath: string, entry: HostStream): Promise<void> {
+  private async ensureStream(hostId: string, entry: HostStream): Promise<void> {
     if (entry.stream || entry.starting || entry.reconnectTimer) return;
     entry.starting = true;
     try {
-      const stream = await this.deps.openStream(socketPath);
+      const stream = await this.deps.openStream(entry.host);
       if (this.stopped) {
         stream.destroy?.();
         return;
       }
       entry.stream = stream;
-      entry.backoffMs = INITIAL_BACKOFF_MS;
+      entry.openedAt = this.deps.now!().getTime();
+      entry.failing = false;
+      entry.unsupported = false;
       entry.buffer = "";
       entry.skipLine = false;
       stream.on("data", (chunk) => this.onChunk(hostId, entry, chunk));
-      const onGone = () => this.onStreamGone(hostId, socketPath, entry, stream);
+      const onGone = () => this.onStreamGone(hostId, entry, stream);
       stream.on("end", onGone);
       stream.on("close", onGone);
       stream.on("error", onGone);
       this.broadcast(entry, { type: "connection", connected: true });
     } catch (error) {
-      log(`Docker events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`, "warn");
-      this.scheduleReconnect(hostId, socketPath, entry);
+      // Once per outage: a host can be off for days.
+      if (!entry.failing) {
+        log(`Events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`, "warn");
+      }
+      entry.failing = true;
+      if (error instanceof EventsUnsupported) {
+        entry.unsupported = true;
+        entry.backoffMs = UNSUPPORTED_RETRY_MS;
+      }
+      this.scheduleReconnect(hostId, entry);
     } finally {
       entry.starting = false;
     }
@@ -303,7 +341,12 @@ export class DockerEventsHub {
       entry.buffer = entry.buffer.slice(newline + 1);
       const msg = entry.skipLine || line.length > MAX_EVENT_LINE ? null : parseEventLine(line);
       entry.skipLine = false;
-      if (msg) void this.handleMessage(hostId, entry, msg);
+      if (msg) {
+        const at = this.deps.now!();
+        entry.handled = entry.handled
+          .then(() => this.handleMessage(hostId, entry, msg, at))
+          .catch(() => log(`Host ${hostId} sent a container event that cannot be read`, "warn"));
+      }
       newline = entry.buffer.indexOf("\n");
     }
     if (entry.buffer.length > MAX_EVENT_LINE) {
@@ -312,7 +355,7 @@ export class DockerEventsHub {
     }
   }
 
-  private async handleMessage(hostId: string, entry: HostStream, msg: DockerEventMessage): Promise<void> {
+  private async handleMessage(hostId: string, entry: HostStream, msg: DockerEventMessage, at: Date): Promise<void> {
     // Only container events are surfaced; network/volume/image events are noise here.
     if (msg.Type && msg.Type !== "container") return;
     const action = msg.Action;
@@ -325,14 +368,15 @@ export class DockerEventsHub {
       containerName: attributes.name ?? null,
       action,
       attributes: Object.keys(attributes).length > 0 ? JSON.stringify(attributes) : null,
-      createdAt: this.deps.now!(),
+      createdAt: at,
     };
-    const isRestart = this.countsAsRestart(entry, action, containerId);
+    // cAdvisor has no "create", so there a new container would count as a restart.
+    const isRestart = Boolean(entry.host.docker?.socketPath) && this.countsAsRestart(entry, action, containerId);
     let id: number | undefined;
     try {
       if (this.mayStore(hostId, entry, row.createdAt)) id = await this.deps.saveEvent(row);
     } catch (error) {
-      log(`Failed to save Docker event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
+      log(`Failed to save container event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
     }
     if (isRestart) {
       try {
@@ -373,23 +417,26 @@ export class DockerEventsHub {
     return action === "start" && !entry.fresh.delete(containerId);
   }
 
-  private onStreamGone(hostId: string, socketPath: string, entry: HostStream, stream: EventStreamLike): void {
+  private onStreamGone(hostId: string, entry: HostStream, stream: EventStreamLike): void {
     if (entry.stream !== stream) return; // stale stream, already replaced
     entry.stream = null;
     stream.destroy?.();
+    // A proxy in front of cAdvisor can accept the request and close it at once, again and again.
+    const lasted = this.deps.now!().getTime() - entry.openedAt;
+    if (entry.host.docker?.socketPath || lasted > MAX_BACKOFF_MS) entry.backoffMs = INITIAL_BACKOFF_MS;
     // Subscribers poll until the connection is back, then refetch once: events
     // during the gap are lost.
     this.broadcast(entry, { type: "connection", connected: false });
-    this.scheduleReconnect(hostId, socketPath, entry);
+    this.scheduleReconnect(hostId, entry);
   }
 
-  private scheduleReconnect(hostId: string, socketPath: string, entry: HostStream): void {
+  private scheduleReconnect(hostId: string, entry: HostStream): void {
     if (entry.reconnectTimer || this.stopped) return;
     const delay = entry.backoffMs;
     entry.backoffMs = Math.min(entry.backoffMs * 2, MAX_BACKOFF_MS);
     entry.reconnectTimer = this.deps.schedule!(() => {
       entry.reconnectTimer = null;
-      void this.ensureStream(hostId, socketPath, entry);
+      void this.ensureStream(hostId, entry);
     }, delay);
   }
 

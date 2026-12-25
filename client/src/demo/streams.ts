@@ -82,8 +82,7 @@ export interface DemoEnv {
 /**
  * Open the demo's event stream for a host:
  * `event: connection` first (like the server), then `event: event` for every
- * new event in the world. A cAdvisor-only host never gets a stream (the hook
- * does not open one), but if it does, it answers like the server's 400.
+ * new event of that host.
  */
 export function openEventStream(env: DemoEnv, url: string): DemoEventSource {
   const es = new DemoEventSource();
@@ -91,16 +90,10 @@ export function openEventStream(env: DemoEnv, url: string): DemoEventSource {
   const hostId = decodeURIComponent(u.pathname.split("/")[3] ?? "");
   es.after(0, () => {
     es.dispatch("open");
-    if (hostId !== "local") {
-      es.dispatch("connection", JSON.stringify({ connected: false }));
-      es.dispatch("error");
-      es.close();
-      return;
-    }
     es.dispatch("connection", JSON.stringify({ connected: true }));
     let seen = env.world.eventSeq;
     es.every(400, () => {
-      const events = env.world.events.filter((e) => e.id > seen);
+      const events = env.world.events.filter((e) => e.id > seen && e.hostId === hostId);
       for (const e of events) {
         seen = Math.max(seen, e.id);
         es.dispatch("event", JSON.stringify(e));
