@@ -50,6 +50,8 @@ services:
     pids_limit: ${CY_PIDS_LIMIT:-256}
     cpus: ${CY_CPUS:-2}
     restart: unless-stopped
+    # Time to send the alerts that wait and to save the metrics of the running hour.
+    stop_grace_period: 20s
     depends_on:
       redis:
         condition: service_healthy

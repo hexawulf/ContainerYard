@@ -171,7 +171,7 @@ describe("stored rows", () => {
     const { pruneMonitoring } = await import("../../src/services/retention");
     let where: { OR?: unknown } = {};
     await withPatched(prisma.containerMetricsHourly, { deleteMany: async () => ({ count: 0 }) }, () =>
-      withPatched(prisma.alertHistory, { deleteMany: async (q: { where: typeof where }) => ((where = q.where), { count: 0 }) }, async () => {
+      withPatched(prisma.alertHistory, { groupBy: async () => [], deleteMany: async (q: { where: typeof where }) => ((where = q.where), { count: 0 }) }, async () => {
         await pruneMonitoring({ ALERT_HISTORY_RETENTION_DAYS: "30" } as unknown as NodeJS.ProcessEnv);
       }),
     );

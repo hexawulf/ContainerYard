@@ -136,11 +136,21 @@ function hasName(tags: string[] | null | undefined): boolean {
  * the click, so each image is looked at again right before it goes: one that got
  * a name or a container in the meantime stays.
  */
-export async function removeDanglingImages(host: HostConfig, ids: string[]): Promise<ImageCleanupResult[]> {
+export async function removeDanglingImages(
+  host: HostConfig,
+  ids: string[],
+  /** Called before each image, and its answer after it: what is removed must be on record if the app ends half way. */
+  begin: (id: string) => Promise<(result: ImageCleanupResult) => Promise<void>> = async () => async () => undefined,
+): Promise<ImageCleanupResult[]> {
   const docker = getDockerClientForHost(host, "diskUsage");
   const results: ImageCleanupResult[] = [];
   const inUse = await imagesInUse(docker);
-  for (const id of ids) results.push(await removeOne(docker, id, inUse));
+  for (const id of ids) {
+    const finish = await begin(id);
+    const result = await removeOne(docker, id, inUse);
+    results.push(result);
+    await finish(result);
+  }
   usageCache.invalidate(`df:${host.id}`);
   return results;
 }

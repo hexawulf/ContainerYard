@@ -85,6 +85,7 @@ test("LogReadCursor: reads only new lines, bounded in size and time", () => {
   const t1 = "2026-12-18T11:59:00.000Z";
   const t2 = "2026-12-18T11:59:30.000Z";
   const fresh = cursor.takeNew([line(t1, "all good"), line(t2, "ERROR disk full"), line(t2, "ERROR disk full")].join("\n"));
+  cursor.done();
   assert.equal(fresh.length, 3);
   assert.equal(countMatches(fresh, "ERROR"), 2);
   assert.equal(countMatches(fresh, "good"), 1);

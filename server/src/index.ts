@@ -9,6 +9,7 @@ import { createServer } from "http";
 
 import { env, allowedOrigins } from "./config/env";
 import { sessionMiddleware, redisClient } from "./config/session";
+import { saveBeforeExit } from "./lib/shutdown";
 import { prisma } from "./db/client";
 import { authRouter } from "./routes/auth";
 import { hostsRouter } from "./routes/hosts";
@@ -219,14 +220,9 @@ export async function createApp() {
     shuttingDown = true;
     log(`Received ${signal}; flushing metrics and shutting down`, "info");
     void (async () => {
-      try {
-        await metricsAggregator.flush();
-      } catch (error) {
-        log("Failed to flush metrics during shutdown", "error", error);
-      }
       alertWorker.stop();
-      await alertWorker.flush(3000);
       metricsAggregator.stop();
+      await saveBeforeExit({ alerts: (ms) => alertWorker.flush(ms), metrics: () => metricsAggregator.flush() });
       dockerEventsHub.stop();
       if (restartPruneTimer) clearInterval(restartPruneTimer);
       if (auditPruneTimer) clearInterval(auditPruneTimer);
