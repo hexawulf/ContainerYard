@@ -122,10 +122,22 @@ jobs:
           ref: ${{ steps.main.outputs.sha }}
           persist-credentials: false
           sparse-checkout: |
+            scripts/scan-image.sh
             package.json
             CHANGELOG.md
             scripts/release-notes.sh
           sparse-checkout-cone-mode: false
+
+      # This workflow uses scripts of the tag. Releases before 7.4.0 do not have
+      # them; their own workflow does the rebuild.
+      - name: The tag has the scripts of this workflow
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          if [ ! -f scripts/scan-image.sh ]; then
+            echo "::error::$TAG is older than this workflow. Use its own: gh workflow run release.yml --ref $TAG -f tag=$TAG -f latest=false"
+            exit 1
+          fi
 
       - name: Tag matches package.json version
         env:
@@ -196,6 +208,7 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           image: tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -226,7 +239,8 @@ jobs:
           name: image
           path: ${{ runner.temp }}/image.tar
           if-no-files-found: error
-          retention-days: 1
+          # Long enough for a release that waits for an approval.
+          retention-days: 7
           compression-level: 0
 
   scan:
@@ -277,6 +291,7 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           image: tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
 
       # The tests ran on another build and only on amd64. Start both images with
       # throwaway settings; arm64 runs in QEMU, which is slow.
@@ -469,7 +484,7 @@ jobs:
         continue-on-error: true
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: 0xwulf
           password: ${{ secrets.DOCKERHUB_PAGE_TOKEN }}
           repository: 0xwulf/containeryard
           short-description: "Self-hosted Docker observability: live logs, container events, alerts and metrics in one web UI"

@@ -71,18 +71,22 @@ ContainerYard gets the Docker socket, so whoever decides what runs here has root
 code and the image before the first start:
 
 ```bash
-git clone --branch v7.4.0 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+git clone --no-checkout https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
-# Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
-git verify-tag --raw v7.4.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+# No file is checked out and nothing runs unless the tag is signed with this key.
+# Then: fill in .env, and paste a read-only token.
+SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag refs/tags/v7.4.0 | grep -qx 'tag v7.4.0' \
+  && git checkout --detach refs/tags/v7.4.0 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
   && scripts/docker-deploy.sh 7.4.0
 ```
 
-- **`git verify-tag`** must print a `VALIDSIG` line with the key `B8BE507F702AE38055C7412EBF5861E572B765CA`. The key is on GitHub and on
+- **The signature check** accepts only the tag of this name, signed with the key `B8BE507F702AE38055C7412EBF5861E572B765CA`. The key is on GitHub and on
   [keys.openpgp.org](https://keys.openpgp.org/search?q=B8BE507F702AE38055C7412EBF5861E572B765CA); compare the two when you install for the
-  first time. Without that line nothing else runs.
+  first time. If it fails, the folder stays empty and nothing else runs.
 - **`.env`** needs `SESSION_SECRET`, `REDIS_PASSWORD`, `ALLOWED_ORIGINS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and
   `DOCKER_GID`; the file explains each of them.
 - **`docker-deploy.sh`** pulls the image, checks that this repository's release workflow built it, and
@@ -125,10 +129,18 @@ This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/hos
 Get the new version and check its signature as for the first install. Then `scripts/docker-deploy.sh` pulls and checks the image, backs up the `cy-data` volume, recreates the container and asks `/health`:
 
 ```bash
-git fetch --tags origin
-git verify-tag --raw v7.4.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" && git checkout v7.4.0
-scripts/docker-deploy.sh 7.4.0 --dry-run   # preview actions
-scripts/docker-deploy.sh 7.4.0             # deploy and verify
+git fetch origin refs/tags/v7.4.0:refs/tags/v7.4.0
+SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag refs/tags/v7.4.0 | grep -qx 'tag v7.4.0' \
+  && git checkout --detach refs/tags/v7.4.0 \
+  && scripts/docker-deploy.sh 7.4.0 --dry-run
+```
+
+When the dry run shows what you expect, deploy. If anything stopped before that, do not go on: the folder then still holds the old version.
+
+```bash
+scripts/docker-deploy.sh 7.4.0
 ```
 
 Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
@@ -333,8 +345,12 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 The Host Logs page can also read logs of other hosts through a read-only [PiDeck](https://github.com/hexawulf/PiDeck) agent. Its installer uses `sudo`, so install a release whose tag you have checked, not the newest commit:
 
 ```bash
-git clone --branch v4.2.0 https://github.com/hexawulf/PiDeck.git && cd PiDeck
-git verify-tag --raw v4.2.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" && ./scripts/install.sh --agent
+git clone --no-checkout https://github.com/hexawulf/PiDeck.git && cd PiDeck
+SIG=$(git verify-tag --raw refs/tags/v4.2.0 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag refs/tags/v4.2.0 | grep -qx 'tag v4.2.0' \
+  && git checkout --detach refs/tags/v4.2.0 \
+  && ./scripts/install.sh --agent
 ```
 
 For an update, fetch the new tag and check it in the same way before you run anything from it.

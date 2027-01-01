@@ -94,10 +94,14 @@ Deep dive on trust boundaries, runtime layers, and security controls: **[docs/AR
 ## 🚀 Quick Start (Docker Compose — Recommended)
 
 ```bash
-git clone --branch v7.4.0 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+git clone --no-checkout https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
-# Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
-git verify-tag --raw v7.4.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+# No file is checked out and nothing runs unless the tag is signed with this key.
+# Then: fill in .env, and paste a read-only token.
+SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag refs/tags/v7.4.0 | grep -qx 'tag v7.4.0' \
+  && git checkout --detach refs/tags/v7.4.0 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
   && scripts/docker-deploy.sh 7.4.0

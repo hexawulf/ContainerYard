@@ -54,12 +54,36 @@ describe("every workflow", () => {
     assert.equal(images.size, 1);
     assert.ok(!images.has(undefined));
     assert.doesNotMatch(release, /cache-(from|to)|^ +cache:|type=gha/m);
+    const emulators = Object.values(jobs(release))
+      .flatMap(steps)
+      .filter((x) => x.includes("setup-qemu-action@"));
+    assert.equal(emulators.length, 2);
+    for (const step of emulators) assert.match(step, /@sha256:[0-9a-f]{64}\n +cache-image: false/);
     for (const build of files.flatMap((f) => steps(read(f))).filter((s) => s.includes("build-push-action@")))
       assert.match(build, /APT_REFRESH=\$\{\{ github\.run_id \}\}/);
   });
 });
 
 describe("release.yml", () => {
+  test("REL-001: a tag without the scripts of this workflow stops in the first job, with the way out", () => {
+    const step = steps(jobs(release).tag).find((x) => x.includes("has the scripts"));
+    assert.ok(step);
+    const script = step.slice(step.indexOf("run: |") + 6);
+    const dir = temp();
+    const check = () =>
+      spawnSync("bash", ["-e", "-c", script], { cwd: dir, env: { ...process.env, TAG: "v7.3.2" }, encoding: "utf8" });
+    const old = check();
+    assert.equal(old.status, 1);
+    assert.match(old.stdout, /--ref v7\.3\.2 -f tag=v7\.3\.2 -f latest=false/);
+    fs.mkdirSync(path.join(dir, "scripts"));
+    fs.writeFileSync(path.join(dir, "scripts/scan-image.sh"), "");
+    assert.equal(check().status, 0);
+  });
+
+  test("REL-003: the archive waits as long as an approval may take", () => {
+    assert.match(release, /retention-days: 7\n +compression-level: 0/);
+  });
+
   const all = jobs(release);
 
   test("CICD-004: only the publish job can sign and push, and it runs no build, scanner or image", () => {
