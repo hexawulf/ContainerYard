@@ -25,7 +25,9 @@ const PATH = `/docker/${"a".repeat(64)}`;
 
 test("a log request that is cancelled during the session check keeps no slot", async () => {
   const app = express();
+  let arrived = 0;
   let checked = 0;
+  app.use((_req, _res, next) => (arrived++, next()));
   app.use((req, _res, next) => (Object.assign(req, { session: { user: { id: "u1" } } }), next()));
   app.get("/logs", (_req, _res, next) => void setTimeout(() => (checked++, next()), 30), logReadSlot, async (_req, res) => {
     await pause(5); // reads the log
@@ -34,7 +36,7 @@ test("a log request that is cancelled during the session check keeps no slot", a
   const url = new URL(await listen(app));
   for (let i = 1; i <= 6; i++) {
     const socket = net.connect(Number(url.port), url.hostname, () => socket.write("GET /logs HTTP/1.1\r\nHost: x\r\n\r\n"));
-    await pause(10);
+    await until(() => arrived === i); // on a busy machine, 10 ms were not enough
     socket.destroy();
     await until(() => checked === i);
   }
