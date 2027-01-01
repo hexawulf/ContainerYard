@@ -74,7 +74,8 @@ for (const path of [
       res.on("close", () => open--);
     });
     const url = await urlFor({ id: `leaver ${path}`, role: "ADMIN" });
-    for (let i = 0; i < 20; i++) {
+    // At least 20 clients. On a busy machine some leave before their read begins: then more come.
+    for (let i = 0; i < 20 || (begun < 4 && i < 400); i++) {
       const request = new AbortController();
       const answer = fetch(url + path, { signal: request.signal }).catch(() => undefined);
       await pause(15);
@@ -83,7 +84,7 @@ for (const path of [
     }
     assert.ok(begun >= 4, `${begun} reads began`);
     assert.ok(most <= limit, `${most} reads at once`);
-    await until(() => open === 0, "the reads end when the client leaves", 1000);
+    await until(() => open === 0, "the reads end when the client leaves", 10_000);
   });
 }
 

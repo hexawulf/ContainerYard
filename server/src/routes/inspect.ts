@@ -3,6 +3,7 @@ import { getHost } from "../config/hosts";
 import { assertDockerContainerRef, dockerClient } from "../services/docker";
 import { cadvisorDisplayName, isDockerContainerPath } from "../services/cadvisor";
 import { parseCadvisorContainer, readCadvisorJson, type CadvisorContainer } from "../lib/cadvisorData";
+import { withTimeLimit } from "../lib/timeLimit";
 import { requireAuth } from "../middleware/auth";
 import { errorInfo } from "../lib/httpError";
 import { labelsForRole } from "../lib/redact";
@@ -60,12 +61,14 @@ r.get("/api/hosts/:hostId/containers/:id/inspect", requireAuth, async (req, res)
         return res.status(404).json({ error: "not_found" });
       }
       const base = host.cadvisor.baseUrl.replace(/\/+$/, "");
-      const resp = await fetch(`${base}/api/v1.3/containers${id}`, {
-        redirect: "error",
-        signal: AbortSignal.timeout(CADVISOR_TIMEOUT_MS),
+      const answer = await withTimeLimit(CADVISOR_TIMEOUT_MS, async (signal) => {
+        const resp = await fetch(`${base}/api/v1.3/containers${id}`, { redirect: "error", signal });
+        if (resp.ok) return { json: await readCadvisorJson(resp, signal) };
+        await resp.body?.cancel();
+        return null;
       });
-      if (!resp.ok) return res.status(404).json({ error: "not_found" });
-      const data = parseCadvisorContainer(await readCadvisorJson(resp));
+      if (!answer) return res.status(404).json({ error: "not_found" });
+      const data = parseCadvisorContainer(answer.json);
       const spec = cadvisorInspectSpec(data, id);
       return res.json({
         provider: "CADVISOR_ONLY",
