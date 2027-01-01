@@ -11,15 +11,16 @@ Such findings are rated High, also when they need a stolen account or a taken-ov
 | Severity | Confirmed | Fixed | Fixed in part | Open |
 |---|---|---|---|---|
 | Critical | 0 | 0 | 0 | 0 |
-| High | 8 | 6 | 1 | 1 |
-| Medium | 4 | 4 | 0 | 0 |
-| Low | 17 | 17 | 0 | 0 |
-| Info | 7 | 6 | 0 | 1 |
-| **All** | **36** | **33** | **1** | **2** |
+| High | 11 | 9 | 1 | 1 |
+| Medium | 5 | 5 | 0 | 0 |
+| Low | 21 | 21 | 0 | 0 |
+| Info | 8 | 7 | 0 | 1 |
+| **All** | **45** | **42** | **1** | **2** |
 
 **Top 3 risks:**
 1. **DEPS-001, VERIFY-001, CICD-006:** the guides started an image by its tag and code from the newest commit. They now check
-   the signature of the release and of the image first.
+   the signature of the release and of the image first. The first version of that check had gaps (VERIFY-101 to VERIFY-104);
+   they were found and closed before this release.
 2. **CICD-001, CICD-004, DEPS-002:** other programs than our own could touch the image between the source code and the
    signature. The image is now built once, without a cache, and signed in a job that runs nothing else.
 3. **API-001, INJECTION-001, INJECTION-002:** reads that went on after the client had left, and answers of one cAdvisor host,
@@ -38,7 +39,7 @@ Such findings are rated High, also when they need a stolen account or a taken-ov
 - **CICD-006:** finish the release settings on GitHub: approval for the `release` environment, releases that cannot be changed,
   and actions pinned by commit as a rule.
 - **CICD-004:** create the environment `dockerhub-page` with a token of its own, and reduce the token of the `release`
-  environment to read and write. Until then the release skips the text of the Docker Hub page with a warning.
+  environment to read and write. Create the environment before the release, with the same branch and tag limits as `release`. Until then the release skips the text of the Docker Hub page with a warning.
 - **WEB-001:** nothing to do. Browsers forget the old Google sign-in the next time the page opens.
 
 ## 2. Scope & method
@@ -47,7 +48,9 @@ Such findings are rated High, also when they need a stolen account or a taken-ov
 - **In scope:** the whole repository and what its guides tell users to install, including the PiDeck log agent. **Out of scope:**
   `node_modules/`, `dist/`, live deployments and their proxy or CDN.
 - **Run type:** swarm. 8 parallel read-only auditors covered 13 layers. A separate verifier merged the findings, checked each
-  one again in the code or with a probe, and added one of its own (VERIFY-001). **Skipped layer:** `llm`, the code has no such
+  one again in the code or with a probe, and added one of its own (VERIFY-001). A second,
+  independent review of the finished work checked the container, release and install parts again and found seven more points
+  (VERIFY-101 to 103, REL-001 to 003, CICD-101). A check of those fixes found two more (VERIFY-104, REL-101). **Skipped layer:** `llm`, the code has no such
   feature.
 - **Looked at hardest:** what had changed since the last audit: the dashboard of 7.2, cAdvisor events, the canonical link,
   Helmet 9 and express-rate-limit 8, and two items that were fixed only in part.
@@ -121,8 +124,29 @@ flowchart LR
 
 - **Location:** `README.md:107-112`, `docker/README.md:84-89`, `DEPLOYMENT.md:98-121, 337-346`
 - **Class:** CWE-494, A08:2021; confidence: confirmed
-- **Fix:** The guides clone a release tag and check its signature against a published key before anything from the clone runs.
+- **Fix:** The guides check the signature of a release tag against a published key before anything from the clone runs. VERIFY-101, VERIFY-102, VERIFY-103 and VERIFY-104 complete this fix.
 - **Status:** Fixed in 2736bdc
+
+### [HIGH] VERIFY-101 — A branch named like the release tag passes the signature check and its code runs
+
+- **Location:** `README.md:108-114`, `DEPLOYMENT.md:74-80`, `DEPLOYMENT.md:332-333`, `docker/README.md:85-91`
+- **Class:** CWE-347, A08:2021; confidence: confirmed
+- **Fix:** The guides name the tag by its full reference and check out nothing before the check has passed.
+- **Status:** Fixed in cf361fc
+
+### [HIGH] VERIFY-102 — The VALIDSIG grep accepts another key with a crafted user id, and a revoked key
+
+- **Location:** `README.md:109-111`, `DEPLOYMENT.md:75-77`, `DEPLOYMENT.md:129`, `DEPLOYMENT.md:333`
+- **Class:** CWE-347, A08:2021; confidence: confirmed
+- **Fix:** The check needs the success of git verify-tag and the whole status line with the key. It also compares the name inside the tag, so an older signed tag under a new name does not pass.
+- **Status:** Fixed in cf361fc
+
+### [HIGH] VERIFY-103 — The upgrade block deploys although the tag signature check failed
+
+- **Location:** `DEPLOYMENT.md:128-131`
+- **Class:** CWE-754, A08:2021; confidence: confirmed
+- **Fix:** The commands for an update are one chain that ends at the first failure. The deployment itself is a separate step after the dry run.
+- **Status:** Fixed in cf361fc
 
 ### [MEDIUM] API-001 — The log read slot is freed when the client leaves, but the read goes on: a VIEWER can still exhaust memory (gap in the API-002 fix of 2026-12-24)
 
@@ -144,6 +168,13 @@ flowchart LR
 - **Class:** CWE-770, A04:2021; confidence: confirmed
 - **Fix:** The event stream pauses while 500 events wait, for cAdvisor and Docker hosts, and goes on when they are stored.
 - **Status:** Fixed in f48bba7
+
+### [MEDIUM] VERIFY-104 — The tag name check also reads text after the signature, so an old signed tag can be renamed
+
+- **Location:** `DEPLOYMENT.md:80, 135, 351`, `README.md:103`, `docker/README.md:91`
+- **Class:** CWE-347, A08:2021; confidence: confirmed
+- **Fix:** The check reads the name only from the signed head of the tag.
+- **Status:** Fixed in f185034
 
 ### [MEDIUM] WEB-001 — Google sign-in leaves a long-lived Firebase refresh token in the browser; signing out of ContainerYard does not remove it, and the server accepts tokens refreshed from it
 
@@ -257,6 +288,34 @@ flowchart LR
 - **Fix:** Waiting alerts go first, every step has a time limit, and Compose gives the app 20 seconds to stop.
 - **Status:** Fixed in feebfde
 
+### [LOW] REL-001 — The weekly refresh and a republish of any version before 7.4.0 fail in CI
+
+- **Location:** `.github/workflows/release.yml:152-161`, `.github/workflows/ci.yml:59-60, 85-86, 128-129, 199-222`
+- **Class:** CWE-1357, A08:2021; confidence: confirmed
+- **Fix:** The first job stops with a clear message when a tag does not have the scripts of this workflow, and names the way to rebuild that version with its own workflow.
+- **Status:** Fixed in cf361fc
+
+### [LOW] REL-002 — The Docker Hub page job gets no user name, and its environment appears without protection
+
+- **Location:** `.github/workflows/release.yml:442-476`, `docs/security/SECURITY_AUDIT_2027-01-01.md:40`
+- **Class:** CWE-1188, A05:2021; confidence: likely
+- **Fix:** The job has the user name itself. The environment and its token are a manual action, see CICD-004.
+- **Status:** Fixed in cf361fc
+
+### [LOW] REL-003 — The image artifact expires after one day, so a later approval of the release environment cannot publish
+
+- **Location:** `.github/workflows/release.yml:229`
+- **Class:** CWE-672, A04:2021; confidence: likely
+- **Fix:** The archive is kept for seven days.
+- **Status:** Fixed in cf361fc
+
+### [LOW] REL-101 — The check stops without any message, and the upgrade and PiDeck blocks never import the key
+
+- **Location:** `DEPLOYMENT.md:131-138, 347-354`
+- **Class:** CWE-755, A05:2021; confidence: confirmed
+- **Fix:** Each of these command chains says that it stopped and shows the result of the check. All of them get the key first.
+- **Status:** Fixed in f185034
+
 ### [LOW] WEB-002 — A container that prints colour codes can still freeze the live log tab: every flush parses the whole 5000-line buffer again (gap in the WEB-002 fix of 2026-12-24)
 
 - **Location:** `client/src/components/LogView.tsx:56-67`, `client/src/lib/logBuffer.ts:1-26`, `client/src/lib/ansi.ts:41-104`, `client/src/hooks/useLogStream.ts:101-103`
@@ -277,6 +336,13 @@ flowchart LR
 - **Class:** CWE-770, A04:2021; confidence: confirmed
 - **Fix:** The shared answer is stored under the full id. Requests to one cAdvisor host share a queue (INJECTION-001).
 - **Status:** Fixed in b6b9452
+
+### [INFO] CICD-101 — The build job still loads the QEMU image from the shared Actions cache
+
+- **Location:** `.github/workflows/release.yml:195-198`, `.github/workflows/release.yml:276-279`, `server/tests/unit/workflow-contract.test.ts:49-56`
+- **Class:** CWE-349, A08:2021; confidence: confirmed
+- **Fix:** The emulator image comes from no cache.
+- **Status:** Fixed in cf361fc
 
 ### [INFO] DEPS-005 — Some Firebase packages ask for a newer Node version than the image has
 

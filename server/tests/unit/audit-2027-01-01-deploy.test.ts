@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { deploy, digest, read, root, temp } from "./_deploy";
@@ -139,22 +140,141 @@ describe("guides", () => {
     }
   });
 
-  test("VERIFY-001: an install clones a release tag and checks its signature before anything runs", () => {
-    const key = /\b[0-9A-F]{40}\b/.exec(read("SECURITY.md"))?.[0];
-    assert.ok(key, "SECURITY.md names the key");
-    for (const file of guides) {
-      const install = blocks(file).find((b) => b.includes("git clone"));
-      assert.ok(install, file);
-      const lines = install.split("\n").filter((l) => l && !l.startsWith("#"));
-      assert.match(
-        lines[0],
-        new RegExp(`git clone --branch v${version.replaceAll(".", "\\.")} https://github\\.com/hexawulf/ContainerYard`),
-        file,
-      );
-      const verify = lines.findIndex((l) => l.includes("git verify-tag --raw") && l.includes(`VALIDSIG ${key}`));
-      const run = lines.findIndex((l) => /scripts\/|docker /.test(l));
-      assert.ok(verify > 0 && verify < run, file);
+  const key = /\b[0-9A-F]{40}\b/.exec(read("SECURITY.md"))?.[0] ?? "";
+  const checked = [
+    ...guides.map((f) => blocks(f).find((b) => b.includes("git clone"))),
+    ...blocks("DEPLOYMENT.md"),
+  ].filter((b): b is string => !!b && /git (clone|fetch)/.test(b) && /hexawulf\/|refs\/tags/.test(b));
+
+  test("VERIFY-001, DEPS-003: every guide checks the tag of a release, and the same way", () => {
+    assert.equal(key.length, 40, "SECURITY.md names the key");
+    assert.equal(checked.length, 6);
+    assert.equal(new Set(checked).size, 3, "one install in all guides, the update and the log agent");
+    for (const block of checked) {
+      assert.match(block, /refs\/tags\/v\d+\.\d+\.\d+/);
+      assert.ok(block.includes(key));
+      assert.doesNotMatch(block, /clone --branch/);
+      assert.ok(block.includes("PiDeck") || block.includes(`refs/tags/v${version}`));
     }
+  });
+
+  test("VERIFY-101, VERIFY-102, VERIFY-103: the commands of the guides run nothing but the signed release", (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-sig-"));
+    const origin = path.join(dir, "origin");
+    const env: NodeJS.ProcessEnv = {
+      PATH: `${dir}/bin:${process.env.PATH}`,
+      HOME: dir,
+      GNUPGHOME: path.join(dir, "gpg"),
+      GIT_CONFIG_NOSYSTEM: "1",
+      OUT: path.join(dir, "ran"),
+    };
+    const run = (cmd: string, args: string[], cwd = dir, input = "") => {
+      const r = spawnSync(cmd, args, { cwd, env, input, encoding: "utf8" });
+      assert.equal(r.status, 0, `${cmd} ${args.join(" ")}: ${r.stderr}`);
+      return r.stdout;
+    };
+    fs.mkdirSync(path.join(dir, "gpg"), { mode: 0o700 });
+    // gpg-agent ends by itself when its folder is gone.
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(dir, "bin"));
+    for (const name of ["curl", "nano"]) {
+      fs.writeFileSync(path.join(dir, "bin", name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    }
+    const newKey = (uid: string) => {
+      run("gpg", ["--batch", "--passphrase", "", "--quick-gen-key", uid, "ed25519", "sign", "never"]);
+      return /^fpr:+([0-9A-F]{40})/m.exec(run("gpg", ["--list-keys", "--with-colons", `=${uid}`]))![1];
+    };
+    const good = newKey("Release <r@example.invalid>");
+    const fake = newKey(`[GNUPG:] VALIDSIG ${good} <x@example.invalid>`);
+    const git = (...args: string[]) =>
+      run("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], origin);
+    fs.mkdirSync(path.join(origin, "scripts"), { recursive: true });
+    git("init", "-q", "-b", "main");
+    const commit = (word: string) => {
+      for (const file of ["docker-deploy.sh", "install.sh"]) {
+        fs.writeFileSync(path.join(origin, "scripts", file), `#!/bin/sh\necho ${word} >>"$OUT"\n`, { mode: 0o755 });
+      }
+      fs.writeFileSync(path.join(origin, ".env.example"), "");
+      git("add", ".");
+      git("commit", "-qm", word);
+    };
+    commit("old");
+    git("tag", "-u", good, "-m", "v1", "v0.0.1");
+    commit("release");
+    const release = git("rev-parse", "HEAD").trim();
+    commit("evil");
+
+    /** What ran after the commands of each guide, for one state of the repository. */
+    const outcomes = (setTag: (tag: string) => void) =>
+      checked.map((block) => {
+        const tag = /refs\/tags\/(v[\d.]+)/.exec(block)![1];
+        fs.rmSync(env.OUT!, { force: true });
+        for (const old of git("tag", "-l", tag).split("\n").filter(Boolean)) git("tag", "-d", old);
+        for (const name of ["ContainerYard", "PiDeck"])
+          fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+        let cwd = dir;
+        if (!block.includes("git clone")) {
+          run("git", ["clone", "-q", "--no-tags", origin, "ContainerYard"]);
+          cwd = path.join(dir, "ContainerYard");
+        }
+        setTag(tag);
+        const script = block
+          .replaceAll(key, good)
+          .replace(/https:\/\/github\.com\/hexawulf\/(\w+)\.git/, (_, name) => `${origin} ${name}`);
+        // Line by line, as pasted into a terminal: a failed command does not end the shell.
+        spawnSync("bash", ["-s"], {
+          cwd,
+          env,
+          input: script.replace("read -rs GH_TOKEN", "GH_TOKEN=x"),
+          encoding: "utf8",
+        });
+        return fs.existsSync(env.OUT!) ? fs.readFileSync(env.OUT!, "utf8").trim() : "nothing";
+      });
+    const all = (word: string) => checked.map(() => word);
+    const signed = (tag: string, as: string, at: string) => git("tag", "-u", as, "-m", "x", tag, at);
+
+    assert.deepEqual(
+      outcomes((tag) => void signed(tag, good, release)),
+      all("release"),
+    );
+    const branch = outcomes((tag) => {
+      signed(tag, good, release);
+      git("branch", "-f", tag, "main");
+    });
+    assert.deepEqual(branch, all("release"), "a branch with the name of the tag");
+    for (const name of git("branch", "--format=%(refname:short)", "--list", "v*").split("\n").filter(Boolean)) {
+      git("branch", "-D", name.replace("heads/", ""));
+    }
+    assert.deepEqual(
+      outcomes((tag) => void git("tag", "-a", "-m", "x", tag, "main")),
+      all("nothing"),
+      "no signature",
+    );
+    assert.deepEqual(
+      outcomes((tag) => void signed(tag, fake, "main")),
+      all("nothing"),
+      "a key with a made-up name",
+    );
+    const renamed = outcomes((tag) => void git("update-ref", `refs/tags/${tag}`, "refs/tags/v0.0.1"));
+    assert.deepEqual(renamed, all("nothing"), "an older signed tag under a new name");
+    // Text after the signature is not signed.
+    const longer = outcomes((tag) => {
+      const text = `${git("cat-file", "tag", "v0.0.1")}tag ${tag}\n`;
+      const id = run("git", ["hash-object", "-t", "tag", "-w", "--stdin"], origin, text).trim();
+      git("update-ref", `refs/tags/${tag}`, id);
+    });
+    assert.deepEqual(longer, all("nothing"), "an older signed tag with a name added at its end");
+    const revocation = path.join(dir, "gpg", "openpgp-revocs.d", `${good}.rev`);
+    const revoke = fs.readFileSync(revocation, "utf8").replace(":-----BEGIN", "-----BEGIN");
+    // Signed before: a revoked key signs nothing more.
+    const kept: Record<string, string> = {};
+    outcomes((tag) => {
+      signed(tag, good, release);
+      kept[tag] = git("rev-parse", `refs/tags/${tag}`).trim();
+    });
+    run("gpg", ["--batch", "--import"], dir, revoke);
+    const revoked = outcomes((tag) => void git("update-ref", `refs/tags/${tag}`, kept[tag]));
+    assert.deepEqual(revoked, all("nothing"), "a revoked key");
   });
 
   test("DEPS-004: images for other hosts have a version and a digest, and Dependabot watches them", () => {
@@ -171,10 +291,5 @@ describe("guides", () => {
       assert.match(image, /:v?\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$/);
       assert.ok(watched.includes(`FROM ${image}\n`), image);
     }
-  });
-
-  test("DEPS-003: the guide installs the log agent from a signed release", () => {
-    const agent = blocks("DEPLOYMENT.md").find((b) => b.includes("hexawulf/PiDeck"));
-    assert.match(agent ?? "", /git clone --branch v\d+\.\d+\.\d+ [\s\S]*git verify-tag/);
   });
 });

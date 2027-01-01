@@ -1,6 +1,6 @@
 {
   "name": "containeryard",
-  "version": "7.3.2",
+  "version": "7.4.0",
   "type": "module",
   "license": "MIT",
   "scripts": {
