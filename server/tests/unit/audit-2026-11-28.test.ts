@@ -115,9 +115,9 @@ describe("CY-04: .env.example placeholder secrets are refused at startup", () =>
     assert.equal(redisUrlHasPlaceholderPassword("redis://127.0.0.1:6379"), false);
   });
 
-  test("docker/entrypoint.sh refuses the placeholders before seeding", () => {
-    const script = path.resolve(process.cwd(), "docker/entrypoint.sh");
-    const r = spawnSync("bash", [script], {
+  test("docker/entrypoint.mjs refuses the placeholders before seeding", () => {
+    const script = path.resolve(process.cwd(), "docker/entrypoint.mjs");
+    const r = spawnSync(process.execPath, [script], {
       env: {
         PATH: process.env.PATH ?? "",
         SESSION_SECRET: "x".repeat(40),
@@ -307,8 +307,9 @@ describe("CY-08: ADMIN_PASSWORD is only required for the first boot", () => {
   });
 
   test("the entrypoint no longer requires ADMIN_PASSWORD", () => {
-    const script = fs.readFileSync(path.resolve(process.cwd(), "docker/entrypoint.sh"), "utf8");
-    const required = script.slice(script.indexOf("required_vars=("), script.indexOf(")", script.indexOf("required_vars=(")));
+    const script = fs.readFileSync(path.resolve(process.cwd(), "docker/entrypoint.mjs"), "utf8");
+    const required = /const required = \[(.*?)\]/.exec(script)?.[1] ?? "";
+    assert.match(required, /"ADMIN_EMAIL"/);
     assert.ok(!required.includes("ADMIN_PASSWORD"));
   });
 });

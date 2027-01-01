@@ -26,11 +26,12 @@ function dockerPattern(pattern: string): RegExp {
 }
 
 describe("image", () => {
-  test("DEPS-001: every stage starts from the same pinned image, written where Dependabot reads it", () => {
+  test("DEPS-001: every stage starts from a pinned image, written where Dependabot reads it", () => {
     const from = Array.from(read("Dockerfile").matchAll(/^FROM (?:--platform=\S+ )?(\S+)/gm), (m) => m[1]);
     assert.equal(from.length, 3);
     assert.match(from[0], /^node:22-bookworm-slim@sha256:[0-9a-f]{64}$/);
-    assert.equal(new Set(from).size, 1);
+    assert.equal(from[1], from[0], "the stages that build use the same Node image");
+    assert.match(from[2], /^gcr\.io\/distroless\/nodejs22-debian13:nonroot@sha256:[0-9a-f]{64}$/);
   });
 
   test("CICD-001: a failed step of the dependency stage fails the build", () => {

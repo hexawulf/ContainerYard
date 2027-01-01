@@ -109,8 +109,12 @@ jobs:
           build-args: |
             VERSION=ci-test
             REVISION=${{ github.sha }}
+            APT_REFRESH=${{ github.run_id }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Contents of the image
+        run: scripts/verify-image.sh 0xwulf/containeryard:ci-test
 
       - name: Bundle budget against the built image
         run: |

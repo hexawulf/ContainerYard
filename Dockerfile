@@ -5,10 +5,12 @@
 # esbuild server bundle are architecture-independent.
 # Stage 2 (`deps`) installs production node_modules, native bcrypt, and target-arch
 # Prisma engines + CLI for runtime `prisma db push --skip-generate`.
-# Stage 3 (`runtime`) is a minimal Debian Bookworm slim runtime running as uid 1000.
+# Stage 3 (`runtime`) is a distroless Debian 13 image: Node, its libraries and CA
+# certificates, without a shell or a package manager. It runs as uid 1000.
 
-# The base image is written out in every FROM line, because Dependabot does not
-# read it from an ARG. All three must name the same digest (a unit test checks it).
+# The base images are written out in every FROM line, because Dependabot does not
+# read them from an ARG. The Node image of stages 1 and 2 must have the same digest
+# (a unit test checks it).
 
 # --- Stage 1: build client + server bundles on $BUILDPLATFORM -----------------
 FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS build
@@ -32,9 +34,20 @@ FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+# A new value rebuilds the layers below, so that a cached layer never hides Debian
+# updates. CI and the release pass the id of the run.
+ARG APT_REFRESH=
+
+# tini goes into the runtime image as a static binary, with the folder of the
+# volume and the account that compose files and volumes know (uid 1000, "node").
+RUN echo "apt refresh: ${APT_REFRESH:-none}" \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates tini \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /runtime/etc /runtime/data \
+    && cp /usr/bin/tini-static /runtime/tini \
+    && printf '%s\n' 'root:x:0:0:root:/root:/sbin/nologin' 'node:x:1000:1000:node:/app:/sbin/nologin' 'nobody:x:65534:65534:nobody:/nonexistent:/sbin/nologin' > /runtime/etc/passwd \
+    && printf '%s\n' 'root:x:0:' 'node:x:1000:' 'nogroup:x:65534:' > /runtime/etc/group
 
 COPY package.json package-lock.json prisma.config.ts ./
 COPY server/prisma ./server/prisma
@@ -56,7 +69,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
        node_modules/typescript
 
 # --- Stage 3: minimal production runtime --------------------------------------
-FROM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS runtime
+FROM gcr.io/distroless/nodejs22-debian13:nonroot@sha256:985b7a195968208e02e7af9713e0941b395b71a0cc861f218991076a73a28533 AS runtime
 
 ARG VERSION=dev
 ARG REVISION=unknown
@@ -73,38 +86,28 @@ LABEL org.opencontainers.image.title="ContainerYard" \
 
 WORKDIR /app
 
-# Debian security updates + runtime packages, then drop the package managers that
-# ship with the node base image: the runtime only runs `node` and ./node_modules/.bin/prisma,
-# and the bundled npm/yarn/corepack trees carry most of the image's npm CVEs.
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends tini openssl ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
-              /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
-              /opt/yarn-v* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
-    && mkdir -p /data \
-    && chown -R node:node /data /app
-
-COPY --from=deps --chown=node:node /app/node_modules ./node_modules
-COPY --from=build --chown=node:node /app/dist ./dist
-COPY --chown=node:node package.json prisma.config.ts ./
-COPY --chown=node:node server/prisma/schema.prisma ./server/prisma/schema.prisma
-COPY --chown=node:node server/prisma/seed.js ./server/prisma/seed.js
-COPY --chown=node:node docker/entrypoint.sh ./docker/entrypoint.sh
-
-RUN chmod 0755 /app/docker/entrypoint.sh
+COPY --from=deps /runtime/etc/passwd /runtime/etc/group /etc/
+COPY --from=deps /runtime/tini /usr/bin/tini
+COPY --from=deps --chown=1000:1000 /runtime/data /data
+COPY --from=deps --chown=1000:1000 /app/node_modules ./node_modules
+COPY --from=build --chown=1000:1000 /app/dist ./dist
+COPY --chown=1000:1000 package.json prisma.config.ts ./
+COPY --chown=1000:1000 server/prisma/schema.prisma ./server/prisma/schema.prisma
+COPY --chown=1000:1000 server/prisma/seed.js ./server/prisma/seed.js
+COPY --chown=1000:1000 docker/entrypoint.mjs ./docker/entrypoint.mjs
 
 # CHECKPOINT_DISABLE: the Prisma CLI asks its maker for updates at every start.
+# PATH: `--entrypoint node` and `docker exec ... node` must find it (docker-deploy.sh).
 ENV NODE_ENV=production \
+    PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin \
     PORT=5008 \
     CHECKPOINT_DISABLE=1
 
 EXPOSE 5008
 
-USER node
+USER 1000:1000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 5008) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/app/docker/entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/nodejs/bin/node", "/app/docker/entrypoint.mjs"]
