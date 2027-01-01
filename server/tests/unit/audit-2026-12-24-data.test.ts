@@ -114,6 +114,7 @@ async function googleVerifier() {
     verifyFirebaseLogin("token", env, (async () => ({
       email,
       email_verified: true,
+      auth_time: Date.now() / 1000,
       uid: "u",
       firebase: { sign_in_provider: "google.com" },
     })) as never);

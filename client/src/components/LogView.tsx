@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { parseAnsiLine, prettyJson, severityOf, severityClass, tryParseJsonLine, SEVERITY_RANK, type LogSeverity } from "@/lib/ansi";
+import { createLogReader, parseAnsiLine, prettyJson, severityClass, tryParseJsonLine, SEVERITY_RANK, type LogSeverity } from "@/lib/ansi";
 
 /**
  * The one log view (B3/F3): virtualized rendering of log lines with ANSI
@@ -34,12 +34,6 @@ interface LogViewProps {
 
 const BOTTOM_THRESHOLD_PX = 48;
 
-interface RenderLine {
-  raw: string;
-  severity: LogSeverity | null;
-  json: unknown | null;
-}
-
 export function LogView({
   lines,
   severityFilter = "all",
@@ -53,18 +47,15 @@ export function LogView({
   const [atBottom, setAtBottom] = useState(true);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
-  const rendered = useMemo<RenderLine[]>(() => {
-    const out: RenderLine[] = [];
-    for (const raw of lines) {
-      const severity = severityOf(raw);
-      if (severityFilter !== "all") {
-        if (!severity) continue;
-        if (SEVERITY_RANK[severity] > SEVERITY_RANK[severityFilter]) continue;
-      }
-      out.push({ raw, severity, json: tryParseJsonLine(raw) });
-    }
-    return out;
-  }, [lines, severityFilter]);
+  const [readLines] = useState(() => createLogReader());
+  const all = useMemo(() => readLines(lines), [lines, readLines]);
+  const rendered = useMemo(
+    () =>
+      severityFilter === "all"
+        ? all
+        : all.filter(({ severity }) => severity && SEVERITY_RANK[severity] <= SEVERITY_RANK[severityFilter]),
+    [all, severityFilter],
+  );
 
   const rowVirtualizer = useVirtualizer({
     count: rendered.length,
@@ -142,7 +133,7 @@ export function LogView({
                 }`}
               >
                 <div className="flex items-start gap-1">
-                  {item.json !== null && (
+                  {item.isJson && (
                     <button
                       type="button"
                       aria-label={isExpanded ? "Collapse JSON line" : "Expand JSON line"}
@@ -161,9 +152,9 @@ export function LogView({
                     ))}
                   </span>
                 </div>
-                {isExpanded && item.json !== null && (
+                {isExpanded && item.isJson && (
                   <pre className="mt-1 ml-4 p-2 rounded bg-muted/50 text-[11px] overflow-auto">
-                    {prettyJson(item.json)}
+                    {prettyJson(tryParseJsonLine(item.raw))}
                   </pre>
                 )}
               </div>

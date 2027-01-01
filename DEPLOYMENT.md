@@ -274,7 +274,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 - ContainerYard queries each remote host's `cadvisorUrl` for container lists and real-time CPU/memory/network telemetry.
 - It also keeps one connection per remote host open to cAdvisor's event stream (`/api/v1.3/events`), so containers that start, stop or run out of memory appear under Recent events. cAdvisor sends no usable exit codes and no health changes, and it can miss a container that runs for less than a second. Out-of-memory events need `/dev/kmsg` in the cAdvisor container and the right to read it (`--device /dev/kmsg --cap-add SYSLOG`). A proxy in front of cAdvisor must allow this path and must not close a quiet connection.
 - Lifecycle actions (start/stop/restart) are disabled on `CADVISOR_ONLY` hosts (`501`).
-- If `dozzleUrl` is set on a remote host entry, ContainerYard links out to Dozzle for remote container logs (`<dozzleUrl>/container/<short id>`).
+- If `dozzleUrl` is set on a remote host entry, ContainerYard links out to Dozzle for remote container logs (`<dozzleUrl>/container/<short id>`). Every signed-in user sees this address, VIEWERs too, so it must not contain a password or a token. A user name and password in it are left out.
 
 ---
 

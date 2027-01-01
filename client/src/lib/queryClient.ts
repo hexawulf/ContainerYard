@@ -144,3 +144,23 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+/** What the login page itself reads. All other answers belong to one account. */
+const PUBLIC_ANSWERS = ["/api/auth/me", "/api/auth/config"];
+
+/** Nothing that the last user saw may be left for the next one, however the last session ended. */
+export function forgetAccount(): void {
+  clearCsrfToken();
+  queryClient.removeQueries({ predicate: ({ queryKey }) => !PUBLIC_ANSWERS.includes(String(queryKey[0])) });
+}
+
+/** Ends the session. One that is already over counts as ended; any other error means that it may still be valid. */
+export async function endSession(): Promise<void> {
+  try {
+    await apiRequest("POST", "/api/auth/logout");
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error;
+  }
+  forgetAccount();
+  queryClient.setQueryData(["/api/auth/me"], null);
+}

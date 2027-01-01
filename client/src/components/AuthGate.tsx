@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { getQueryFn, queryClient, apiRequest, clearCsrfToken } from "@/lib/queryClient";
+import { endSession, getQueryFn } from "@/lib/queryClient";
 import type { SessionUser } from "@shared/monitoring";
 
 const AUTH_DISABLED = import.meta.env.VITE_AUTH_DISABLED === 'true';
@@ -69,9 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await refetch();
       },
       logout: async () => {
-        await apiRequest("POST", "/api/auth/logout");
-        clearCsrfToken();
-        queryClient.clear();
+        await endSession();
         setLocation("/login");
       },
     };

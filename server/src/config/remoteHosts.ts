@@ -24,6 +24,15 @@ function isOriginOnlyHttpUrl(raw: string): boolean {
   }
 }
 
+/** Every signed-in user sees dozzleUrl, and fetch refuses a cadvisorUrl with credentials. */
+function withoutUserinfo(raw: string): string {
+  const url = new URL(raw);
+  if (!url.username && !url.password) return raw;
+  url.username = "";
+  url.password = "";
+  return url.href;
+}
+
 const pideckAgentLogsSchema = z.object({
   type: z.literal("pideck-agent"),
   url: z.string().refine(isOriginOnlyHttpUrl, "url must be http(s)://<host>:<port> with no path"),
@@ -96,6 +105,14 @@ export function parseRemoteHostsEnv(
     seenIds.add(result.data.id);
 
     const entry: RemoteHostEnvEntry = { ...result.data };
+    for (const field of ["cadvisorUrl", "dozzleUrl"] as const) {
+      const raw = entry[field];
+      if (!raw) continue;
+      const clean = withoutUserinfo(raw);
+      if (clean === raw) continue;
+      entry[field] = clean;
+      warn(`[config] CY_REMOTE_HOSTS[${i}].${field}: the user name and password in the address are left out, they are not supported`);
+    }
     const rawLogs = (item as Record<string, unknown>).logs;
     if (rawLogs !== undefined) {
       if (!rawLogs || typeof rawLogs !== "object" || Array.isArray(rawLogs)) {

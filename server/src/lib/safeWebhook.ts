@@ -40,6 +40,7 @@ const alwaysBlocked = new net.BlockList();
 alwaysBlocked.addSubnet("0.0.0.0", 8, "ipv4");
 alwaysBlocked.addSubnet("169.254.0.0", 16, "ipv4"); // link-local + cloud metadata
 alwaysBlocked.addAddress("100.100.100.200", "ipv4"); // Alibaba Cloud metadata
+alwaysBlocked.addAddress("168.63.129.16", "ipv4"); // Azure platform address
 alwaysBlocked.addSubnet("192.0.0.0", 24, "ipv4"); // protocol assignments, Oracle Cloud metadata
 alwaysBlocked.addSubnet("224.0.0.0", 4, "ipv4"); // multicast
 alwaysBlocked.addSubnet("240.0.0.0", 4, "ipv4"); // reserved + broadcast
@@ -54,7 +55,7 @@ alwaysBlocked.addSubnet("fe80::", 10, "ipv6"); // link-local
 alwaysBlocked.addSubnet("fec0::", 10, "ipv6"); // old site-local
 alwaysBlocked.addSubnet("::ffff:0:0:0", 96, "ipv6"); // RFC 2765 IPv4-translated
 alwaysBlocked.addSubnet("ff00::", 8, "ipv6"); // multicast
-alwaysBlocked.addAddress("fd00:ec2::254", "ipv6"); // AWS IMDS v6
+alwaysBlocked.addSubnet("fd00:ec2::", 32, "ipv6"); // AWS: instance metadata, credentials of EKS pods, DNS, time
 alwaysBlocked.addAddress("fd20:ce::254", "ipv6"); // Google Cloud metadata v6
 
 // Blocked unless WEBHOOK_ALLOW_PRIVATE=true.

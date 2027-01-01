@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cutLine } from "@/lib/ansi";
 import { appendLogLines, createLogBatcher, createReplayFilter, MAX_LOG_BUFFER_LINES, type LogBatcher } from "@/lib/logBuffer";
 import { ApiError, apiFetch, openEventStream } from "@/lib/api";
 
@@ -106,7 +107,7 @@ export function useLogStream({
     const es = openEventStream(currentUrl, { withCredentials: true });
 
     es.addEventListener("line", (event) => {
-      const line = (event as MessageEvent<string>).data;
+      const line = cutLine((event as MessageEvent<string>).data);
       if (replayRef.current.accept(line) && !pausedRef.current) batcher.push(line);
     });
 

@@ -27,7 +27,7 @@ const BASE_ENABLED_ENV: NodeJS.ProcessEnv = {
 function decodedToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
   return {
     aud: "containeryard-prod",
-    auth_time: 1_700_000_000,
+    auth_time: Math.floor(Date.now() / 1000) - 5,
     exp: 1_900_000_000,
     iat: 1_700_000_000,
     iss: "https://securetoken.google.com/containeryard-prod",

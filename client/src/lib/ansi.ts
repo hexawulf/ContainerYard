@@ -41,11 +41,25 @@ const FG_CLASS: Record<number, string> = {
 /** Longest line that is read and shown. Longer ones are cut, with a note at the end. */
 const MAX_LINE = 16 * 1024;
 
-function cutLine(line: string): string {
+export function cutLine(line: string): string {
   return line.length <= MAX_LINE ? line : `${line.slice(0, MAX_LINE)} … [line cut, ${line.length} characters]`;
 }
 
+/** Coloured pieces per line. Each one is an element on the page; the rest of the line keeps the last colour. */
+const MAX_SEGMENTS = 500;
+
 const SGR_PATTERN = /\x1b\[([0-9;]*)m/g;
+
+/**
+ * Drop non-SGR CSI/OSC escape sequences entirely (cursor movement etc.).
+ * An OSC sequence ends with BEL or ESC \\. Its text cannot contain ESC, so the
+ * search never reads the same characters twice.
+ */
+function withoutOtherEscapes(line: string): string {
+  return cutLine(line).replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]/g, (m) =>
+    m.endsWith("m") ? m : "",
+  );
+}
 
 /**
  * Split one log line into text segments with classes. SGR sequences are
@@ -69,14 +83,10 @@ export function parseAnsiLine(line: string): AnsiSegment[] {
     }
   };
 
-  // Drop non-SGR CSI/OSC escape sequences entirely (cursor movement etc.).
-  // An OSC sequence ends with BEL or ESC \. Its text cannot contain ESC, so the
-  // search never reads the same characters twice.
-  const cleaned = cutLine(line).replace(/\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-B]/g, (m) =>
-    m.endsWith("m") ? m : "",
-  );
+  const cleaned = withoutOtherEscapes(line);
 
   for (const match of Array.from(cleaned.matchAll(SGR_PATTERN))) {
+    if (segments.length >= MAX_SEGMENTS) break;
     const index = match.index ?? 0;
     pushText(cleaned.slice(lastIndex, index));
     lastIndex = index + match[0].length;
@@ -99,16 +109,14 @@ export function parseAnsiLine(line: string): AnsiSegment[] {
       // dropped — no class applied.
     }
   }
-  pushText(cleaned.slice(lastIndex));
+  pushText(cleaned.slice(lastIndex).replace(SGR_PATTERN, ""));
 
   return segments.length > 0 ? segments : [{ text: cleaned }];
 }
 
 /** Strip ANSI escape sequences from a line (for search, JSON detection, tests). */
 export function stripAnsi(line: string): string {
-  return parseAnsiLine(line)
-    .map((s) => s.text)
-    .join("");
+  return withoutOtherEscapes(line).replace(SGR_PATTERN, "");
 }
 
 export type LogSeverity = "fatal" | "error" | "warn" | "info" | "debug" | "trace";
@@ -140,6 +148,35 @@ export function severityOf(line: string): LogSeverity | null {
 
 export function severityClass(severity: LogSeverity | null): string | undefined {
   return severity ? SEVERITY_CLASS[severity] : undefined;
+}
+
+export interface LogLine {
+  raw: string;
+  severity: LogSeverity | null;
+  isJson: boolean;
+}
+
+/**
+ * Reads log lines and remembers the result for as long as they are on the page.
+ * A live log hands over the whole buffer with every new line, and only the new
+ * ones are work.
+ */
+export function createLogReader(read: (raw: string) => LogLine = readLine) {
+  let known = new Map<string, LogLine>();
+  return (lines: readonly string[]): LogLine[] => {
+    const next = new Map<string, LogLine>();
+    const out = lines.map((raw) => {
+      const line = next.get(raw) ?? known.get(raw) ?? read(raw);
+      next.set(raw, line);
+      return line;
+    });
+    known = next;
+    return out;
+  };
+}
+
+function readLine(raw: string): LogLine {
+  return { raw, severity: severityOf(raw), isJson: tryParseJsonLine(raw) !== null };
 }
 
 /** Severity rank for filtering (lower = more severe). */
