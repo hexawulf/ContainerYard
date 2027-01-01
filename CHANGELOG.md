@@ -15,8 +15,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Alert history:** at most 50,000 closed alerts are kept per host.
 
 ### Security
-- A full audit found 36 points; 33 are fixed here and one in part. See the [report](docs/security/SECURITY_AUDIT_2027-01-01.md).
-- **The install steps now check what they start.** They clone a signed release tag, compare the signature, and start the image only when GitHub confirms that this repository built it. The script prints a `CY_IMAGE` line that keeps exactly this image.
+- A full audit found 45 points; 42 are fixed here and one in part. See the [report](docs/security/SECURITY_AUDIT_2027-01-01.md).
+- **The install steps now check what they start.** They check out nothing until the signature of the release tag is right, and start the image only when GitHub confirms that this repository built it. The script prints a `CY_IMAGE` line that keeps exactly this image.
 - **Google sign-in** leaves no token in the browser, and the server accepts only a sign-in of the last five minutes.
 - **One monitored host or one user can no longer use up the memory** with container lists, event floods or abandoned log reads.
 
