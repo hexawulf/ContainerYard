@@ -40,7 +40,9 @@ async function open(page: Page, width: number, options: VisualMockOptions) {
 }
 
 test.describe("dashboard accuracy (7.2)", () => {
-  test("memory is shown in bytes, with the share of the limit in a tooltip for mouse and keyboard", async ({ page }) => {
+  test("memory is shown in bytes, with the share of the limit in a tooltip for mouse and keyboard", async ({
+    page,
+  }) => {
     await open(page, 1440, { count: 5 });
     const cell = page.getByRole("button", { name: "Memory of postgres-db: 768 MB, 75.0% of 1.0 GB limit" });
     await expect(cell).toContainText("768 MB");
@@ -76,28 +78,45 @@ test.describe("dashboard accuracy (7.2)", () => {
 
   test("labels say what they mean", async ({ page }) => {
     await open(page, 1440, { count: 5 });
-    await expect(page.getByTestId("summary-cards").getByText("Average CPU per container", { exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("summary-cards").getByText("Average CPU per container", { exact: true }),
+    ).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Host", exact: true })).toHaveText("Local Docker");
     const apple = await page.evaluate(() => /mac|iphone|ipad/i.test(navigator.platform));
     await expect(page.locator("kbd")).toHaveText(apple ? "⌘K" : "Ctrl K");
     // The search field is narrow from 1024px: both the key and the start of the text are there.
     for (const width of [640, 1024, 1279, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      const [key, field] = [await page.locator("kbd").boundingBox(), await page.getByLabel("Search containers by name").boundingBox()];
+      const [key, field] = [
+        await page.locator("kbd").boundingBox(),
+        await page.getByLabel("Search containers by name").boundingBox(),
+      ];
       expect(key, `shortcut at ${width}px`).not.toBeNull();
       expect(key!.x - field!.x, `room for the text at ${width}px`).toBeGreaterThan(80);
-      const cut = () => page.getByTestId("filter-toolbar").evaluate((bar) => {
-        const pen = document.createElement("canvas").getContext("2d")!;
-        return Array.from(bar.querySelectorAll<HTMLElement>("input:not([aria-label^=Search]), [role=combobox]"), (el) => {
-          const css = getComputedStyle(el);
-          pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
-          const icon = el.querySelector("svg")?.getBoundingClientRect().width ?? 0;
-          const room = el.getBoundingClientRect().width - 2 * parseFloat(css.borderLeftWidth) - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - icon;
-          // The longest word that each of them shows.
-          const words = { "Filter by state": "Running", "Sort field": "Memory", "Sort direction": "Desc" }[el.getAttribute("aria-label")!] ?? el.getAttribute("placeholder")!;
-          return { words, over: pen.measureText(words).width - room };
-        }).filter((c) => c.over > 0);
-      });
+      const cut = () =>
+        page.getByTestId("filter-toolbar").evaluate((bar) => {
+          const pen = document.createElement("canvas").getContext("2d")!;
+          return Array.from(
+            bar.querySelectorAll<HTMLElement>("input:not([aria-label^=Search]), [role=combobox]"),
+            (el) => {
+              const css = getComputedStyle(el);
+              pen.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`;
+              const icon = el.querySelector("svg")?.getBoundingClientRect().width ?? 0;
+              const room =
+                el.getBoundingClientRect().width -
+                2 * parseFloat(css.borderLeftWidth) -
+                parseFloat(css.paddingLeft) -
+                parseFloat(css.paddingRight) -
+                icon;
+              // The longest word that each of them shows.
+              const words =
+                { "Filter by state": "Running", "Sort field": "Memory", "Sort direction": "Desc" }[
+                  el.getAttribute("aria-label")!
+                ] ?? el.getAttribute("placeholder")!;
+              return { words, over: pen.measureText(words).width - room };
+            },
+          ).filter((c) => c.over > 0);
+        });
       await expect.poll(cut, { message: `cut words at ${width}px` }).toEqual([]);
     }
     for (const shortcut of ["Control+k", "Meta+k"]) {
@@ -114,7 +133,8 @@ const box = async (page: Page, testId: string) => {
   if (!b) throw new Error(`${testId} is not on the page`);
   return { left: b.x, right: b.x + b.width, top: b.y, bottom: b.y + b.height };
 };
-const near = (a: number, b: number, what: string) => expect(Math.abs(a - b), `${what}: ${a} and ${b}`).toBeLessThanOrEqual(1);
+const near = (a: number, b: number, what: string) =>
+  expect(Math.abs(a - b), `${what}: ${a} and ${b}`).toBeLessThanOrEqual(1);
 
 const HOSTS: Array<[string, VisualMockOptions]> = [
   ["5 containers", { count: 5, samples: 4 }],
@@ -128,12 +148,19 @@ test.describe("dashboard grid (7.2)", () => {
       test(`${name} at ${width}px: the cards share their edges, and no row is cut`, async ({ page }) => {
         await open(page, width, options);
         await expect(page.getByTestId("timeline-strip")).toBeVisible();
-        const cards = await page.getByTestId("summary-cards").locator(".shadcn-card").evaluateAll((all) =>
-          all.map((c) => ({ left: c.getBoundingClientRect().left, right: c.getBoundingClientRect().right })),
-        );
+        const cards = await page
+          .getByTestId("summary-cards")
+          .locator(".shadcn-card")
+          .evaluateAll((all) =>
+            all.map((c) => ({ left: c.getBoundingClientRect().left, right: c.getBoundingClientRect().right })),
+          );
         expect(cards).toHaveLength(3);
         const measure = async () => {
-          const [list, inspector, events] = [await box(page, "container-list-card"), await box(page, "container-inspector"), await box(page, "events-card")];
+          const [list, inspector, events] = [
+            await box(page, "container-list-card"),
+            await box(page, "container-inspector"),
+            await box(page, "events-card"),
+          ];
           near(list.left, cards[0].left, "list left = card 1 left");
           near(list.right, cards[1].right, "list right = card 2 right");
           near(inspector.left, cards[2].left, "inspector left = card 3 left");
@@ -151,7 +178,9 @@ test.describe("dashboard grid (7.2)", () => {
           return {
             rows: (el.clientHeight - el.querySelector("thead")!.getBoundingClientRect().height) / 56,
             height: el.querySelector("tbody tr")!.getBoundingClientRect().height,
-            cut: Array.from(el.querySelectorAll("tbody tr"), (r) => r.getBoundingClientRect()).filter((r) => r.top < w.bottom - 1 && r.bottom > w.bottom + 1).length,
+            cut: Array.from(el.querySelectorAll("tbody tr"), (r) => r.getBoundingClientRect()).filter(
+              (r) => r.top < w.bottom - 1 && r.bottom > w.bottom + 1,
+            ).length,
           };
         });
         expect(window.height).toBe(56);
@@ -180,9 +209,23 @@ test.describe("dashboard grid (7.2)", () => {
     await installVisualMocks(page, { count: 5, samples: 4 });
     const long = "a-very-long-name-".repeat(20);
     const container = {
-      id: "f".repeat(64), hostId: "local", provider: "DOCKER", name: long, image: `registry.example.invalid/${long}@sha256:${"9".repeat(64)}`,
-      state: "running", status: "Up", node: "local", createdAt: "2026-01-01T00:00:00Z", startedAt: "2026-01-01T00:00:00Z", labels: {}, health: null,
-      command: long, env: [], mounts: [], networks: [{ name: long, ipAddress: "192.0.2.1" }], ports: [{ privatePort: 1, publicPort: 2, protocol: "tcp" }],
+      id: "f".repeat(64),
+      hostId: "local",
+      provider: "DOCKER",
+      name: long,
+      image: `registry.example.invalid/${long}@sha256:${"9".repeat(64)}`,
+      state: "running",
+      status: "Up",
+      node: "local",
+      createdAt: "2026-01-01T00:00:00Z",
+      startedAt: "2026-01-01T00:00:00Z",
+      labels: {},
+      health: null,
+      command: long,
+      env: [],
+      mounts: [],
+      networks: [{ name: long, ipAddress: "192.0.2.1" }],
+      ports: [{ privatePort: 1, publicPort: 2, protocol: "tcp" }],
     };
     await page.route("**/api/hosts/local/containers", (route) => route.fulfill({ json: [container] }));
     await page.route(`**/api/hosts/local/containers/${container.id}`, (route) => route.fulfill({ json: container }));
@@ -190,7 +233,8 @@ test.describe("dashboard grid (7.2)", () => {
     for (const width of [360, 390, 768, 1024, 1440, 2520]) {
       await page.setViewportSize({ width, height: 900 });
       await expect(page.getByTestId("container-inspector").getByRole("heading", { level: 2 })).toBeVisible();
-      const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const over = () =>
+        page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       await expect.poll(over, { message: `overflow at ${width}px` }).toBeLessThanOrEqual(0);
     }
   });
@@ -198,7 +242,12 @@ test.describe("dashboard grid (7.2)", () => {
   test("one column below 1024px, in the order summary, list, inspector, events", async ({ page }) => {
     for (const width of [390, 768]) {
       await open(page, width, { count: 5, samples: 4 });
-      const parts = [await box(page, width < 640 ? "summary-tiles" : "summary-cards"), await box(page, "container-list-card"), await box(page, "container-inspector"), await box(page, "events-card")];
+      const parts = [
+        await box(page, width < 640 ? "summary-tiles" : "summary-cards"),
+        await box(page, "container-list-card"),
+        await box(page, "container-inspector"),
+        await box(page, "events-card"),
+      ];
       for (let i = 1; i < parts.length; i++) {
         near(parts[i].left, parts[0].left, `left edge at ${width}px`);
         near(parts[i].right, parts[0].right, `right edge at ${width}px`);
@@ -228,8 +277,21 @@ test.describe("container inspector (7.2)", () => {
     await expect(inspector.getByText("running", { exact: true })).toHaveCount(1);
     await expect(inspector.getByText("Started 2 hours ago")).toBeVisible();
     await expect(inspector.getByText("Click a point to open its logs")).toBeVisible();
-    for (const [label, value] of [["Network in", /B\/s.*5\.\d MB total/], ["Network out", /4\.0 KB\/s.*1\.0 MB total/], ["Disk read", /0 B\/s.*1\.0 MB total/], ["Disk write", /8\.0 KB\/s.*2\.0 MB total/], ["Memory limit", /1\.0 GB/], ["Networks", /app-net/], ["Ports", /18080 → 8080\/tcp/]] as const) {
-      await expect(inspector.locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd")).toHaveText(value);
+    for (const [label, value] of [
+      ["Network in", /B\/s.*5\.\d MB total/],
+      ["Network out", /4\.0 KB\/s.*1\.0 MB total/],
+      ["Disk read", /0 B\/s.*1\.0 MB total/],
+      ["Disk write", /8\.0 KB\/s.*2\.0 MB total/],
+      ["Memory limit", /1\.0 GB/],
+      ["Networks", /app-net/],
+      ["Ports", /18080 → 8080\/tcp/],
+    ] as const) {
+      await expect(
+        inspector
+          .locator("dl > div")
+          .filter({ has: page.getByText(label, { exact: true }) })
+          .locator("dd"),
+      ).toHaveText(value);
     }
     await expect(inspector.getByText("128 MB")).toHaveCount(1);
   });
@@ -255,7 +317,13 @@ test.describe("container inspector (7.2)", () => {
     near(stopped.bottom - stopped.top, graphs.bottom - graphs.top, "height");
     await expect(page.getByText("Click a point to open its logs")).toHaveCount(0);
     // Its newest sample is all zeros: the row does not show them as values.
-    await expect(page.getByRole("row", { name: /backup-job/ }).locator("td").filter({ hasText: /^—$/ }), "networks, ports, CPU and memory").toHaveCount(4);
+    await expect(
+      page
+        .getByRole("row", { name: /backup-job/ })
+        .locator("td")
+        .filter({ hasText: /^—$/ }),
+      "networks, ports, CPU and memory",
+    ).toHaveCount(4);
     await expect(page.getByRole("row", { name: /backup-job/ })).not.toContainText(/0\.0%|0 B/);
   });
 
@@ -272,7 +340,10 @@ test.describe("container inspector (7.2)", () => {
       await page.evaluate(() => new Promise((done) => queueMicrotask(() => done(null))));
     }
     // Measured on 7.1.2 in the same way (polling, because the mocked stream never opens): 38 per minute.
-    expect(Object.values(asked).reduce((a, b) => a + b, 0), JSON.stringify(asked)).toBeLessThanOrEqual(38);
+    expect(
+      Object.values(asked).reduce((a, b) => a + b, 0),
+      JSON.stringify(asked),
+    ).toBeLessThanOrEqual(38);
   });
 
   for (const theme of ["light", "dark"]) {
@@ -285,8 +356,13 @@ test.describe("container inspector (7.2)", () => {
       for (const width of [390, 1024, 1440]) {
         await open(page, width, { count: 13, samples: 4 });
         await expect(page.getByTestId("timeline-strip")).toBeVisible();
-        const found = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-        expect(found.violations.map((v) => `${v.id}: ${v.nodes[0].html}`), `${theme} ${width}px`).toEqual([]);
+        const found = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(
+          found.violations.map((v) => `${v.id}: ${v.nodes[0].html}`),
+          `${theme} ${width}px`,
+        ).toEqual([]);
       }
       expect(errors).toEqual([]);
     });
@@ -297,8 +373,20 @@ test.describe("recent events (7.2)", () => {
   test.use({ timezoneId: "UTC" });
   const NOW = new Date("2026-01-15T12:00:00Z");
   const at = (minute: number, second = 0) => new Date(NOW.getTime() - minute * 60_000 + second * 1000).toISOString();
-  const event = (id: number, key: string, action: string, createdAt: string, attributes = {}, containerName = "web-frontend"): MockEvent => ({
-    id, containerId: containerId(key), containerName, action, attributes, createdAt,
+  const event = (
+    id: number,
+    key: string,
+    action: string,
+    createdAt: string,
+    attributes = {},
+    containerName = "web-frontend",
+  ): MockEvent => ({
+    id,
+    containerId: containerId(key),
+    containerName,
+    action,
+    attributes,
+    createdAt,
   });
   const recreate = [
     event(17, "a", "health_status: healthy", at(5, 8)),
@@ -334,18 +422,27 @@ test.describe("recent events (7.2)", () => {
   test("a group from before midnight has room for the dates of its first events", async ({ page }) => {
     // The container was created at 23:59:58, and it is healthy at 00:00:06.
     await page.clock.install({ time: new Date("2026-01-15T00:05:00Z") });
-    const moved = recreate.map((e) => ({ ...e, createdAt: new Date(Date.parse(e.createdAt) - Date.parse(at(5)) + Date.parse("2026-01-14T23:59:58Z")).toISOString() }));
+    const moved = recreate.map((e) => ({
+      ...e,
+      createdAt: new Date(
+        Date.parse(e.createdAt) - Date.parse(at(5)) + Date.parse("2026-01-14T23:59:58Z"),
+      ).toISOString(),
+    }));
     await open(page, 1440, { count: 5, samples: 4, events: moved });
     await page.getByTestId("event-group").getByRole("button").click();
     await expect(page.getByTestId("event-row").first()).toContainText(/^00:00:06/);
     await expect(page.getByTestId("event-row").last()).toContainText(/^Jan 14 23:59:58/);
-    const heights = await page.getByTestId("event-row").evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)));
+    const heights = await page
+      .getByTestId("event-row")
+      .evaluateAll((all) => all.map((r) => Math.round(r.getBoundingClientRect().height)));
     expect(new Set(heights).size, `heights of the rows: ${heights}`).toBe(1);
   });
 
   test("8 rows at most, and a date for events that are not from today", async ({ page }) => {
     await page.clock.install({ time: NOW });
-    const events = Array.from({ length: 20 }, (_, i) => event(40 - i, "a", "restart", at(i < 7 ? i : 60 * 24 * (i - 5))));
+    const events = Array.from({ length: 20 }, (_, i) =>
+      event(40 - i, "a", "restart", at(i < 7 ? i : 60 * 24 * (i - 5))),
+    );
     await open(page, 1440, { count: 5, samples: 4, events });
     const shown = page.getByTestId("event-row");
     await expect(shown).toHaveCount(8);
@@ -379,7 +476,13 @@ test.describe("recent events (7.2)", () => {
     await page.clock.install({ time: NOW });
     // As the server answers a viewer: names, images and labels are hidden, plain exit codes and signals are not.
     const shown = /^(exitCode|signal)$/;
-    const forViewer = [crash, ...recreate].map((e) => ({ ...e, attributes: { ...Object.fromEntries(Object.entries(e.attributes).map(([k, v]) => [k, shown.test(k) ? v : "[hidden]"])), name: "[hidden]" } }));
+    const forViewer = [crash, ...recreate].map((e) => ({
+      ...e,
+      attributes: {
+        ...Object.fromEntries(Object.entries(e.attributes).map(([k, v]) => [k, shown.test(k) ? v : "[hidden]"])),
+        name: "[hidden]",
+      },
+    }));
     await open(page, 1440, { count: 5, samples: 4, events: forViewer });
     await expect(page.getByTestId("event-group")).toHaveCount(1);
     await expect(page.getByTestId("event-row")).toHaveCount(1);
@@ -389,7 +492,10 @@ test.describe("recent events (7.2)", () => {
 
   test("an exit code that is hidden is no failure, and nothing is grouped", async ({ page }) => {
     await page.clock.install({ time: NOW });
-    const hidden = [crash, ...recreate].map((e) => ({ ...e, attributes: Object.fromEntries(Object.keys(e.attributes).map((k) => [k, "[hidden]"])) }));
+    const hidden = [crash, ...recreate].map((e) => ({
+      ...e,
+      attributes: Object.fromEntries(Object.keys(e.attributes).map((k) => [k, "[hidden]"])),
+    }));
     await open(page, 1440, { count: 5, samples: 4, events: hidden });
     await expect(page.getByTestId("event-row")).toHaveCount(8);
     await expect(page.getByTestId("events-card")).not.toContainText(/exit|hidden/);
@@ -400,16 +506,34 @@ test.describe("recent events (7.2)", () => {
     // Compose creates all new containers first, so their "create" events are the oldest.
     const id = (n: number, kind: string) => `${kind}${n}`.padEnd(64, "0");
     const services = Array.from({ length: 8 }, (_, n) => n);
-    const of = (n: number, kind: string, action: string, second: number, attributes = {}, name = `shop-${n}`): MockEvent => ({
-      id: 0, containerId: id(n, kind), containerName: name, action, attributes, createdAt: at(5, second),
+    const of = (
+      n: number,
+      kind: string,
+      action: string,
+      second: number,
+      attributes = {},
+      name = `shop-${n}`,
+    ): MockEvent => ({
+      id: 0,
+      containerId: id(n, kind),
+      containerName: name,
+      action,
+      attributes,
+      createdAt: at(5, second),
     });
     const events = [
       ...services.map((n) => of(n, "a", "create", 0, {}, `${id(n, "b").slice(0, 12)}_shop-${n}`)),
       ...services.flatMap((n) => [
-        of(n, "b", "kill", 1, { signal: "15" }), of(n, "b", "stop", 2), of(n, "b", "die", 2, { exitCode: "0" }), of(n, "b", "destroy", 2),
-        of(n, "a", "start", 3), of(n, "a", "health_status: healthy", 8),
+        of(n, "b", "kill", 1, { signal: "15" }),
+        of(n, "b", "stop", 2),
+        of(n, "b", "die", 2, { exitCode: "0" }),
+        of(n, "b", "destroy", 2),
+        of(n, "a", "start", 3),
+        of(n, "a", "health_status: healthy", 8),
       ]),
-    ].map((e, i) => ({ ...e, id: i + 1 })).reverse();
+    ]
+      .map((e, i) => ({ ...e, id: i + 1 }))
+      .reverse();
     await open(page, 1440, { count: 5, samples: 4, events });
     await expect(page.getByTestId("event-group")).toHaveCount(8);
     await expect(page.getByTestId("event-row")).toHaveCount(0);
@@ -430,7 +554,9 @@ test.describe("recent events (7.2)", () => {
     await expect(page.getByTestId("events-empty")).toHaveText("No container events yet.");
   });
 
-  test("events of other containers cost no requests in the Stacks view, and the list is new when it is shown again", async ({ page }) => {
+  test("events of other containers cost no requests in the Stacks view, and the list is new when it is shown again", async ({
+    page,
+  }) => {
     let send = () => {};
     const sent = new Promise<void>((resolve) => (send = resolve));
     let streams = 0;
@@ -438,8 +564,14 @@ test.describe("recent events (7.2)", () => {
     await page.route("**/events/stream", async (route) => {
       if (streams++ > 0) return new Promise<void>(() => {});
       await sent;
-      const frames = [1, 2, 3].map((n) => `event: event\ndata: ${JSON.stringify({ ...event(100 + n, "b", "restart", at(0), {}, "api-gateway"), hostId: "local" })}\n\n`);
-      await route.fulfill({ contentType: "text/event-stream", body: `event: connection\ndata: {"connected":true}\n\n${frames.join("")}` });
+      const frames = [1, 2, 3].map(
+        (n) =>
+          `event: event\ndata: ${JSON.stringify({ ...event(100 + n, "b", "restart", at(0), {}, "api-gateway"), hostId: "local" })}\n\n`,
+      );
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: `event: connection\ndata: {"connected":true}\n\n${frames.join("")}`,
+      });
     });
     await page.goto("/dashboard");
     await expect(rows(page)).toHaveCount(5, { timeout: 15_000 });
@@ -474,7 +606,10 @@ test.describe("recent events (7.2)", () => {
         await reopened;
         return route.fulfill({ contentType: "text/event-stream", body: connected });
       }
-      const frames = (await sent).map((action, i) => `event: event\ndata: ${JSON.stringify({ ...event(200 + i, "a", action, at(0), {}, "web-frontend"), hostId: "local" })}\n\n`);
+      const frames = (await sent).map(
+        (action, i) =>
+          `event: event\ndata: ${JSON.stringify({ ...event(200 + i, "a", action, at(0), {}, "web-frontend"), hostId: "local" })}\n\n`,
+      );
       return route.fulfill({ contentType: "text/event-stream", body: connected + frames.join("") });
     });
     await page.goto("/dashboard");
@@ -487,11 +622,16 @@ test.describe("recent events (7.2)", () => {
     // From here on the server says that the container ended, with the health that Docker gives it then.
     const path = `/api/hosts/local/containers/${containerId("a")}`;
     const detail = await page.evaluate(async (url) => (await (await fetch(url)).json()) as object, path);
-    await page.route(`**${path}`, (route) => route.fulfill({ json: { ...detail, state: "exited", health: "unhealthy" } }));
+    await page.route(`**${path}`, (route) =>
+      route.fulfill({ json: { ...detail, state: "exited", health: "unhealthy" } }),
+    );
     const asked: string[] = [];
     page.on("request", (r) => {
       const found = /\/containers(\/[0-9a-f]{64})?$/.exec(new URL(r.url()).pathname);
-      if (found) asked.push(found[1] === undefined ? "list" : found[1] === `/${containerId("a")}` ? "detail" : "detail of another");
+      if (found)
+        asked.push(
+          found[1] === undefined ? "list" : found[1] === `/${containerId("a")}` ? "detail" : "detail of another",
+        );
     });
     return { send, again, inspector, asked };
   }
@@ -504,19 +644,29 @@ test.describe("recent events (7.2)", () => {
     expect(asked).toEqual(["detail"]);
   });
 
-  for (const [provider, actions] of [["DOCKER", ["kill", "die", "destroy"]], ["CADVISOR_ONLY", ["stop"]]] as const) test(`when its container is removed in the Stacks view, the inspector shows another one (${provider})`, async ({ page }) => {
-    const { send, inspector, asked } = await stacksWithStream(page, provider);
-    let list: { id: string }[] = await page.evaluate(async () => (await (await fetch("/api/hosts/local/containers")).json()) as { id: string }[]);
-    list = list.filter((c) => c.id !== containerId("a"));
-    await page.route("**/api/hosts/local/containers", (route) => route.fulfill({ json: list }));
-    await page.route(`**/api/hosts/local/containers/${containerId("a")}`, (route) => route.fulfill({ status: 404, json: { error: "Not found" } }));
-    asked.length = 0;
-    send([...actions]);
-    await expect(inspector.getByRole("heading", { name: "web-frontend" })).toHaveCount(0);
-    await expect(inspector.getByRole("heading")).toHaveCount(1);
-    await page.waitForTimeout(1000);
-    expect(asked).toEqual(["list", "detail of another"]);
-  });
+  for (const [provider, actions] of [
+    ["DOCKER", ["kill", "die", "destroy"]],
+    ["CADVISOR_ONLY", ["stop"]],
+  ] as const)
+    test(`when its container is removed in the Stacks view, the inspector shows another one (${provider})`, async ({
+      page,
+    }) => {
+      const { send, inspector, asked } = await stacksWithStream(page, provider);
+      let list: { id: string }[] = await page.evaluate(
+        async () => (await (await fetch("/api/hosts/local/containers")).json()) as { id: string }[],
+      );
+      list = list.filter((c) => c.id !== containerId("a"));
+      await page.route("**/api/hosts/local/containers", (route) => route.fulfill({ json: list }));
+      await page.route(`**/api/hosts/local/containers/${containerId("a")}`, (route) =>
+        route.fulfill({ status: 404, json: { error: "Not found" } }),
+      );
+      asked.length = 0;
+      send([...actions]);
+      await expect(inspector.getByRole("heading", { name: "web-frontend" })).toHaveCount(0);
+      await expect(inspector.getByRole("heading")).toHaveCount(1);
+      await page.waitForTimeout(1000);
+      expect(asked).toEqual(["list", "detail of another"]);
+    });
 
   test("a container of a cAdvisor host that restarts stays selected in the Stacks view", async ({ page }) => {
     const { send, inspector, asked } = await stacksWithStream(page, "CADVISOR_ONLY");
@@ -564,10 +714,16 @@ test.describe("recent events (7.2)", () => {
       event(1, "a", "oom", at(6), {}, "web-frontend"),
     ];
     const heights: number[] = [];
-    for (const [width, list] of [[1440, events], [390, events], [390, []]] as const) {
+    for (const [width, list] of [
+      [1440, events],
+      [390, events],
+      [390, []],
+    ] as const) {
       await open(page, width, { count: 5, samples: 4, provider: "CADVISOR_ONLY", events: [...list] });
       await expect(page.getByTestId("event-row")).toHaveText(list.map((e) => new RegExp(`${e.action}.*web-frontend$`)));
-      await expect(page.getByTestId("events-limits")).toHaveText("cAdvisor reports start, stop and out of memory, but no exit codes or health changes.");
+      await expect(page.getByTestId("events-limits")).toHaveText(
+        "cAdvisor reports start, stop and out of memory, but no exit codes or health changes.",
+      );
       const card = await box(page, "events-card");
       if (width === 390) heights.push(card.bottom - card.top);
     }

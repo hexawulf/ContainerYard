@@ -14,11 +14,18 @@ const release = read(".github/workflows/release.yml");
 /** The jobs of a workflow as text, by name. Comments above a job belong to the one before it. */
 function jobs(text: string): Record<string, string> {
   const parts = text.slice(text.indexOf("\njobs:\n") + 7).split(/^ {2}([\w-]+):\n/m);
-  return Object.fromEntries(parts.slice(1).flatMap((name, i, all) => (i % 2 === 0 ? [[name, all[i + 1].replace(/^ *#.*\n/gm, "")]] : [])));
+  return Object.fromEntries(
+    parts.slice(1).flatMap((name, i, all) => (i % 2 === 0 ? [[name, all[i + 1].replace(/^ *#.*\n/gm, "")]] : [])),
+  );
 }
 const steps = (job: string) => job.split(/^ {6}- /m).slice(1);
 const permissions = (job: string) =>
-  Object.fromEntries(Array.from((/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)?.[1] ?? "").matchAll(/^ {6}([\w-]+): (\w+)/gm), (m) => [m[1], m[2]]));
+  Object.fromEntries(
+    Array.from((/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)?.[1] ?? "").matchAll(/^ {6}([\w-]+): (\w+)/gm), (m) => [
+      m[1],
+      m[2],
+    ]),
+  );
 const bash = (script: string, args: string[], env: Record<string, string>, cwd = root) =>
   spawnSync("bash", [path.join(root, script), ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
 
@@ -29,7 +36,9 @@ describe("every workflow", () => {
       for (const [, action] of Array.from(text.matchAll(/^ +(?:- )?uses: (.*)$/gm))) {
         assert.match(action, /^\.\/|^[\w./-]+@[0-9a-f]{40} # v\d/, `${file}: ${action}`);
       }
-      for (const step of Object.values(jobs(text)).flatMap(steps).filter((s) => s.includes("uses: actions/checkout@"))) {
+      for (const step of Object.values(jobs(text))
+        .flatMap(steps)
+        .filter((s) => s.includes("uses: actions/checkout@"))) {
         assert.match(step, /persist-credentials: false/, file);
       }
       assert.match(text, /^permissions:\n {2}contents: read\n\n/m, file);
@@ -38,12 +47,15 @@ describe("every workflow", () => {
   });
 
   test("CICD-001: every builder is the same pinned one, and a release takes nothing from a cache", () => {
-    const builders = files.flatMap((f) => Object.values(jobs(read(f))).flatMap(steps)).filter((s) => s.includes("setup-buildx-action@"));
+    const builders = files
+      .flatMap((f) => Object.values(jobs(read(f))).flatMap(steps))
+      .filter((s) => s.includes("setup-buildx-action@"));
     const images = new Set(builders.map((s) => /driver-opts: image=(\S+@sha256:[0-9a-f]{64})/.exec(s)?.[1]));
     assert.equal(images.size, 1);
     assert.ok(!images.has(undefined));
     assert.doesNotMatch(release, /cache-(from|to)|^ +cache:|type=gha/m);
-    for (const build of files.flatMap((f) => steps(read(f))).filter((s) => s.includes("build-push-action@"))) assert.match(build, /APT_REFRESH=\$\{\{ github\.run_id \}\}/);
+    for (const build of files.flatMap((f) => steps(read(f))).filter((s) => s.includes("build-push-action@")))
+      assert.match(build, /APT_REFRESH=\$\{\{ github\.run_id \}\}/);
   });
 });
 
@@ -52,11 +64,19 @@ describe("release.yml", () => {
 
   test("CICD-004: only the publish job can sign and push, and it runs no build, scanner or image", () => {
     const writers = Object.entries(all).filter(([, job]) => Object.values(permissions(job)).includes("write"));
-    assert.deepEqual(writers.map(([name, job]) => [name, Object.entries(permissions(job)).filter(([, v]) => v === "write").map(([k]) => k)]), [
-      ["scan", ["security-events"]],
-      ["publish", ["id-token", "attestations"]],
-      ["release", ["contents"]],
-    ]);
+    assert.deepEqual(
+      writers.map(([name, job]) => [
+        name,
+        Object.entries(permissions(job))
+          .filter(([, v]) => v === "write")
+          .map(([k]) => k),
+      ]),
+      [
+        ["scan", ["security-events"]],
+        ["publish", ["id-token", "attestations"]],
+        ["release", ["contents"]],
+      ],
+    );
     assert.doesNotMatch(all.publish, /docker (run|build|load)|docker\.sock|build-push-action|trivy|npm /i);
     const withSecret = Object.keys(all).filter((name) => all[name].includes("secrets."));
     assert.deepEqual(withSecret, ["publish", "hub-page"]);
@@ -98,18 +118,37 @@ describe("release.yml", () => {
 });
 
 describe("scan-image.sh", () => {
-  const finding = (Severity: string, FixedVersion = "2") => ({ Severity, FixedVersion, PkgName: "lib", InstalledVersion: "1", VulnerabilityID: "CVE-1" });
+  const finding = (Severity: string, FixedVersion = "2") => ({
+    Severity,
+    FixedVersion,
+    PkgName: "lib",
+    InstalledVersion: "1",
+    VulnerabilityID: "CVE-1",
+  });
   /** Runs the gate with a stand-in for Trivy that reports these findings for arm64 and none for amd64. */
   function scan(found: object[], mode: string) {
     const dir = temp();
     fs.writeFileSync(path.join(dir, "arm64.json"), JSON.stringify({ Results: [{ Vulnerabilities: found }] }));
     fs.writeFileSync(path.join(dir, "amd64.json"), JSON.stringify({ Results: [{}] }));
-    stub(dir, "docker", `
+    stub(
+      dir,
+      "docker",
+      `
 echo "$*" >>"$W/calls"
 while [ $# -gt 0 ]; do case "$1" in --input) in="\${2##*/}";; --output) out="$W/\${2#/scan/}";; --ignore-unfixed) fixed=1;; esac; shift; done
-if [ -n "$fixed" ]; then jq '.Results[].Vulnerabilities |= map(select(.FixedVersion != ""))?' "$W/\${in%.tar}.json" >"$out"; else cp "$W/\${in%.tar}.json" "$out"; fi`);
-    const run = bash("scripts/scan-image.sh", [dir, "v1.0.0", mode], { PATH: `${dir}:${process.env.PATH}`, W: dir, TRIVY_IMAGE: "trivy", GITHUB_STEP_SUMMARY: path.join(dir, "summary") });
-    return { ...run, summary: fs.readFileSync(path.join(dir, "summary"), "utf8"), calls: fs.readFileSync(path.join(dir, "calls"), "utf8") };
+if [ -n "$fixed" ]; then jq '.Results[].Vulnerabilities |= map(select(.FixedVersion != ""))?' "$W/\${in%.tar}.json" >"$out"; else cp "$W/\${in%.tar}.json" "$out"; fi`,
+    );
+    const run = bash("scripts/scan-image.sh", [dir, "v1.0.0", mode], {
+      PATH: `${dir}:${process.env.PATH}`,
+      W: dir,
+      TRIVY_IMAGE: "trivy",
+      GITHUB_STEP_SUMMARY: path.join(dir, "summary"),
+    });
+    return {
+      ...run,
+      summary: fs.readFileSync(path.join(dir, "summary"), "utf8"),
+      calls: fs.readFileSync(path.join(dir, "calls"), "utf8"),
+    };
   }
 
   test("a fixable CRITICAL or HIGH on one platform stops a release, and only warns in the weekly run", () => {
@@ -139,12 +178,18 @@ if [ -n "$fixed" ]; then jq '.Results[].Vulnerabilities |= map(select(.FixedVers
 
   test(".trivyignore: every entry has a reason and a date that is still ahead", () => {
     const problems = (text: string, today = new Date().toISOString().slice(0, 10)) =>
-      text.split("\n").filter((l) => l.trim() && !l.startsWith("#")).filter((l) => {
-        const m = /^[A-Z][\w-]+ {2}# \S.*, exp:(\d{4}-\d{2}-\d{2})$/.exec(l);
-        return !m || m[1] < today;
-      });
+      text
+        .split("\n")
+        .filter((l) => l.trim() && !l.startsWith("#"))
+        .filter((l) => {
+          const m = /^[A-Z][\w-]+ {2}# \S.*, exp:(\d{4}-\d{2}-\d{2})$/.exec(l);
+          return !m || m[1] < today;
+        });
     assert.deepEqual(problems("# note\nCVE-2027-1  # not reachable, exp:2027-03-01\n", "2027-02-01"), []);
-    assert.equal(problems("CVE-2027-1\nCVE-2027-2  # no date\nCVE-2027-3  # late, exp:2027-01-31\n", "2027-02-01").length, 3);
+    assert.equal(
+      problems("CVE-2027-1\nCVE-2027-2  # no date\nCVE-2027-3  # late, exp:2027-01-31\n", "2027-02-01").length,
+      3,
+    );
     const file = path.join(root, ".trivyignore");
     if (fs.existsSync(file)) assert.deepEqual(problems(fs.readFileSync(file, "utf8")), []);
   });
@@ -168,7 +213,11 @@ if [ -n "$fixed" ]; then jq '.Results[].Vulnerabilities |= map(select(.FixedVers
 
 describe("guards", () => {
   const node = (script: string, args: string[], env: Record<string, string> = {}) =>
-    spawnSync(process.execPath, [path.join(root, script), ...args], { env: { ...process.env, ...env }, encoding: "utf8", timeout: 20_000 });
+    spawnSync(process.execPath, [path.join(root, script), ...args], {
+      env: { ...process.env, ...env },
+      encoding: "utf8",
+      timeout: 20_000,
+    });
 
   test("the leak guard finds each kind, also in dist/, and does not repeat the text", () => {
     const dir = temp();
@@ -190,7 +239,14 @@ describe("guards", () => {
     fs.writeFileSync(names, "secret-box\n");
     const run = node("scripts/leak-guard.mjs", [dir], { CY_PRIVATE_NAMES_FILE: names });
     assert.equal(run.status, 1);
-    assert.deepEqual(run.stderr.trim().split("\n").map((l) => l.split(":")[0]).sort(), Object.keys(bad).sort());
+    assert.deepEqual(
+      run.stderr
+        .trim()
+        .split("\n")
+        .map((l) => l.split(":")[0])
+        .sort(),
+      Object.keys(bad).sort(),
+    );
     for (const text of Object.values(bad)) assert.ok(!run.stderr.includes(text.slice(-12)), text);
     assert.match(ci, /npm run check:leaks/);
   });
@@ -201,18 +257,22 @@ describe("guards", () => {
       fs.writeFileSync(path.join(dir, name), text);
       return node("scripts/assert-results.mjs", [path.join(dir, name)]).status;
     };
-    const tap = (pass: number, skip: number, todo = 0) => `TAP version 13\n# tests 3\n# pass ${pass}\n# fail 0\n# cancelled 0\n# skipped ${skip}\n# todo ${todo}\n`;
+    const tap = (pass: number, skip: number, todo = 0) =>
+      `TAP version 13\n# tests 3\n# pass ${pass}\n# fail 0\n# cancelled 0\n# skipped ${skip}\n# todo ${todo}\n`;
     assert.equal(check("good.tap", tap(3, 0)), 0);
     for (const text of [tap(2, 1), tap(2, 0, 1), tap(0, 0), ""]) assert.equal(check("bad.tap", text), 1, text);
-    const pw = (stats: object) => JSON.stringify({ suites: [], errors: [], stats: { expected: 3, unexpected: 0, skipped: 0, flaky: 0, ...stats } });
+    const pw = (stats: object) =>
+      JSON.stringify({ suites: [], errors: [], stats: { expected: 3, unexpected: 0, skipped: 0, flaky: 0, ...stats } });
     assert.equal(check("good.json", pw({})), 0);
-    for (const stats of [{ skipped: 1 }, { flaky: 1 }, { unexpected: 1 }, { expected: 0 }]) assert.equal(check("bad.json", pw(stats)), 1);
+    for (const stats of [{ skipped: 1 }, { flaky: 1 }, { unexpected: 1 }, { expected: 0 }])
+      assert.equal(check("bad.json", pw(stats)), 1);
   });
 
   test("CI runs the integration suite with a container of its own, checks for skips, and that data persists", () => {
     const { docker } = jobs(ci);
     assert.match(docker, /CY_TEST_CONTAINER: cy-test-\w+\n\s+CY_TEST_ALLOW_ACTIONS: "1"/);
-    for (const file of ["integration.tap", "e2e.json"]) assert.ok(docker.includes(`check:skips -- test-results/${file}`));
+    for (const file of ["integration.tap", "e2e.json"])
+      assert.ok(docker.includes(`check:skips -- test-results/${file}`));
     assert.match(docker, /check-persistence\.mjs before[\s\S]*--force-recreate[\s\S]*check-persistence\.mjs after/);
     assert.doesNotMatch(docker, /continue-on-error: true/);
   });

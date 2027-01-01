@@ -38,7 +38,9 @@ function appAs(role: string, id = "u1") {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   app.use((req, _res, next) => {
-    Object.assign(req, { session: { user: { id: String(req.headers["x-user"] ?? id), email: "u@example.invalid", role } } });
+    Object.assign(req, {
+      session: { user: { id: String(req.headers["x-user"] ?? id), email: "u@example.invalid", role } },
+    });
     next();
   });
   return app;
@@ -81,7 +83,16 @@ describe("live streams", () => {
       appAs("ADMIN", "gone").use(async (req: Request, res: Response) => {
         await until(() => res.destroyed);
         await followLocalFile(
-          { req, res, hostId: "local", name: "a", options: { tail: 5 }, keep: () => true, heartbeatMs: 60_000, checkSseSession: async () => true } as unknown as FollowContext,
+          {
+            req,
+            res,
+            hostId: "local",
+            name: "a",
+            options: { tail: 5 },
+            keep: () => true,
+            heartbeatMs: 60_000,
+            checkSseSession: async () => true,
+          } as unknown as FollowContext,
           file,
         );
         opened = true;
@@ -109,10 +120,12 @@ describe("live streams", () => {
         closed = true;
       });
     });
-    http.get(url, (res) => {
-      res.on("error", () => undefined);
-      res.pause();
-    }).on("error", () => undefined);
+    http
+      .get(url, (res) => {
+        res.on("error", () => undefined);
+        res.pause();
+      })
+      .on("error", () => undefined);
     await until(() => closed);
     assert.ok(worst <= MAX_SSE_BACKLOG_BYTES + 2 * 1024 * 1024, `backlog ${worst}`);
   });
@@ -170,7 +183,9 @@ describe("metrics export", () => {
     assert.equal(csv[0].split(",").length, 14);
     assert.equal(csv[2], `c1,'=cmd,${rows[1].aggregatedAt.toISOString()},1.00,2.00,3.00,4.00,5,6,,7,,,60`);
 
-    const one = (await (await fetch(`${url}/api/hosts/local/containers/c1/metrics/export/csv?days=90`)).text()).split("\n");
+    const one = (await (await fetch(`${url}/api/hosts/local/containers/c1/metrics/export/csv?days=90`)).text()).split(
+      "\n",
+    );
     assert.equal(one[0].split(",").length, 12);
     assert.equal(one.length, rows.length + 1);
   });
@@ -218,7 +233,9 @@ test("the audit log stores bounded texts, also for refused requests", async () =
 
 for (const method of ["PATCH", "DELETE"]) {
   test(`two admins who remove each other at once (${method}) leave one admin`, async () => {
-    const users = new Map(["a", "b"].map((id) => [id, { id, email: `${id}@example.invalid`, role: "ADMIN", sessionVersion: 0 }]));
+    const users = new Map(
+      ["a", "b"].map((id) => [id, { id, email: `${id}@example.invalid`, role: "ADMIN", sessionVersion: 0 }]),
+    );
     const slow = () => new Promise((r) => setTimeout(r, 10));
     const prisma = await db();
     Object.assign(prisma.auditLog, { create: async () => ({}) });
@@ -235,7 +252,10 @@ for (const method of ["PATCH", "DELETE"]) {
         await slow();
         return Object.assign(users.get(where.id)!, { role: data.role });
       },
-      delete: ({ where }: { where: { id: string } }) => () => users.delete(where.id),
+      delete:
+        ({ where }: { where: { id: string } }) =>
+        () =>
+          users.delete(where.id),
     });
     Object.assign(prisma, {
       $transaction: async (steps: Array<(() => void) | undefined>) => {
@@ -259,7 +279,12 @@ for (const method of ["PATCH", "DELETE"]) {
 
 test("viewers see an alert rule's filter without label values", async () => {
   const { alertRuleForRole, HIDDEN_VALUE } = await import("../../src/lib/redact");
-  const rule = { containerFilter: JSON.stringify({ names: ["web"], labels: { "traefik.auth": "x:y", "com.docker.compose.project": "shop" } }) };
+  const rule = {
+    containerFilter: JSON.stringify({
+      names: ["web"],
+      labels: { "traefik.auth": "x:y", "com.docker.compose.project": "shop" },
+    }),
+  };
   assert.equal(alertRuleForRole(rule, "ADMIN"), rule);
   assert.deepEqual(JSON.parse(alertRuleForRole(rule, "VIEWER").containerFilter), {
     names: ["web"],
@@ -287,7 +312,14 @@ test("cAdvisor: redirects are not followed and errors do not carry the URL or up
   });
   const { getCadvisorService } = await import("../../src/services/cadvisor");
   const list = async (baseUrl: string) => {
-    const host: HostConfig = { id: "r", name: "r", provider: "CADVISOR_ONLY", nodeLabel: "r", cadvisorUrl: baseUrl, cadvisor: { baseUrl } };
+    const host: HostConfig = {
+      id: "r",
+      name: "r",
+      provider: "CADVISOR_ONLY",
+      nodeLabel: "r",
+      cadvisorUrl: baseUrl,
+      cadvisor: { baseUrl },
+    };
     return getCadvisorService(host)!.listContainers(host);
   };
   await assert.rejects(list(upstream));
@@ -327,7 +359,10 @@ test("Docker events: an endless line is dropped and stored attributes are bounde
   stream.emit("data", event("too-long", "z".repeat(400_000)));
   stream.emit("data", event("last", "v"));
   await until(() => saved.length >= 2);
-  assert.deepEqual(saved.map((r) => r.containerId), ["ok", "last"]);
+  assert.deepEqual(
+    saved.map((r) => r.containerId),
+    ["ok", "last"],
+  );
   assert.ok(saved[0].attributes!.length < 1200);
   hub.stop();
 });
@@ -368,11 +403,21 @@ esac
 `;
     fs.writeFileSync(path.join(bin, "docker"), docker, { mode: 0o755 });
     for (const name of ["gh", "curl"]) fs.writeFileSync(path.join(bin, name), "#!/bin/sh\necho ok\n", { mode: 0o755 });
-    const r = spawnSync("bash", [script, tag], { cwd: dir, encoding: "utf8", env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir } });
+    const r = spawnSync("bash", [script, tag], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { PATH: `${bin}:${process.env.PATH}`, HOME: dir },
+    });
     const calls = fs.existsSync(path.join(dir, "calls")) ? fs.readFileSync(path.join(dir, "calls"), "utf8") : "";
     const backupDir = path.join(dir, "backups", "containeryard");
     const backups = fs.existsSync(backupDir) ? fs.readdirSync(backupDir).map((f) => path.join(backupDir, f)) : [];
-    return { status: r.status, out: r.stdout + r.stderr, started: calls.includes(" up -d"), pulled: calls.includes("pull "), backups };
+    return {
+      status: r.status,
+      out: r.stdout + r.stderr,
+      started: calls.includes(" up -d"),
+      pulled: calls.includes("pull "),
+      backups,
+    };
   }
 
   test("the backup holds everything that is committed, also what a plain file copy misses", () => {
@@ -382,7 +427,9 @@ esac
       db: (file) => {
         // the app has the database open and its last write is still in the side file
         open = new DatabaseSync(file);
-        open.exec('pragma journal_mode=wal; create table "User" (id); create table t (x); insert into t values (1), (2), (3)');
+        open.exec(
+          'pragma journal_mode=wal; create table "User" (id); create table t (x); insert into t values (1), (2), (3)',
+        );
       },
     });
     open!.close();
@@ -390,7 +437,10 @@ esac
     assert.equal(r.started, true);
     assert.equal(r.backups.length, 1);
     assert.equal(fs.statSync(r.backups[0]).mode & 0o777, 0o600, "holds password hashes: owner only");
-    assert.deepEqual({ ...new DatabaseSync(r.backups[0], { readOnly: true }).prepare("select count(*) as n from t").get() }, { n: 3 });
+    assert.deepEqual(
+      { ...new DatabaseSync(r.backups[0], { readOnly: true }).prepare("select count(*) as n from t").get() },
+      { n: 3 },
+    );
   });
 
   test("no good backup, no deploy: a damaged or missing database stops it before the container changes", () => {
@@ -425,7 +475,12 @@ esac
     const refused = deploy("7.0.0", { running: "6.2.5", env: "CY_SKIP_DB_PUSH=1\n" });
     assert.equal(refused.status, 1);
     assert.equal(refused.started, false);
-    for (const [from, to] of [["6.2.5", "7.0.0"], ["7.0.1", "7.0.0"], ["6.9.0", "6.10.0"], ["", "7.0.0"]]) {
+    for (const [from, to] of [
+      ["6.2.5", "7.0.0"],
+      ["7.0.1", "7.0.0"],
+      ["6.9.0", "6.10.0"],
+      ["", "7.0.0"],
+    ]) {
       const r = deploy(to, { running: from });
       assert.equal(r.status, 0, `${from} -> ${to}: ${r.out}`);
       assert.equal(r.started, true);

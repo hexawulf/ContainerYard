@@ -13,6 +13,12 @@ test("dockerIdFromCadvisorPath handles cgroup v1, v2 and bare IDs", () => {
 });
 
 test("dozzleContainerLink builds /container/<short id> without hash routing", () => {
-  assert.equal(dozzleContainerLink("https://dozzle.example.org/", `/docker/${ID}`), "https://dozzle.example.org/container/f7297094409f");
-  assert.equal(dozzleContainerLink("https://dozzle.example.org", "/system.slice/sshd.service"), "https://dozzle.example.org");
+  assert.equal(
+    dozzleContainerLink("https://dozzle.example.org/", `/docker/${ID}`),
+    "https://dozzle.example.org/container/f7297094409f",
+  );
+  assert.equal(
+    dozzleContainerLink("https://dozzle.example.org", "/system.slice/sshd.service"),
+    "https://dozzle.example.org",
+  );
 });

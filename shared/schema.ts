@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 // Container Action
-export const containerActionSchema = z.enum(['start', 'stop', 'restart', 'pause', 'unpause', 'remove']);
+export const containerActionSchema = z.enum(["start", "stop", "restart", "pause", "unpause", "remove"]);
 export type ContainerAction = z.infer<typeof containerActionSchema>;
 
 // ==================== Prisma-backed Domain Schemas ====================
@@ -66,11 +66,12 @@ export function alertRuleProblem(rule: { conditionType: string; operator: string
   const { conditionType, operator, threshold } = rule;
   if (!OPERATORS.includes(operator)) return `Unknown operator: ${operator}`;
   if (["cpu_percent", "memory_percent", "restart_count"].includes(conditionType)) {
-    if (operator === "contains") return "This condition compares numbers, so \"contains\" does not fit";
+    if (operator === "contains") return 'This condition compares numbers, so "contains" does not fit';
     if (threshold.trim() === "" || !Number.isFinite(Number(threshold))) return "The threshold must be a number";
   }
   const states = STATES[conditionType];
-  if (states && ![...STATE_OPERATORS, "contains"].includes(operator)) return "A state can only be compared with ==, != or contains";
+  if (states && ![...STATE_OPERATORS, "contains"].includes(operator))
+    return "A state can only be compared with ==, != or contains";
   if (states && STATE_OPERATORS.includes(operator) && !states.includes(threshold)) {
     return `The threshold must be one of: ${states.join(", ")}`;
   }
@@ -156,10 +157,12 @@ export interface AlertRule {
 export const IMAGE_CLEANUP_MAX = 100;
 
 /** The exact image ids to remove: full ids only, never a name, a tag or a prefix. */
-export const imageCleanupSchema = z.object({
-  ids: z
-    .array(z.string().regex(/^sha256:[a-f0-9]{64}$/, "Invalid image id"))
-    .min(1)
-    .max(IMAGE_CLEANUP_MAX)
-    .refine((ids) => new Set(ids).size === ids.length, "Duplicate image id"),
-}).strict();
+export const imageCleanupSchema = z
+  .object({
+    ids: z
+      .array(z.string().regex(/^sha256:[a-f0-9]{64}$/, "Invalid image id"))
+      .min(1)
+      .max(IMAGE_CLEANUP_MAX)
+      .refine((ids) => new Set(ids).size === ids.length, "Duplicate image id"),
+  })
+  .strict();

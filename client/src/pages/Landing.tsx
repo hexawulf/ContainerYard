@@ -9,7 +9,12 @@ const SAMPLE_LOGS = [
   { ts: "07:14:02.104", level: "INFO", cls: "log-info", msg: "container=api-gateway status=healthy latency_ms=4.2" },
   { ts: "07:14:02.418", level: "INFO", cls: "log-info", msg: "container=worker-queue job=sync_metrics duration_ms=19" },
   { ts: "07:14:03.009", level: "WARN", cls: "log-warn", msg: "container=redis-cache memory_pct=82.4 threshold=80" },
-  { ts: "07:14:03.512", level: "DEBUG", cls: "log-debug", msg: "container=traefik route=/api/hosts/edge-01/containers 200" },
+  {
+    ts: "07:14:03.512",
+    level: "DEBUG",
+    cls: "log-debug",
+    msg: "container=traefik route=/api/hosts/edge-01/containers 200",
+  },
   { ts: "07:14:04.110", level: "ERROR", cls: "log-error", msg: "container=billing-svc upstream_timeout retry=1/3" },
 ];
 
@@ -30,7 +35,8 @@ const LandingPage: React.FC = () => {
                 A self-hosted container management platform
               </h1>
               <p className="mt-4 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">
-                Deploy, manage, and monitor your containerized applications with a calm, high-signal interface built around real-time log streaming and host telemetry.
+                Deploy, manage, and monitor your containerized applications with a calm, high-signal interface built
+                around real-time log streaming and host telemetry.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <a href="/demo">
@@ -81,7 +87,8 @@ const LandingPage: React.FC = () => {
               Everything you need to inspect and debug your fleet
             </p>
             <p className="mt-3 text-base leading-7 text-muted-foreground">
-              ContainerYard provides a fast, read-first interface for multi-host container monitoring, structured log search, and metric correlation.
+              ContainerYard provides a fast, read-first interface for multi-host container monitoring, structured log
+              search, and metric correlation.
             </p>
           </div>
 
@@ -96,7 +103,8 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Inspect container state, Compose stacks, port bindings, networks, and mounts across multiple Docker and cAdvisor hosts.
+                Inspect container state, Compose stacks, port bindings, networks, and mounts across multiple Docker and
+                cAdvisor hosts.
               </CardContent>
             </Card>
 
@@ -124,7 +132,8 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Click any CPU, memory, or network spike on the live timeline to jump straight to that exact moment in the container logs.
+                Click any CPU, memory, or network spike on the live timeline to jump straight to that exact moment in
+                the container logs.
               </CardContent>
             </Card>
 
@@ -138,7 +147,8 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Read whitelisted host logs (Nginx, PM2, container stdout, remote agents) safely from the browser with instant client and server grep.
+                Read whitelisted host logs (Nginx, PM2, container stdout, remote agents) safely from the browser with
+                instant client and server grep.
               </CardContent>
             </Card>
 
@@ -152,7 +162,8 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                Session authentication, CSRF protection on all mutations, role-based access control, and a hardened container: read-only root filesystem, dropped capabilities, no new privileges.
+                Session authentication, CSRF protection on all mutations, role-based access control, and a hardened
+                container: read-only root filesystem, dropped capabilities, no new privileges.
               </CardContent>
             </Card>
 
@@ -166,7 +177,8 @@ const LandingPage: React.FC = () => {
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-sm leading-6 text-muted-foreground">
-                ContainerYard is open source and built for self-hosted homelabs and edge nodes—lightweight, fast, and customizable.
+                ContainerYard is open source and built for self-hosted homelabs and edge nodes—lightweight, fast, and
+                customizable.
               </CardContent>
             </Card>
           </div>

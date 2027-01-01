@@ -154,7 +154,11 @@ describe("CY-23: alert changes are audited", () => {
 
   test("channel config secrets never reach the audit log", async () => {
     const before = audits.length;
-    await call("/channels", "POST", "VIEWER", { name: "x", type: "webhook", config: '{"url":"https://h.example/secret-xyz"}' });
+    await call("/channels", "POST", "VIEWER", {
+      name: "x",
+      type: "webhook",
+      config: '{"url":"https://h.example/secret-xyz"}',
+    });
     await new Promise((r) => setTimeout(r, 20));
     assert.ok(!JSON.stringify(audits.slice(before)).includes("secret-xyz"));
   });

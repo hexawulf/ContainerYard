@@ -1,10 +1,4 @@
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { hostLabel } from "@/lib/hostSelection";
 import type { HostSummary } from "@shared/monitoring";
@@ -28,8 +22,7 @@ export function HostSwitcher({
   className = "space-y-2",
   label = "Host",
 }: HostSwitcherProps) {
-  const hasValidSelection =
-    Boolean(selectedHostId) && hosts.some((host) => host.id === selectedHostId);
+  const hasValidSelection = Boolean(selectedHostId) && hosts.some((host) => host.id === selectedHostId);
 
   return (
     <div className={className}>
@@ -43,7 +36,7 @@ export function HostSwitcher({
           <SelectValue placeholder={isLoading ? "Loading hosts…" : "Select host"} />
         </SelectTrigger>
         <SelectContent>
-           {hosts.map((host) => (
+          {hosts.map((host) => (
             <SelectItem key={host.id} value={host.id}>
               {hostLabel(host)}
             </SelectItem>

@@ -9,22 +9,9 @@ import { openOrDownloadApiUrl } from "@/lib/api";
 import { useAuth } from "@/components/AuthGate";
 import { ActionConfirmDialog } from "@/components/ActionConfirmDialog";
 import { errorMessage } from "./ContainerActions";
-import { 
-  Server, 
-  Play, 
-  Square, 
-  RotateCw, 
-  ChevronDown, 
-  ChevronRight,
-  Layers,
-  Logs
-} from "lucide-react";
+import { Server, Play, Square, RotateCw, ChevronDown, ChevronRight, Layers, Logs } from "lucide-react";
 import type { ContainerSummary, HostSummary, StackSummary } from "@shared/monitoring";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 
@@ -85,16 +72,34 @@ function ContainerRow({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <Server className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="text-sm font-medium truncate" title={container.name}>{container.name}</span>
+          <span className="text-sm font-medium truncate" title={container.name}>
+            {container.name}
+          </span>
           <StatusPill {...stateStatus} className="shrink-0" />
         </div>
-        <p className="text-xs text-muted-foreground mt-1 truncate" title={container.image}>{container.image}</p>
+        <p className="text-xs text-muted-foreground mt-1 truncate" title={container.image}>
+          {container.image}
+        </p>
       </div>
       <div className="flex items-center gap-1 shrink-0 self-end sm:self-auto">
-        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onLogsClick(); }}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            onLogsClick();
+          }}
+        >
           Logs
         </Button>
-        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); onInspectClick(); }}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={(e) => {
+            e.stopPropagation();
+            onInspectClick();
+          }}
+        >
           Inspect
         </Button>
       </div>
@@ -128,7 +133,11 @@ function StackCard({
 
   const bulkActionMutation = useMutation({
     mutationFn: async ({ action }: { action: "start" | "stop" | "restart" }) => {
-      const response = await apiRequest("POST", `/api/hosts/${hostId}/stacks/${encodeURIComponent(stack.name)}/action`, { action });
+      const response = await apiRequest(
+        "POST",
+        `/api/hosts/${hostId}/stacks/${encodeURIComponent(stack.name)}/action`,
+        { action },
+      );
       return response.json();
     },
     onSuccess: (data: { success?: boolean; message?: string }, { action }) => {
@@ -189,7 +198,12 @@ function StackCard({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <CollapsibleTrigger asChild>
-                <Button variant="ghost" size="sm" className="p-0 h-6 w-6 shrink-0" aria-label={isOpen ? `Collapse ${stack.name}` : `Expand ${stack.name}`}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="p-0 h-6 w-6 shrink-0"
+                  aria-label={isOpen ? `Collapse ${stack.name}` : `Expand ${stack.name}`}
+                >
                   {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                 </Button>
               </CollapsibleTrigger>
@@ -198,35 +212,30 @@ function StackCard({
               <HealthBadge status={stack.healthStatus} />
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <Button 
-                variant="outline" 
-                size="sm" 
-                title="View stack logs"
-                onClick={viewStackLogs}
-              >
+              <Button variant="outline" size="sm" title="View stack logs" onClick={viewStackLogs}>
                 <Logs className="h-4 w-4" />
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 title="Start all"
                 onClick={() => handleBulkAction("start")}
                 disabled={bulkActionMutation.isPending || !canAct}
               >
                 <Play className="h-4 w-4" />
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 title="Stop all"
                 onClick={() => handleBulkAction("stop")}
                 disabled={bulkActionMutation.isPending || !canAct}
               >
                 <Square className="h-4 w-4" />
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="outline"
+                size="sm"
                 title="Restart all"
                 onClick={() => handleBulkAction("restart")}
                 disabled={bulkActionMutation.isPending || !canAct}
@@ -238,9 +247,7 @@ function StackCard({
           <div className="flex flex-wrap gap-4 text-sm text-muted-foreground mt-2">
             <span>{stack.containerCount} containers</span>
             <span className="text-status-running font-medium">{stack.runningCount} running</span>
-            {stack.stoppedCount > 0 && (
-              <span className="text-muted-foreground">{stack.stoppedCount} stopped</span>
-            )}
+            {stack.stoppedCount > 0 && <span className="text-muted-foreground">{stack.stoppedCount} stopped</span>}
             {stack.restartingCount > 0 && (
               <span className="text-status-warning font-medium">{stack.restartingCount} restarting</span>
             )}

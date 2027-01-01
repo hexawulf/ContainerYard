@@ -48,8 +48,7 @@ const BUDGETS = {
 };
 
 const raw = (file) => fs.statSync(path.join(distDir, file)).size;
-const gzip = (file) =>
-  zlib.gzipSync(fs.readFileSync(path.join(distDir, file)), { level: 9 }).length;
+const gzip = (file) => zlib.gzipSync(fs.readFileSync(path.join(distDir, file)), { level: 9 }).length;
 
 /** Transitive static-import closure of a manifest key (dynamic imports excluded). */
 function closure(key, seen = new Set()) {
@@ -147,9 +146,26 @@ const demoInApp = [
 const demoGzip = demoOnly.reduce((n, f) => n + gzip(f), 0);
 
 const metrics = [
-  { name: "entry chunk raw JS (demo may add at most 2 kB over the 476.5 kB 7.0 entry)", value: raw(indexFile), budget: 478.5 * KB, unit: "kB" },
-  { name: "demo-only chunks gzip (everything the demo entry loads that the normal entry does not)", value: demoGzip, budget: 25 * KB, unit: "kB", note: demoOnly.join(", ") },
-  { name: "demo chunks reachable from the normal app entry", value: demoInApp.length, budget: 0, unit: "count", note: demoInApp.join(", ") || "none (normal pages load no demo chunk)" },
+  {
+    name: "entry chunk raw JS (demo may add at most 2 kB over the 476.5 kB 7.0 entry)",
+    value: raw(indexFile),
+    budget: 478.5 * KB,
+    unit: "kB",
+  },
+  {
+    name: "demo-only chunks gzip (everything the demo entry loads that the normal entry does not)",
+    value: demoGzip,
+    budget: 25 * KB,
+    unit: "kB",
+    note: demoOnly.join(", "),
+  },
+  {
+    name: "demo chunks reachable from the normal app entry",
+    value: demoInApp.length,
+    budget: 0,
+    unit: "count",
+    note: demoInApp.join(", ") || "none (normal pages load no demo chunk)",
+  },
   { name: "initial raw JS", value: sumRaw(initial), budget: BUDGETS.initialRaw, unit: "kB" },
   { name: "dashboard open raw JS", value: sumRaw(dashboardOpen), budget: BUDGETS.dashboardOpenRaw, unit: "kB" },
   { name: "index chunk gzip", value: gzip(indexFile), budget: BUDGETS.indexGzip, unit: "kB" },

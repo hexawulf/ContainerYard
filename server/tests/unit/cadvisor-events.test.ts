@@ -18,7 +18,12 @@ const event = (event_type: string, container_name: string, event_data: unknown =
   JSON.stringify({ container_name, timestamp: "2026-12-20T05:25:00.196165476Z", event_type, event_data });
 const created = (name: string) => event("containerCreation", name);
 const deleted = (name: string) => event("containerDeletion", name, { container_deletion: { exit_code: -1 } });
-const spec = (name: string, alias: string) => ({ name, aliases: [alias], spec: { image: `example/${alias}:1` }, stats: [] });
+const spec = (name: string, alias: string) => ({
+  name,
+  aliases: [alias],
+  spec: { image: `example/${alias}:1` },
+  stats: [],
+});
 
 /** A cAdvisor with containers that a test can change, and an event stream it can write to. */
 async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
@@ -40,7 +45,10 @@ async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
   const url = await listen((req, res) => {
     const at = new URL(req.url ?? "", "http://x");
     fake.asked.push(req.url ?? "");
-    const json = (body: unknown) => (res.writeHead(200, { "content-type": "application/json" }), res.end(JSON.stringify(body)));
+    const json = (body: unknown) => (
+      res.writeHead(200, { "content-type": "application/json" }),
+      res.end(JSON.stringify(body))
+    );
     if (at.pathname === "/api/v1.3/events") {
       if (at.searchParams.get("stream") === "true") return fake.events(req, res);
       return json([]);
@@ -57,16 +65,32 @@ async function fakeCadvisor(containers: Array<ReturnType<typeof spec>> = []) {
     }
     res.writeHead(500).end();
   });
-  fake.host = { id: `edge-${Math.random()}`, name: "Edge", provider: "CADVISOR_ONLY", nodeLabel: "edge", cadvisorUrl: url };
+  fake.host = {
+    id: `edge-${Math.random()}`,
+    name: "Edge",
+    provider: "CADVISOR_ONLY",
+    nodeLabel: "edge",
+    cadvisorUrl: url,
+  };
   return fake;
 }
 
-type Line = { receivedAt: number; Type: string; Action: string; Actor: { ID: string; Attributes: Record<string, string> } };
+type Line = {
+  receivedAt: number;
+  Type: string;
+  Action: string;
+  Actor: { ID: string; Attributes: Record<string, string> };
+};
 async function read(fake: Awaited<ReturnType<typeof fakeCadvisor>>, timing?: Parameters<typeof openCadvisorEvents>[1]) {
   const stream = await openCadvisorEvents(fake.host, timing);
   const got: Line[] = [];
   let closed = false;
-  stream.on("data", (chunk) => String(chunk).split("\n").filter(Boolean).forEach((l) => got.push(JSON.parse(l) as Line)));
+  stream.on("data", (chunk) =>
+    String(chunk)
+      .split("\n")
+      .filter(Boolean)
+      .forEach((l) => got.push(JSON.parse(l) as Line)),
+  );
   stream.on("close", () => (closed = true));
   return { stream, got, isClosed: () => closed, seen: () => got.map((l) => `${l.Action} ${l.Actor.Attributes.name}`) };
 }
@@ -81,14 +105,29 @@ describe("cAdvisor event stream", () => {
     assert.deepEqual(seen(), ["start web", "stop web", "stop db"]);
     const { receivedAt, ...first } = got[0];
     assert.ok(Math.abs(Date.now() - receivedAt) < 5000);
-    assert.deepEqual(first, { Type: "container", Action: "start", Actor: { ID: WEB, Attributes: { name: "web", image: "example/web:1" } } });
+    assert.deepEqual(first, {
+      Type: "container",
+      Action: "start",
+      Actor: { ID: WEB, Attributes: { name: "web", image: "example/web:1" } },
+    });
     stream.destroy?.();
   });
 
   test("system services, parts of containers and unreadable lines are no events", async () => {
     const cad = await fakeCadvisor([spec(WEB, "web")]);
     const { got, seen, stream } = await read(cad);
-    cad.send(created("/system.slice/upnpd.service"), deleted("/docker"), created(`${WEB}/init.scope`), created(`/../x${WEB}`), "not json", "null", "[]", '{"event_type":"containerCreation"}', '{"container_name":5,"event_type":"containerDeletion"}', event("somethingNew", WEB));
+    cad.send(
+      created("/system.slice/upnpd.service"),
+      deleted("/docker"),
+      created(`${WEB}/init.scope`),
+      created(`/../x${WEB}`),
+      "not json",
+      "null",
+      "[]",
+      '{"event_type":"containerCreation"}',
+      '{"container_name":5,"event_type":"containerDeletion"}',
+      event("somethingNew", WEB),
+    );
     const line = deleted(WEB);
     cad.streams[0].write(line.slice(0, 40));
     await new Promise((r) => setTimeout(r, 20));
@@ -126,7 +165,10 @@ describe("cAdvisor event stream", () => {
     setTimeout(() => cad.containers.push(...ids.flatMap((id, i) => (i % 3 === 0 ? [] : [spec(id, `n${i}`)]))), 60);
     await until(() => got.length === 40, "all events");
     assert.ok(Date.now() - began < 1500, `took ${Date.now() - began} ms`);
-    assert.deepEqual(seen(), ids.flatMap((_, i) => (i % 3 === 0 ? ["start cccccccccccc", "stop cccccccccccc"] : [`start n${i}`])));
+    assert.deepEqual(
+      seen(),
+      ids.flatMap((_, i) => (i % 3 === 0 ? ["start cccccccccccc", "stop cccccccccccc"] : [`start n${i}`])),
+    );
     stream.destroy?.();
   });
 
@@ -207,7 +249,10 @@ describe("cAdvisor event stream", () => {
     const cad = await fakeCadvisor();
     cad.events = (_req, res) => void res.writeHead(503).end();
     await assert.rejects(openCadvisorEvents(cad.host), (e) => !(e instanceof EventsUnsupported));
-    await assert.rejects(openCadvisorEvents({ ...cad.host, cadvisorUrl: "http://127.0.0.1:1" }), (e) => !(e instanceof EventsUnsupported));
+    await assert.rejects(
+      openCadvisorEvents({ ...cad.host, cadvisorUrl: "http://127.0.0.1:1" }),
+      (e) => !(e instanceof EventsUnsupported),
+    );
   });
 
   test("a server that never answers is given up", async () => {
@@ -252,7 +297,13 @@ describe("events hub with a cAdvisor host", () => {
     // cAdvisor gives a container that starts again the time of its creation, days ago here.
     cad.send(deleted(WEB), created(WEB));
     await until(() => h.saved.length === 2, "two rows");
-    assert.deepEqual(h.saved.map((r) => [r.action, r.containerId, r.containerName]), [["stop", WEB, "web"], ["start", WEB, "web"]]);
+    assert.deepEqual(
+      h.saved.map((r) => [r.action, r.containerId, r.containerName]),
+      [
+        ["stop", WEB, "web"],
+        ["start", WEB, "web"],
+      ],
+    );
     assert.ok(h.saved.every((r) => r.createdAt.getTime() >= before));
     // Rules about restarts never saw these hosts. That does not change with this.
     assert.deepEqual(h.restarts, []);
@@ -263,7 +314,13 @@ describe("events hub with a cAdvisor host", () => {
   });
 
   test("a host that is down is tried again more and more slowly, with one line in the log", async () => {
-    const h = hubFor({ id: "down", name: "Down", provider: "CADVISOR_ONLY", nodeLabel: "down", cadvisorUrl: "http://127.0.0.1:1" });
+    const h = hubFor({
+      id: "down",
+      name: "Down",
+      provider: "CADVISOR_ONLY",
+      nodeLabel: "down",
+      cadvisorUrl: "http://127.0.0.1:1",
+    });
     const lines: string[] = [];
     const write = (...a: unknown[]) => lines.push(a.join(" "));
     await withPatched(console, { log: write, warn: write, error: write }, async () => {
@@ -273,7 +330,10 @@ describe("events hub with a cAdvisor host", () => {
         h.scheduled[i - 1].fn();
       }
     });
-    assert.deepEqual(h.scheduled.slice(0, 7).map((s) => s.ms), [1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+    assert.deepEqual(
+      h.scheduled.slice(0, 7).map((s) => s.ms),
+      [1000, 2000, 4000, 8000, 16000, 30000, 30000],
+    );
     assert.equal(lines.filter((l) => l.includes("down")).length, 1);
     assert.equal(h.hub.canReport("down"), true, "it may come back");
     h.hub.stop();
@@ -288,7 +348,10 @@ describe("events hub with a cAdvisor host", () => {
       await until(() => h.scheduled.length === i, `try ${i}`);
       h.scheduled[i - 1].fn();
     }
-    assert.deepEqual(h.scheduled.slice(0, 4).map((s) => s.ms), [1000, 2000, 4000, 8000]);
+    assert.deepEqual(
+      h.scheduled.slice(0, 4).map((s) => s.ms),
+      [1000, 2000, 4000, 8000],
+    );
     h.hub.stop();
   });
 
@@ -342,7 +405,9 @@ test("a live stream ends when the host turns out to have no events, so the brows
   let tell: ((notice: HubNotice) => void) | undefined;
   const subscribe = (_host: string, listener: typeof tell) => ((tell = listener), () => undefined);
   await withPatched(dockerEventsHub, { canReport: () => true, subscribe, isConnected: () => false }, async () => {
-    const res = await fetch(`${await listen(app)}/api/hosts/local/events/stream`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${await listen(app)}/api/hosts/local/events/stream`, {
+      signal: AbortSignal.timeout(3000),
+    });
     await until(() => tell !== undefined, "the subscription");
     tell?.({ type: "unsupported" });
     assert.match(await res.text(), /"connected":false/);
@@ -358,7 +423,10 @@ test("the routes answer 400 for a host that refuses to send events", async () =>
   await withPatched(dockerEventsHub, { canReport: () => false }, async () => {
     for (const at of [url, `${url}/stream`]) {
       const res = await fetch(at);
-      assert.deepEqual([res.status, await res.json()], [400, { error: 'Host "local" does not report container events' }]);
+      assert.deepEqual(
+        [res.status, await res.json()],
+        [400, { error: 'Host "local" does not report container events' }],
+      );
     }
   });
 });

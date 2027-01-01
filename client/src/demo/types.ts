@@ -6,16 +6,7 @@ import type { HostSummary, NormalizedPort, NormalizedNetwork } from "@shared/mon
 
 export type Clock = () => number;
 
-type LogKind =
-  | "web"
-  | "api"
-  | "worker"
-  | "db"
-  | "cache"
-  | "migrate"
-  | "grafana"
-  | "prometheus"
-  | "generic";
+type LogKind = "web" | "api" | "worker" | "db" | "cache" | "migrate" | "grafana" | "prometheus" | "generic";
 
 export interface DemoContainer {
   id: string;

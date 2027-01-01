@@ -26,7 +26,8 @@ if (process.env.CY_USE_ENV_ADMIN === "1") {
 
 const BASE = (process.env.CY_BASE_URL ?? "http://127.0.0.1:5008").replace(/\/+$/, "");
 const EMAIL = process.env.CY_TEST_EMAIL ?? (process.env.CY_USE_ENV_ADMIN === "1" ? process.env.ADMIN_EMAIL : undefined);
-const PASSWORD = process.env.CY_TEST_PASSWORD ?? (process.env.CY_USE_ENV_ADMIN === "1" ? process.env.ADMIN_PASSWORD : undefined);
+const PASSWORD =
+  process.env.CY_TEST_PASSWORD ?? (process.env.CY_USE_ENV_ADMIN === "1" ? process.env.ADMIN_PASSWORD : undefined);
 const HOST = process.env.CY_TEST_HOST ?? "local";
 const CONTAINER = process.env.CY_TEST_CONTAINER;
 const ALLOW_ACTIONS = process.env.CY_TEST_ALLOW_ACTIONS === "1" && !!CONTAINER?.startsWith("cy-test");
@@ -62,8 +63,18 @@ async function startReceiver(): Promise<Receiver> {
       "require('http').createServer((req,res)=>{let b='';req.on('data',c=>b+=c);req.on('end',()=>{" +
       "console.log('HIT '+req.url+' '+JSON.stringify(b));res.writeHead(200).end('ok');});}).listen(8080,'0.0.0.0');";
     execFileSync("docker", [
-      "run", "-d", "--rm", "--name", name, "--network", RECEIVER_NETWORK,
-      "--entrypoint", "node", RECEIVER_IMAGE, "-e", script,
+      "run",
+      "-d",
+      "--rm",
+      "--name",
+      name,
+      "--network",
+      RECEIVER_NETWORK,
+      "--entrypoint",
+      "node",
+      RECEIVER_IMAGE,
+      "-e",
+      script,
     ]);
     // Give the receiver a moment to bind.
     await new Promise((r) => setTimeout(r, 1500));
@@ -109,7 +120,8 @@ async function startReceiver(): Promise<Receiver> {
   };
 }
 const skipContainer = skipAll || (!CONTAINER ? "set CY_TEST_CONTAINER" : false);
-const skipActions = skipContainer || (!ALLOW_ACTIONS ? "set CY_TEST_ALLOW_ACTIONS=1 and use a cy-test* container" : false);
+const skipActions =
+  skipContainer || (!ALLOW_ACTIONS ? "set CY_TEST_ALLOW_ACTIONS=1 and use a cy-test* container" : false);
 
 /** Minimal cookie-jar client. Secure cookies over plain http need X-Forwarded-Proto. */
 class Client {
@@ -119,7 +131,13 @@ class Client {
   async req(path: string, init: RequestInit & { json?: unknown } = {}) {
     const headers = new Headers(init.headers);
     headers.set("X-Forwarded-Proto", "https");
-    if (this.cookies.size) headers.set("Cookie", Array.from(this.cookies).map(([k, v]) => `${k}=${v}`).join("; "));
+    if (this.cookies.size)
+      headers.set(
+        "Cookie",
+        Array.from(this.cookies)
+          .map(([k, v]) => `${k}=${v}`)
+          .join("; "),
+      );
     let body = init.body;
     if (init.json !== undefined) {
       headers.set("Content-Type", "application/json");
@@ -153,7 +171,10 @@ before(async () => {
   assert.equal(res.status, 200, "login failed: check CY_TEST_EMAIL / CY_TEST_PASSWORD");
   await admin.refreshCsrf(); // the session is regenerated on login
   if (CONTAINER) {
-    const list = (await (await admin.req(`/api/hosts/${HOST}/containers`)).json()) as Array<{ id: string; name: string }>;
+    const list = (await (await admin.req(`/api/hosts/${HOST}/containers`)).json()) as Array<{
+      id: string;
+      name: string;
+    }>;
     containerId = list.find((c) => c.name === CONTAINER)?.id ?? "";
   }
 });
@@ -189,7 +210,16 @@ test("CSRF: mutating request without a token is rejected", { skip: skipAll }, as
 
 test("protected routes need a session", { skip: skipAll }, async () => {
   const anon = new Client();
-  for (const p of ["/api/hosts", `/api/hosts/${HOST}/containers`, "/api/bookmarks", "/api/saved-searches", "/api/audit", `/api/hosts/${HOST}/logs`, `/api/hosts/${HOST}/disk`, `/api/hosts/${HOST}/images/dangling`]) {
+  for (const p of [
+    "/api/hosts",
+    `/api/hosts/${HOST}/containers`,
+    "/api/bookmarks",
+    "/api/saved-searches",
+    "/api/audit",
+    `/api/hosts/${HOST}/logs`,
+    `/api/hosts/${HOST}/disk`,
+    `/api/hosts/${HOST}/images/dangling`,
+  ]) {
     assert.equal((await anon.req(p)).status, 401, p);
   }
 });
@@ -268,7 +298,9 @@ test("container live log stream (SSE)", { skip: skipContainer }, async () => {
 });
 
 test("log download (ADMIN)", { skip: skipContainer }, async () => {
-  const res = await admin.req(`/api/logs/download?scope=container&hostId=${HOST}&containerId=${containerId}&tail=50&since=3600`);
+  const res = await admin.req(
+    `/api/logs/download?scope=container&hostId=${HOST}&containerId=${containerId}&tail=50&since=3600`,
+  );
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-disposition") ?? "", /attachment/);
 });
@@ -276,7 +308,9 @@ test("log download (ADMIN)", { skip: skipContainer }, async () => {
 // ---------- host logs ----------
 
 test("host logs list, snapshot and follow", { skip: skipAll }, async () => {
-  const list = (await (await admin.req(`/api/hosts/${HOST}/logs`)).json()) as { logs: Array<{ name: string; exists: boolean }> };
+  const list = (await (await admin.req(`/api/hosts/${HOST}/logs`)).json()) as {
+    logs: Array<{ name: string; exists: boolean }>;
+  };
   const readable = list.logs.find((l) => l.exists);
   if (!readable) return; // non-local host: nothing to read
   const snap = await admin.req(`/api/hosts/${HOST}/logs/${readable.name}?tail=5`);
@@ -290,7 +324,11 @@ test("host logs list, snapshot and follow", { skip: skipAll }, async () => {
 // ---------- bookmarks / saved searches / audit ----------
 
 test("bookmarks CRUD", { skip: skipAll }, async () => {
-  const created = await admin.mutate("/api/bookmarks", "POST", { containerId: "it-test", timestamp: new Date().toISOString(), note: "integration" });
+  const created = await admin.mutate("/api/bookmarks", "POST", {
+    containerId: "it-test",
+    timestamp: new Date().toISOString(),
+    note: "integration",
+  });
   assert.equal(created.status, 201);
   const { id } = (await created.json()) as { id: number };
   const list = (await (await admin.req("/api/bookmarks?containerId=it-test")).json()) as Array<{ id: number }>;
@@ -314,217 +352,244 @@ test("audit log is readable by ADMIN", { skip: skipAll }, async () => {
 
 // Read-only, or refused before Docker is asked: this server uses the Docker of the
 // machine it runs on. The removal itself is tested in unit/disk-route.test.ts.
-test("disk usage and the dangling image preview answer; a clean-up needs full image ids", { skip: skipContainer }, async () => {
-  const usage = (await (await admin.req(`/api/hosts/${HOST}/disk`)).json()) as Record<string, { total: number; size: number; reclaimable: number }>;
-  assert.deepEqual(Object.keys(usage), ["images", "containers", "volumes", "buildCache"]);
-  assert.ok(usage.images.total > 0 && usage.images.size > 0);
-  assert.ok(usage.containers.total > 0);
-  for (const entry of Object.values(usage)) assert.ok(entry.reclaimable <= entry.size);
+test(
+  "disk usage and the dangling image preview answer; a clean-up needs full image ids",
+  { skip: skipContainer },
+  async () => {
+    const usage = (await (await admin.req(`/api/hosts/${HOST}/disk`)).json()) as Record<
+      string,
+      { total: number; size: number; reclaimable: number }
+    >;
+    assert.deepEqual(Object.keys(usage), ["images", "containers", "volumes", "buildCache"]);
+    assert.ok(usage.images.total > 0 && usage.images.size > 0);
+    assert.ok(usage.containers.total > 0);
+    for (const entry of Object.values(usage)) assert.ok(entry.reclaimable <= entry.size);
 
-  const preview = (await (await admin.req(`/api/hosts/${HOST}/images/dangling`)).json()) as { total: number; images: Array<{ id: string }> };
-  assert.equal(preview.images.length, Math.min(preview.total, 100));
-  for (const image of preview.images) assert.match(image.id, /^sha256:[a-f0-9]{64}$/);
+    const preview = (await (await admin.req(`/api/hosts/${HOST}/images/dangling`)).json()) as {
+      total: number;
+      images: Array<{ id: string }>;
+    };
+    assert.equal(preview.images.length, Math.min(preview.total, 100));
+    for (const image of preview.images) assert.match(image.id, /^sha256:[a-f0-9]{64}$/);
 
-  for (const ids of [undefined, [], ["busybox:latest"], ["sha256:abc"]]) {
-    assert.equal((await admin.mutate(`/api/hosts/${HOST}/images/cleanup`, "POST", { ids })).status, 400);
-  }
-});
+    for (const ids of [undefined, [], ["busybox:latest"], ["sha256:abc"]]) {
+      assert.equal((await admin.mutate(`/api/hosts/${HOST}/images/cleanup`, "POST", { ids })).status, 400);
+    }
+  },
+);
 
 // ---------- user admin, password change & session revocation ----------
 
-test("user lifecycle: create viewer, RBAC, password change + session revocation, role change, reset, guards, delete & audit", { skip: skipAll }, async () => {
-  const testEmail = "cy-test-viewer@example.invalid";
-  const initialPassword = "CyTestInitial_Pass_01!";
-  const updatedPassword = "CyTestUpdated_Pass_02!";
-  const resetPassword = "CyTestReset_Pass_03!";
-  let createdUserId = "";
+test(
+  "user lifecycle: create viewer, RBAC, password change + session revocation, role change, reset, guards, delete & audit",
+  { skip: skipAll },
+  async () => {
+    const testEmail = "cy-test-viewer@example.invalid";
+    const initialPassword = "CyTestInitial_Pass_01!";
+    const updatedPassword = "CyTestUpdated_Pass_02!";
+    const resetPassword = "CyTestReset_Pass_03!";
+    let createdUserId = "";
 
-  // Clean up any leftover test user from an interrupted run before starting
-  const initialUsers = (await (await admin.req("/api/users")).json()) as Array<{ id: string; email: string }>;
-  const leftover = initialUsers.find((u) => u.email === testEmail);
-  if (leftover) {
-    await admin.mutate(`/api/users/${leftover.id}`, "DELETE");
-  }
+    // Clean up any leftover test user from an interrupted run before starting
+    const initialUsers = (await (await admin.req("/api/users")).json()) as Array<{ id: string; email: string }>;
+    const leftover = initialUsers.find((u) => u.email === testEmail);
+    if (leftover) {
+      await admin.mutate(`/api/users/${leftover.id}`, "DELETE");
+    }
 
-  try {
-    // 1. Admin creates a cy-test VIEWER (and verify no password/totpSecret in response)
-    const createRes = await admin.mutate("/api/users", "POST", {
-      email: testEmail,
-      role: "VIEWER",
-      password: initialPassword,
-    });
-    assert.equal(createRes.status, 201);
-    const createdUser = (await createRes.json()) as Record<string, unknown>;
-    assert.equal(createdUser.email, testEmail);
-    assert.equal(createdUser.role, "VIEWER");
-    assert.equal("password" in createdUser, false, "password hash must never be returned");
-    assert.equal("totpSecret" in createdUser, false, "totpSecret must never be returned");
-    createdUserId = String(createdUser.id);
-
-    // Duplicate email -> 409
-    const dupRes = await admin.mutate("/api/users", "POST", {
-      email: testEmail,
-      role: "VIEWER",
-      password: initialPassword,
-    });
-    assert.equal(dupRes.status, 409);
-
-    // 2. Log in as VIEWER in two separate cookie jars (two active sessions)
-    const viewerSessionA = new Client();
-    await viewerSessionA.refreshCsrf();
-    assert.equal(
-      (await viewerSessionA.mutate("/api/auth/login", "POST", { email: testEmail, password: initialPassword })).status,
-      200,
-    );
-    await viewerSessionA.refreshCsrf();
-
-    const viewerSessionB = new Client();
-    await viewerSessionB.refreshCsrf();
-    assert.equal(
-      (await viewerSessionB.mutate("/api/auth/login", "POST", { email: testEmail, password: initialPassword })).status,
-      200,
-    );
-    await viewerSessionB.refreshCsrf();
-
-    // Create a bookmark & saved search as VIEWER so we can verify cascade delete later
-    assert.equal(
-      (await viewerSessionA.mutate("/api/bookmarks", "POST", {
-        containerId: "cy-test-container",
-        timestamp: new Date().toISOString(),
-        note: "viewer-bookmark",
-      })).status,
-      201,
-    );
-    assert.equal(
-      (await viewerSessionA.mutate("/api/saved-searches", "POST", {
-        name: "viewer-search",
-        query: "level:error",
-      })).status,
-      201,
-    );
-
-    // 3. VIEWER gets 403 on /api/users
-    assert.equal((await viewerSessionA.req("/api/users")).status, 403);
-    assert.equal(
-      (await viewerSessionA.mutate("/api/users", "POST", {
-        email: "another@example.invalid",
+    try {
+      // 1. Admin creates a cy-test VIEWER (and verify no password/totpSecret in response)
+      const createRes = await admin.mutate("/api/users", "POST", {
+        email: testEmail,
         role: "VIEWER",
         password: initialPassword,
-      })).status,
-      403,
-    );
+      });
+      assert.equal(createRes.status, 201);
+      const createdUser = (await createRes.json()) as Record<string, unknown>;
+      assert.equal(createdUser.email, testEmail);
+      assert.equal(createdUser.role, "VIEWER");
+      assert.equal("password" in createdUser, false, "password hash must never be returned");
+      assert.equal("totpSecret" in createdUser, false, "totpSecret must never be returned");
+      createdUserId = String(createdUser.id);
 
-    // 4. VIEWER changes own password: wrong current = 401, short = 400, same = 400, >72B = 400, ok = 200
-    assert.equal(
-      (await viewerSessionA.mutate("/api/auth/change-password", "POST", {
-        currentPassword: "WrongCurrentPassword_99!",
-        newPassword: updatedPassword,
-      })).status,
-      401,
-    );
-    assert.equal(
-      (await viewerSessionA.mutate("/api/auth/change-password", "POST", {
-        currentPassword: initialPassword,
-        newPassword: "short",
-      })).status,
-      400,
-    );
-    assert.equal(
-      (await viewerSessionA.mutate("/api/auth/change-password", "POST", {
-        currentPassword: initialPassword,
-        newPassword: initialPassword,
-      })).status,
-      400,
-    );
-    assert.equal(
-      (await viewerSessionA.mutate("/api/auth/change-password", "POST", {
-        currentPassword: initialPassword,
-        newPassword: "🐳".repeat(19), // 76 UTF-8 bytes
-      })).status,
-      400,
-    );
+      // Duplicate email -> 409
+      const dupRes = await admin.mutate("/api/users", "POST", {
+        email: testEmail,
+        role: "VIEWER",
+        password: initialPassword,
+      });
+      assert.equal(dupRes.status, 409);
 
-    const changeOk = await viewerSessionA.mutate("/api/auth/change-password", "POST", {
-      currentPassword: initialPassword,
-      newPassword: updatedPassword,
-    });
-    assert.equal(changeOk.status, 200);
-    await viewerSessionA.refreshCsrf();
-
-    // Old session in second cookie jar (viewerSessionB) is now revoked (401)
-    assert.equal((await viewerSessionB.req("/api/auth/me")).status, 401);
-    assert.equal((await viewerSessionB.req("/api/bookmarks")).status, 401);
-
-    // Caller's own session (viewerSessionA) remains authenticated (200)
-    assert.equal((await viewerSessionA.req("/api/auth/me")).status, 200);
-    assert.equal((await viewerSessionA.req("/api/bookmarks")).status, 200);
-
-    // 5. Admin promotes VIEWER -> ADMIN and demotes ADMIN -> VIEWER (bumps sessionVersion)
-    const promoteRes = await admin.mutate(`/api/users/${createdUserId}`, "PATCH", { role: "ADMIN" });
-    assert.equal(promoteRes.status, 200);
-    assert.equal(((await promoteRes.json()) as { role: string }).role, "ADMIN");
-
-    // Role change bumped sessionVersion, so viewerSessionA is revoked (401)
-    assert.equal((await viewerSessionA.req("/api/auth/me")).status, 401);
-
-    const demoteRes = await admin.mutate(`/api/users/${createdUserId}`, "PATCH", { role: "VIEWER" });
-    assert.equal(demoteRes.status, 200);
-    assert.equal(((await demoteRes.json()) as { role: string }).role, "VIEWER");
-
-    // 6. Admin resets password for test user
-    const resetRes = await admin.mutate(`/api/users/${createdUserId}/reset-password`, "POST", {
-      newPassword: resetPassword,
-    });
-    assert.equal(resetRes.status, 200);
-
-    // Test user can log in with the reset password
-    const viewerSessionC = new Client();
-    await viewerSessionC.refreshCsrf();
-    assert.equal(
-      (await viewerSessionC.mutate("/api/auth/login", "POST", { email: testEmail, password: resetPassword })).status,
-      200,
-    );
-
-    // 7. Self-delete & self-demote guards (403) and last-admin guards
-    const adminMe = (await (await admin.req("/api/auth/me")).json()) as { user: { id: string; email: string } };
-    assert.equal((await admin.mutate(`/api/users/${adminMe.user.id}`, "DELETE")).status, 403);
-    assert.equal(
-      (await admin.mutate(`/api/users/${adminMe.user.id}`, "PATCH", { role: "VIEWER" })).status,
-      403,
-    );
-
-    // 8. Delete test user cleans up user + bookmarks + saved searches
-    const delRes = await admin.mutate(`/api/users/${createdUserId}`, "DELETE");
-    assert.equal(delRes.status, 200);
-    createdUserId = "";
-
-    // Revoked session after delete returns 401
-    assert.equal((await viewerSessionC.req("/api/auth/me")).status, 401);
-
-    // 9. Verify audit log entries for all mutations
-    const auditRes = await admin.req("/api/audit?limit=50");
-    assert.equal(auditRes.status, 200);
-    const { entries } = (await auditRes.json()) as {
-      entries: Array<{ action: string; outcome: string; target: string | null }>;
-    };
-    for (const expectedAction of [
-      "auth.password_change",
-      "user.create",
-      "user.role_change",
-      "user.password_reset",
-      "user.delete",
-    ]) {
-      assert.ok(
-        entries.some((e) => e.action === expectedAction && e.target === testEmail),
-        `missing audit entry for ${expectedAction} on ${testEmail}`,
+      // 2. Log in as VIEWER in two separate cookie jars (two active sessions)
+      const viewerSessionA = new Client();
+      await viewerSessionA.refreshCsrf();
+      assert.equal(
+        (await viewerSessionA.mutate("/api/auth/login", "POST", { email: testEmail, password: initialPassword }))
+          .status,
+        200,
       );
+      await viewerSessionA.refreshCsrf();
+
+      const viewerSessionB = new Client();
+      await viewerSessionB.refreshCsrf();
+      assert.equal(
+        (await viewerSessionB.mutate("/api/auth/login", "POST", { email: testEmail, password: initialPassword }))
+          .status,
+        200,
+      );
+      await viewerSessionB.refreshCsrf();
+
+      // Create a bookmark & saved search as VIEWER so we can verify cascade delete later
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/bookmarks", "POST", {
+            containerId: "cy-test-container",
+            timestamp: new Date().toISOString(),
+            note: "viewer-bookmark",
+          })
+        ).status,
+        201,
+      );
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/saved-searches", "POST", {
+            name: "viewer-search",
+            query: "level:error",
+          })
+        ).status,
+        201,
+      );
+
+      // 3. VIEWER gets 403 on /api/users
+      assert.equal((await viewerSessionA.req("/api/users")).status, 403);
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/users", "POST", {
+            email: "another@example.invalid",
+            role: "VIEWER",
+            password: initialPassword,
+          })
+        ).status,
+        403,
+      );
+
+      // 4. VIEWER changes own password: wrong current = 401, short = 400, same = 400, >72B = 400, ok = 200
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/auth/change-password", "POST", {
+            currentPassword: "WrongCurrentPassword_99!",
+            newPassword: updatedPassword,
+          })
+        ).status,
+        401,
+      );
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/auth/change-password", "POST", {
+            currentPassword: initialPassword,
+            newPassword: "short",
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/auth/change-password", "POST", {
+            currentPassword: initialPassword,
+            newPassword: initialPassword,
+          })
+        ).status,
+        400,
+      );
+      assert.equal(
+        (
+          await viewerSessionA.mutate("/api/auth/change-password", "POST", {
+            currentPassword: initialPassword,
+            newPassword: "🐳".repeat(19), // 76 UTF-8 bytes
+          })
+        ).status,
+        400,
+      );
+
+      const changeOk = await viewerSessionA.mutate("/api/auth/change-password", "POST", {
+        currentPassword: initialPassword,
+        newPassword: updatedPassword,
+      });
+      assert.equal(changeOk.status, 200);
+      await viewerSessionA.refreshCsrf();
+
+      // Old session in second cookie jar (viewerSessionB) is now revoked (401)
+      assert.equal((await viewerSessionB.req("/api/auth/me")).status, 401);
+      assert.equal((await viewerSessionB.req("/api/bookmarks")).status, 401);
+
+      // Caller's own session (viewerSessionA) remains authenticated (200)
+      assert.equal((await viewerSessionA.req("/api/auth/me")).status, 200);
+      assert.equal((await viewerSessionA.req("/api/bookmarks")).status, 200);
+
+      // 5. Admin promotes VIEWER -> ADMIN and demotes ADMIN -> VIEWER (bumps sessionVersion)
+      const promoteRes = await admin.mutate(`/api/users/${createdUserId}`, "PATCH", { role: "ADMIN" });
+      assert.equal(promoteRes.status, 200);
+      assert.equal(((await promoteRes.json()) as { role: string }).role, "ADMIN");
+
+      // Role change bumped sessionVersion, so viewerSessionA is revoked (401)
+      assert.equal((await viewerSessionA.req("/api/auth/me")).status, 401);
+
+      const demoteRes = await admin.mutate(`/api/users/${createdUserId}`, "PATCH", { role: "VIEWER" });
+      assert.equal(demoteRes.status, 200);
+      assert.equal(((await demoteRes.json()) as { role: string }).role, "VIEWER");
+
+      // 6. Admin resets password for test user
+      const resetRes = await admin.mutate(`/api/users/${createdUserId}/reset-password`, "POST", {
+        newPassword: resetPassword,
+      });
+      assert.equal(resetRes.status, 200);
+
+      // Test user can log in with the reset password
+      const viewerSessionC = new Client();
+      await viewerSessionC.refreshCsrf();
+      assert.equal(
+        (await viewerSessionC.mutate("/api/auth/login", "POST", { email: testEmail, password: resetPassword })).status,
+        200,
+      );
+
+      // 7. Self-delete & self-demote guards (403) and last-admin guards
+      const adminMe = (await (await admin.req("/api/auth/me")).json()) as { user: { id: string; email: string } };
+      assert.equal((await admin.mutate(`/api/users/${adminMe.user.id}`, "DELETE")).status, 403);
+      assert.equal((await admin.mutate(`/api/users/${adminMe.user.id}`, "PATCH", { role: "VIEWER" })).status, 403);
+
+      // 8. Delete test user cleans up user + bookmarks + saved searches
+      const delRes = await admin.mutate(`/api/users/${createdUserId}`, "DELETE");
+      assert.equal(delRes.status, 200);
+      createdUserId = "";
+
+      // Revoked session after delete returns 401
+      assert.equal((await viewerSessionC.req("/api/auth/me")).status, 401);
+
+      // 9. Verify audit log entries for all mutations
+      const auditRes = await admin.req("/api/audit?limit=50");
+      assert.equal(auditRes.status, 200);
+      const { entries } = (await auditRes.json()) as {
+        entries: Array<{ action: string; outcome: string; target: string | null }>;
+      };
+      for (const expectedAction of [
+        "auth.password_change",
+        "user.create",
+        "user.role_change",
+        "user.password_reset",
+        "user.delete",
+      ]) {
+        assert.ok(
+          entries.some((e) => e.action === expectedAction && e.target === testEmail),
+          `missing audit entry for ${expectedAction} on ${testEmail}`,
+        );
+      }
+    } finally {
+      if (createdUserId) {
+        await admin.mutate(`/api/users/${createdUserId}`, "DELETE");
+      }
     }
-  } finally {
-    if (createdUserId) {
-      await admin.mutate(`/api/users/${createdUserId}`, "DELETE");
-    }
-  }
-});
+  },
+);
 
 // ---------- Prisma-backed alerts & historical metrics (SQLite) ----------
 
@@ -752,51 +817,55 @@ test("B4: GET events returns the documented array shape", { skip: skipAll }, asy
   }
 });
 
-test("B4: start and stop events reach the stream within 3s of the action", { skip: skipActions, timeout: 30_000 }, async (t) => {
-  assert.ok(containerId, "CY_TEST_CONTAINER must exist in the container list");
-  const frames = new SseFrames(await admin.req(`/api/hosts/${HOST}/events/stream`));
-  try {
-    // Give the stream a moment to subscribe before acting.
-    await new Promise((r) => setTimeout(r, 500));
+test(
+  "B4: start and stop events reach the stream within 3s of the action",
+  { skip: skipActions, timeout: 30_000 },
+  async (t) => {
+    assert.ok(containerId, "CY_TEST_CONTAINER must exist in the container list");
+    const frames = new SseFrames(await admin.req(`/api/hosts/${HOST}/events/stream`));
+    try {
+      // Give the stream a moment to subscribe before acting.
+      await new Promise((r) => setTimeout(r, 500));
 
-    const act = async (action: string) => {
-      const started = Date.now();
-      const res = await admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
-      assert.equal(res.status, 200, `action ${action} failed`);
-      return Date.now() - started;
-    };
+      const act = async (action: string) => {
+        const started = Date.now();
+        const res = await admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
+        assert.equal(res.status, 200, `action ${action} failed`);
+        return Date.now() - started;
+      };
 
-    // Ensure a known running state first: starting an already-running
-    // container is a noop and emits no event (the lifecycle test above leaves
-    // it running).
-    await act("start");
-    frames.clear();
+      // Ensure a known running state first: starting an already-running
+      // container is a noop and emits no event (the lifecycle test above leaves
+      // it running).
+      await act("start");
+      frames.clear();
 
-    // Stop waits out Docker's grace period inside the action response, so the
-    // delivery budget is measured from the response; the action duration is
-    // recorded next to it.
-    const stopActionMs = await act("stop");
-    const stopEvent = await frames.next(
-      (e) => e.containerId === containerId && ["stop", "die", "kill"].includes(e.action),
-      3_000,
-    );
-    assert.ok(stopEvent, "no stop event within 3s of the action response");
-    t.diagnostic(`stop: action ${stopActionMs}ms (includes Docker grace period), event ${stopEvent.action}`);
+      // Stop waits out Docker's grace period inside the action response, so the
+      // delivery budget is measured from the response; the action duration is
+      // recorded next to it.
+      const stopActionMs = await act("stop");
+      const stopEvent = await frames.next(
+        (e) => e.containerId === containerId && ["stop", "die", "kill"].includes(e.action),
+        3_000,
+      );
+      assert.ok(stopEvent, "no stop event within 3s of the action response");
+      t.diagnostic(`stop: action ${stopActionMs}ms (includes Docker grace period), event ${stopEvent.action}`);
 
-    // Start is fast (no grace period): the strict request-to-event budget.
-    // The queue is cleared first so only the new event can satisfy it.
-    frames.clear();
-    const startedAt = Date.now();
-    const startActionMs = await act("start");
-    const startEvent = await frames.next((e) => e.containerId === containerId && e.action === "start", 3_000);
-    assert.ok(startEvent, "no start event within 3s of the action");
-    const startTotalMs = Date.now() - startedAt;
-    t.diagnostic(`start: action ${startActionMs}ms, request-to-event ${startTotalMs}ms`);
-    assert.ok(startTotalMs < 3_000, `start event took ${startTotalMs}ms from the request`);
-  } finally {
-    await frames.close();
-  }
-});
+      // Start is fast (no grace period): the strict request-to-event budget.
+      // The queue is cleared first so only the new event can satisfy it.
+      frames.clear();
+      const startedAt = Date.now();
+      const startActionMs = await act("start");
+      const startEvent = await frames.next((e) => e.containerId === containerId && e.action === "start", 3_000);
+      assert.ok(startEvent, "no start event within 3s of the action");
+      const startTotalMs = Date.now() - startedAt;
+      t.diagnostic(`start: action ${startActionMs}ms, request-to-event ${startTotalMs}ms`);
+      assert.ok(startTotalMs < 3_000, `start event took ${startTotalMs}ms from the request`);
+    } finally {
+      await frames.close();
+    }
+  },
+);
 
 // ---------- B5: alerts (F1 + rest of D12) ----------
 
@@ -877,86 +946,93 @@ test("B5: an ntfy channel test delivery reaches a local receiver", { skip: skipA
   }
 });
 
-test("B5: a rule fires once and resolves once against a local receiver", { skip: skipAll || skipActions, timeout: 240_000 }, async () => {
-  // The Accept condition: a local receiver gets exactly one "firing" and one
-  // "resolved". The worker checks every 30s, so this waits through up to
-  // three cycles per phase.
-  if (!CONTAINER || !containerId) return;
-  const receiver = await startReceiver();
+test(
+  "B5: a rule fires once and resolves once against a local receiver",
+  { skip: skipAll || skipActions, timeout: 240_000 },
+  async () => {
+    // The Accept condition: a local receiver gets exactly one "firing" and one
+    // "resolved". The worker checks every 30s, so this waits through up to
+    // three cycles per phase.
+    if (!CONTAINER || !containerId) return;
+    const receiver = await startReceiver();
 
-  const containerName = CONTAINER;
-  let channelId = 0;
-  let ruleId = 0;
-  const act = (action: string) =>
-    admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
+    const containerName = CONTAINER;
+    let channelId = 0;
+    let ruleId = 0;
+    const act = (action: string) =>
+      admin.mutate(`/api/hosts/${HOST}/containers/${containerId}/actions`, "POST", { action });
 
-  const waitForHits = async (n: number, timeoutMs: number) => {
-    const deadline = Date.now() + timeoutMs;
-    let hits: ReceiverHit[] = [];
-    while (Date.now() < deadline) {
-      hits = await receiver.readHits();
-      if (hits.length >= n) return hits;
-      await new Promise((r) => setTimeout(r, 500));
+    const waitForHits = async (n: number, timeoutMs: number) => {
+      const deadline = Date.now() + timeoutMs;
+      let hits: ReceiverHit[] = [];
+      while (Date.now() < deadline) {
+        hits = await receiver.readHits();
+        if (hits.length >= n) return hits;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return hits;
+    };
+
+    try {
+      // Known running state first (starting a running container emits nothing).
+      await act("start");
+      await new Promise((r) => setTimeout(r, 2_000));
+
+      const chRes = await admin.mutate("/api/alerts/channels", "POST", {
+        name: "ci-fire-channel",
+        type: "webhook",
+        config: JSON.stringify({ url: receiver.sendUrl("/hook") }),
+      });
+      assert.equal(chRes.status, 201);
+      channelId = ((await chRes.json()) as { id: number }).id;
+
+      const ruleRes = await admin.mutate("/api/alerts/rules", "POST", {
+        name: "ci-fire-once",
+        conditionType: "container_status",
+        operator: "==",
+        threshold: "exited",
+        containerFilter: JSON.stringify({ names: [containerName] }),
+        channelId,
+      });
+      assert.equal(ruleRes.status, 201);
+      ruleId = ((await ruleRes.json()) as { id: number }).id;
+
+      // Stop the container: within three worker cycles the rule fires once.
+      const stopRes = await act("stop");
+      assert.equal(stopRes.status, 200);
+      const afterStop = await waitForHits(1, 100_000);
+      assert.ok(afterStop.length >= 1, "no firing notification within 100s of the stop");
+      assert.equal(afterStop.length, 1, `expected exactly one firing notification, got ${afterStop.length}`);
+      assert.match(afterStop[0].body, /Alert: ci-fire-once/);
+
+      // Start it again: the rule clears and exactly one resolved notice follows.
+      const startRes = await act("start");
+      assert.equal(startRes.status, 200);
+      const afterStart = await waitForHits(2, 100_000);
+      assert.ok(afterStart.length >= 2, "no resolved notification within 100s of the start");
+      // The tracker makes duplicates impossible; a short settle confirms it.
+      await new Promise((r) => setTimeout(r, 5_000));
+      const finalHits = await receiver.readHits();
+      assert.equal(finalHits.length, 2, `expected exactly one firing + one resolved, got ${finalHits.length}`);
+      assert.match(finalHits[1].body, /Resolved: ci-fire-once/);
+
+      // The history row is marked resolved.
+      const histRes = await admin.req("/api/alerts/history?limit=50");
+      const rows = (await histRes.json()) as Array<{ ruleId: number; resolvedAt: string | null }>;
+      const mine = rows.filter((r) => r.ruleId === ruleId);
+      assert.ok(mine.length >= 1, "history row for the rule");
+      assert.ok(
+        mine.every((r) => r.resolvedAt !== null),
+        "history row marked resolved",
+      );
+    } finally {
+      if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
+      if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
+      await act("start").catch(() => {});
+      await receiver.stop();
     }
-    return hits;
-  };
-
-  try {
-    // Known running state first (starting a running container emits nothing).
-    await act("start");
-    await new Promise((r) => setTimeout(r, 2_000));
-
-    const chRes = await admin.mutate("/api/alerts/channels", "POST", {
-      name: "ci-fire-channel",
-      type: "webhook",
-      config: JSON.stringify({ url: receiver.sendUrl("/hook") }),
-    });
-    assert.equal(chRes.status, 201);
-    channelId = ((await chRes.json()) as { id: number }).id;
-
-    const ruleRes = await admin.mutate("/api/alerts/rules", "POST", {
-      name: "ci-fire-once",
-      conditionType: "container_status",
-      operator: "==",
-      threshold: "exited",
-      containerFilter: JSON.stringify({ names: [containerName] }),
-      channelId,
-    });
-    assert.equal(ruleRes.status, 201);
-    ruleId = ((await ruleRes.json()) as { id: number }).id;
-
-    // Stop the container: within three worker cycles the rule fires once.
-    const stopRes = await act("stop");
-    assert.equal(stopRes.status, 200);
-    const afterStop = await waitForHits(1, 100_000);
-    assert.ok(afterStop.length >= 1, "no firing notification within 100s of the stop");
-    assert.equal(afterStop.length, 1, `expected exactly one firing notification, got ${afterStop.length}`);
-    assert.match(afterStop[0].body, /Alert: ci-fire-once/);
-
-    // Start it again: the rule clears and exactly one resolved notice follows.
-    const startRes = await act("start");
-    assert.equal(startRes.status, 200);
-    const afterStart = await waitForHits(2, 100_000);
-    assert.ok(afterStart.length >= 2, "no resolved notification within 100s of the start");
-    // The tracker makes duplicates impossible; a short settle confirms it.
-    await new Promise((r) => setTimeout(r, 5_000));
-    const finalHits = await receiver.readHits();
-    assert.equal(finalHits.length, 2, `expected exactly one firing + one resolved, got ${finalHits.length}`);
-    assert.match(finalHits[1].body, /Resolved: ci-fire-once/);
-
-    // The history row is marked resolved.
-    const histRes = await admin.req("/api/alerts/history?limit=50");
-    const rows = (await histRes.json()) as Array<{ ruleId: number; resolvedAt: string | null }>;
-    const mine = rows.filter((r) => r.ruleId === ruleId);
-    assert.ok(mine.length >= 1, "history row for the rule");
-    assert.ok(mine.every((r) => r.resolvedAt !== null), "history row marked resolved");
-  } finally {
-    if (ruleId) await admin.mutate(`/api/alerts/rules/${ruleId}`, "DELETE");
-    if (channelId) await admin.mutate(`/api/alerts/channels/${channelId}`, "DELETE");
-    await act("start").catch(() => {});
-    await receiver.stop();
-  }
-});
+  },
+);
 
 test("B4: the events stream ends when the session ends", { skip: skipAll, timeout: 40_000 }, async () => {
   // Runs last in this file: it logs out the shared admin session.

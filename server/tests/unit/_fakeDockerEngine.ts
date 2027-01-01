@@ -91,7 +91,12 @@ function listView(c: FakeContainer) {
     Image: c.image,
     ImageID: c.image,
     State: c.state,
-    Status: c.state === "running" ? "Up 5 minutes" : c.state === "paused" ? "Up 5 minutes (Paused)" : "Exited (0) 1 minute ago",
+    Status:
+      c.state === "running"
+        ? "Up 5 minutes"
+        : c.state === "paused"
+          ? "Up 5 minutes (Paused)"
+          : "Exited (0) 1 minute ago",
     Created: c.created ?? 1_700_000_000,
     Labels: c.labels ?? {},
     Ports: c.ports ?? [],
@@ -111,7 +116,10 @@ function inspectView(c: FakeContainer) {
   };
 }
 
-export async function startFakeDockerEngine(initial: FakeContainer[], initialImages: FakeImage[] = []): Promise<FakeEngine> {
+export async function startFakeDockerEngine(
+  initial: FakeContainer[],
+  initialImages: FakeImage[] = [],
+): Promise<FakeEngine> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-fake-docker-"));
   const socketPath = path.join(dir, "docker.sock");
   const containers = new Map(initial.map((c) => [c.id, { ...c }]));
@@ -140,14 +148,18 @@ export async function startFakeDockerEngine(initial: FakeContainer[], initialIma
       const filters = JSON.parse(url.searchParams.get("filters") ?? "{}") as { dangling?: string[] };
       const onlyDangling = filters.dangling?.[0] === "true";
       const list = Array.from(images.values()).filter((i) => !onlyDangling || !i.tags?.length);
-      return send(res, 200, list.map((i) => ({
-        Id: i.id,
-        RepoTags: i.tags ?? [],
-        Created: i.created ?? 1_700_000_000,
-        Size: i.size ?? 0,
-        SharedSize: url.searchParams.has("shared-size") ? (i.sharedSize ?? 0) : -1,
-        Containers: -1,
-      })));
+      return send(
+        res,
+        200,
+        list.map((i) => ({
+          Id: i.id,
+          RepoTags: i.tags ?? [],
+          Created: i.created ?? 1_700_000_000,
+          Size: i.size ?? 0,
+          SharedSize: url.searchParams.has("shared-size") ? (i.sharedSize ?? 0) : -1,
+          Containers: -1,
+        })),
+      );
     }
     const im = /^\/images\/(sha256:[a-f0-9]+)(\/json)?$/.exec(decodeURIComponent(p));
     if (im) {
@@ -157,7 +169,8 @@ export async function startFakeDockerEngine(initial: FakeContainer[], initialIma
       if (method === "DELETE" && !im[2]) {
         if (image.removeStatus) return send(res, image.removeStatus, { message: `conflict: ${image.id} is in use` });
         images.delete(image.id);
-        if (url.searchParams.get("noprune") !== "true" && url.searchParams.get("noprune") !== "1" && image.parentId) images.delete(image.parentId);
+        if (url.searchParams.get("noprune") !== "true" && url.searchParams.get("noprune") !== "1" && image.parentId)
+          images.delete(image.parentId);
         return send(res, 200, [{ Deleted: image.id }]);
       }
     }

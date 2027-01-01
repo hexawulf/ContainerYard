@@ -11,14 +11,21 @@ import process from "node:process";
 const { fetch } = globalThis;
 
 const [phase, file] = process.argv.slice(2);
-if (!["before", "after"].includes(phase) || !file) throw new Error("usage: check-persistence.mjs before|after <state file>");
+if (!["before", "after"].includes(phase) || !file)
+  throw new Error("usage: check-persistence.mjs before|after <state file>");
 const base = process.env.CY_BASE_URL ?? "http://127.0.0.1:5008";
 const state = phase === "after" ? JSON.parse(fs.readFileSync(file, "utf8")) : { cookies: {} };
 
 async function call(path, method = "GET", json) {
   // First: this request may bring the cookie that belongs to the token.
   const token = method === "GET" ? undefined : (await call("/api/auth/csrf")).csrfToken;
-  const headers = { "X-Forwarded-Proto": "https", "Content-Type": "application/json", Cookie: Object.entries(state.cookies).map((c) => c.join("=")).join("; ") };
+  const headers = {
+    "X-Forwarded-Proto": "https",
+    "Content-Type": "application/json",
+    Cookie: Object.entries(state.cookies)
+      .map((c) => c.join("="))
+      .join("; "),
+  };
   if (token) headers["x-csrf-token"] = token;
   const res = await fetch(base + path, { method, headers, body: json && JSON.stringify(json) });
   for (const cookie of res.headers.getSetCookie()) {
@@ -32,7 +39,9 @@ async function call(path, method = "GET", json) {
 const name = "persistence-check";
 if (phase === "before") {
   await call("/api/auth/login", "POST", { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
-  state.bookmark = (await call("/api/bookmarks", "POST", { containerId: name, timestamp: new Date().toISOString(), note: name })).id;
+  state.bookmark = (
+    await call("/api/bookmarks", "POST", { containerId: name, timestamp: new Date().toISOString(), note: name })
+  ).id;
   state.search = (await call("/api/saved-searches", "POST", { name, query: "level:error" })).id;
   fs.writeFileSync(file, JSON.stringify(state), { mode: 0o600 });
   console.log("stored a bookmark and a saved search");

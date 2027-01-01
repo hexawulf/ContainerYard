@@ -9,7 +9,12 @@ test("HttpError carries status and only the options that were given", () => {
   assert.equal(e.status, 404);
   assert.deepEqual(Object.keys(e).sort(), ["status"]);
 
-  const full = new HttpError("slow", 504, { code: "CADVISOR_TIMEOUT", hostId: "nas", originalError: "x", expose: true });
+  const full = new HttpError("slow", 504, {
+    code: "CADVISOR_TIMEOUT",
+    hostId: "nas",
+    originalError: "x",
+    expose: true,
+  });
   assert.deepEqual(
     { code: full.code, hostId: full.hostId, originalError: full.originalError, expose: full.expose },
     { code: "CADVISOR_TIMEOUT", hostId: "nas", originalError: "x", expose: true },

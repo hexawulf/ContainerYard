@@ -20,8 +20,7 @@ import {
   type LocalDockerTarget,
 } from "./types";
 
-export const LOCAL_HOST_ID =
-  process.env.HOSTLOGS_LOCAL_HOST || process.env.CY_LOCAL_HOST_ID || "local";
+export const LOCAL_HOST_ID = process.env.HOSTLOGS_LOCAL_HOST || process.env.CY_LOCAL_HOST_ID || "local";
 
 function getNginxLogDir(env: NodeJS.ProcessEnv = process.env): string {
   return env.HOSTLOG_NGINX_DIR ?? "/var/log/nginx";
@@ -140,10 +139,7 @@ export async function newestPm2LogAsync(
 }
 
 /** name -> absolute file path for a host ({} for hosts without local logs). */
-export function resolveHostLogs(
-  hostId: string,
-  env: NodeJS.ProcessEnv = process.env,
-): Record<string, string> {
+export function resolveHostLogs(hostId: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const localHostId = env.HOSTLOGS_LOCAL_HOST || env.CY_LOCAL_HOST_ID || LOCAL_HOST_ID;
   if (hostId !== localHostId) return {};
 
@@ -350,10 +346,7 @@ export function createLocalHostLogProvider(opts: LocalProviderOptions): HostLogP
     type: "local",
 
     async list(): Promise<HostLogListResult> {
-      const [fileMap, selfContainer] = await Promise.all([
-        resolveNamedLocalFiles(),
-        inspectSelfContainer(),
-      ]);
+      const [fileMap, selfContainer] = await Promise.all([resolveNamedLocalFiles(), inspectSelfContainer()]);
 
       const sources: HostLogSource[] = await Promise.all(
         Array.from(fileMap.entries()).map(async ([name, spec]): Promise<HostLogSource> => {

@@ -37,9 +37,7 @@ before(async () => {
   // The env module reads these at import time, so set them before importing the router.
   process.env.DOCKER_HOST = `unix://${engine.socketPath}`;
   process.env.CY_LOCAL_HOST_ID = "local";
-  process.env.CY_REMOTE_HOSTS = JSON.stringify([
-    { id: "nas", name: "NAS", cadvisorUrl: "http://192.0.2.10:8080" },
-  ]);
+  process.env.CY_REMOTE_HOSTS = JSON.stringify([{ id: "nas", name: "NAS", cadvisorUrl: "http://192.0.2.10:8080" }]);
 
   const { actionsRouter } = await import("../../src/routes/actions");
   const { prisma } = await import("../../src/db/client");
@@ -107,7 +105,12 @@ describe("who may act", () => {
     const r = await act("web", "stop", "VIEWER");
     assert.equal(r.status, 403);
     assert.deepEqual(
-      { action: lastAudit()?.action, outcome: lastAudit()?.outcome, target: lastAudit()?.target, user: lastAudit()?.userEmail },
+      {
+        action: lastAudit()?.action,
+        outcome: lastAudit()?.outcome,
+        target: lastAudit()?.target,
+        user: lastAudit()?.userEmail,
+      },
       { action: "container.stop", outcome: "denied", target: "web", user: "viewer@example.invalid" },
     );
     assert.equal(engine.containers.get(WEB)!.state, "running");
@@ -147,7 +150,12 @@ describe("actions (ADMIN)", () => {
     assert.deepEqual(r.body, { success: true, action: "stop", id: WEB, name: "web", state: "exited", noop: false });
     assert.equal(engine.containers.get(WEB)!.state, "exited");
     assert.deepEqual(
-      { outcome: lastAudit()?.outcome, detail: lastAudit()?.detail, host: lastAudit()?.hostId, user: lastAudit()?.userEmail },
+      {
+        outcome: lastAudit()?.outcome,
+        detail: lastAudit()?.detail,
+        host: lastAudit()?.hostId,
+        user: lastAudit()?.userEmail,
+      },
       { outcome: "success", detail: "state: exited", host: "local", user: "admin@example.invalid" },
     );
   });

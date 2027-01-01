@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-
 /**
  * B1 ui-foundation: WCAG 2.2 contrast over every token pair the design uses,
  * computed from the real tokens in client/src/index.css (:root = light,
@@ -146,7 +145,18 @@ for (const [themeName, map] of [
 test("contrast: the tokens the theme script and charts read still exist with their names", () => {
   // B1 rule: values may change, names may not — theme-init.js keys off the
   // .dark class and the charts read --chart-1..5.
-  for (const name of ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "background", "foreground", "card", "primary", "ring"]) {
+  for (const name of [
+    "chart-1",
+    "chart-2",
+    "chart-3",
+    "chart-4",
+    "chart-5",
+    "background",
+    "foreground",
+    "card",
+    "primary",
+    "ring",
+  ]) {
     assert.ok(light.has(name), `light --${name} missing`);
     assert.ok(dark.has(name), `dark --${name} missing`);
   }

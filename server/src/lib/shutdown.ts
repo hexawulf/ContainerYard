@@ -14,7 +14,9 @@ export async function saveBeforeExit(
   work: { alerts(limitMs: number): Promise<void>; metrics(): Promise<void> },
   { alertsMs = ALERTS_MS, metricsMs = METRICS_MS } = {},
 ): Promise<void> {
-  await work.alerts(alertsMs).catch((error) => log("Failed to send the waiting alerts during shutdown", "error", error));
+  await work
+    .alerts(alertsMs)
+    .catch((error) => log("Failed to send the waiting alerts during shutdown", "error", error));
   await withTimeout(work.metrics(), metricsMs, "Saving the metrics took too long").catch((error) =>
     log("Failed to flush metrics during shutdown", "error", error),
   );

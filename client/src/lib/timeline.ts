@@ -18,7 +18,10 @@ const MAX_GAP_MS = 120_000;
 
 /** Time from which two neighbouring samples are not joined: 2.5 times the usual distance. */
 export function gapLimit(times: number[], sampledByHost = false): number {
-  const steps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
+  const steps = times
+    .slice(1)
+    .map((t, i) => t - times[i])
+    .sort((a, b) => a - b);
   const median = steps.length ? steps[Math.floor((steps.length - 1) / 2)] : 0;
   return Math.min(MAX_GAP_MS, Math.max(sampledByHost ? MIN_GAP_CADVISOR_MS : MIN_GAP_MS, median * 2.5));
 }
@@ -106,8 +109,15 @@ export function ioRates(samples: ContainerStats[]): Record<(typeof IO_COUNTERS)[
   const [previous, latest] = [samples.at(-2), samples.at(-1)];
   const known = previous && latest && !previous.stopped && !latest.stopped;
   const rate = (key: (typeof IO_COUNTERS)[number]) =>
-    known ? counterRate({ ts: previous.timestamp, value: previous[key] }, { ts: latest.timestamp, value: latest[key] }) : null;
-  return { networkRx: rate("networkRx"), networkTx: rate("networkTx"), blockRead: rate("blockRead"), blockWrite: rate("blockWrite") };
+    known
+      ? counterRate({ ts: previous.timestamp, value: previous[key] }, { ts: latest.timestamp, value: latest[key] })
+      : null;
+  return {
+    networkRx: rate("networkRx"),
+    networkTx: rate("networkTx"),
+    blockRead: rate("blockRead"),
+    blockWrite: rate("blockWrite"),
+  };
 }
 
 /**

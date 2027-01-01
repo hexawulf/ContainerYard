@@ -97,9 +97,7 @@ class RestartTrackerService {
       { from: "restarting", to: "running" },
     ];
 
-    return restartPatterns.some(
-      (pattern) => pattern.from === previousState && pattern.to === currentState,
-    );
+    return restartPatterns.some((pattern) => pattern.from === previousState && pattern.to === currentState);
   }
 
   /**
@@ -133,12 +131,17 @@ class RestartTrackerService {
   /**
    * Get containers with recent restarts
    */
-  async getContainersWithRecentRestarts(hostId: string, minutes: number): Promise<Array<{
-    containerId: string;
-    containerName: string;
-    restartCount: number;
-    lastRestart: Date;
-  }>> {
+  async getContainersWithRecentRestarts(
+    hostId: string,
+    minutes: number,
+  ): Promise<
+    Array<{
+      containerId: string;
+      containerName: string;
+      restartCount: number;
+      lastRestart: Date;
+    }>
+  > {
     if (!prisma) return [];
     try {
       const cutoffTime = new Date(Date.now() - minutes * 60 * 1000);
@@ -150,12 +153,15 @@ class RestartTrackerService {
         orderBy: { createdAt: "asc" },
       });
 
-      const containerMap = new Map<string, {
-        containerId: string;
-        containerName: string;
-        restartCount: number;
-        lastRestart: Date;
-      }>();
+      const containerMap = new Map<
+        string,
+        {
+          containerId: string;
+          containerName: string;
+          restartCount: number;
+          lastRestart: Date;
+        }
+      >();
 
       for (const restart of restarts) {
         const key = restart.containerId;
@@ -176,8 +182,7 @@ class RestartTrackerService {
         }
       }
 
-      return Array.from(containerMap.values())
-        .sort((a, b) => b.restartCount - a.restartCount);
+      return Array.from(containerMap.values()).sort((a, b) => b.restartCount - a.restartCount);
     } catch (error) {
       log(`Failed to get containers with recent restarts for host ${hostId}`, "error", error);
       return [];

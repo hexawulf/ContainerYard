@@ -19,9 +19,7 @@ export default defineConfig(async () => {
       __APP_VERSION__: JSON.stringify(process.env.VISUAL_TEST_VERSION || pkg.version),
       __BUILD_DATE__: JSON.stringify(buildDate),
     },
-    plugins: [
-      react(),
-    ],
+    plugins: [react()],
     resolve: {
       alias: {
         "@": path.resolve(import.meta.dirname, "client", "src"),

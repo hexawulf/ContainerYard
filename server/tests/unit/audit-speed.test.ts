@@ -4,11 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { TtlCache } from "../../src/lib/ttlCache";
-import {
-  newestPm2LogAsync,
-  resolveHostLogsAsync,
-  isReadableAsync,
-} from "../../src/config/hostlogs";
+import { newestPm2LogAsync, resolveHostLogsAsync, isReadableAsync } from "../../src/config/hostlogs";
 
 describe("Speed & Performance Audit (PR 2)", () => {
   describe("TtlCache (CY-A11 / CY-A12)", () => {
@@ -24,9 +20,7 @@ describe("Speed & Performance Audit (PR 2)", () => {
       };
 
       // 10 concurrent misses -> 1 loader call
-      const results = await Promise.all(
-        Array.from({ length: 10 }, () => cache.get("k1", loader)),
-      );
+      const results = await Promise.all(Array.from({ length: 10 }, () => cache.get("k1", loader)));
       assert.equal(loads, 1);
       for (const r of results) assert.deepEqual(r, { n: 1 });
 

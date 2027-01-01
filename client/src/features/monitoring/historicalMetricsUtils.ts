@@ -29,11 +29,7 @@ export interface HistoricalChartPoint {
 
 const BYTES_PER_MB = 1024 * 1024;
 
-export function buildMetricsHistoryPath(
-  hostId: string,
-  containerId: string,
-  days: MetricsTimeRange,
-): string {
+export function buildMetricsHistoryPath(hostId: string, containerId: string, days: MetricsTimeRange): string {
   return `/api/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(containerId)}/metrics/history?days=${days}`;
 }
 

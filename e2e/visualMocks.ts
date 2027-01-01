@@ -18,23 +18,143 @@ const hex = (c: string) => c.repeat(64);
 export const HOST_ID = "local";
 
 const CONTAINERS = [
-  { key: "a", name: "web-frontend", image: "example/web:2.4.1", state: "running", health: "healthy", cpu: 4.2, mem: 128, port: 8080 },
-  { key: "b", name: "api-gateway", image: "example/api:1.9.0", state: "running", health: "healthy", cpu: 12.7, mem: 256, port: 3000 },
-  { key: "c", name: "worker-queue", image: "example/worker:3.1.2", state: "running", health: null, cpu: 31.4, mem: 512, port: null },
-  { key: "d", name: "redis-cache", image: "example/redis:7.2", state: "running", health: "healthy", cpu: 1.1, mem: 64, port: 6379 },
-  { key: "e", name: "postgres-db", image: "example/postgres:16.1", state: "running", health: "healthy", cpu: 6.8, mem: 768, port: 5432 },
-  { key: "f", name: "nginx-proxy", image: "example/nginx:1.25", state: "running", health: null, cpu: 0.6, mem: 32, port: 443 },
-  { key: "g", name: "metrics-agent", image: "example/agent:0.8.3", state: "running", health: null, cpu: 2.3, mem: 96, port: null },
-  { key: "h", name: "log-shipper", image: "example/shipper:1.2.0", state: "running", health: null, cpu: 3.9, mem: 48, port: null },
-  { key: "i", name: "backup-job", image: "example/backup:2.0.1", state: "exited", health: null, cpu: 0, mem: 0, port: null },
-  { key: "j", name: "cache-warmer", image: "example/warmer:1.0.0", state: "paused", health: null, cpu: 0, mem: 16, port: null },
-  { key: "k", name: "ml-trainer", image: "example/trainer:0.4.2", state: "restarting", health: "starting", cpu: 88.1, mem: 1024, port: null },
-  { key: "l", name: "old-batch", image: "example/batch:0.9.9", state: "exited", health: null, cpu: 0, mem: 0, port: null },
+  {
+    key: "a",
+    name: "web-frontend",
+    image: "example/web:2.4.1",
+    state: "running",
+    health: "healthy",
+    cpu: 4.2,
+    mem: 128,
+    port: 8080,
+  },
+  {
+    key: "b",
+    name: "api-gateway",
+    image: "example/api:1.9.0",
+    state: "running",
+    health: "healthy",
+    cpu: 12.7,
+    mem: 256,
+    port: 3000,
+  },
+  {
+    key: "c",
+    name: "worker-queue",
+    image: "example/worker:3.1.2",
+    state: "running",
+    health: null,
+    cpu: 31.4,
+    mem: 512,
+    port: null,
+  },
+  {
+    key: "d",
+    name: "redis-cache",
+    image: "example/redis:7.2",
+    state: "running",
+    health: "healthy",
+    cpu: 1.1,
+    mem: 64,
+    port: 6379,
+  },
+  {
+    key: "e",
+    name: "postgres-db",
+    image: "example/postgres:16.1",
+    state: "running",
+    health: "healthy",
+    cpu: 6.8,
+    mem: 768,
+    port: 5432,
+  },
+  {
+    key: "f",
+    name: "nginx-proxy",
+    image: "example/nginx:1.25",
+    state: "running",
+    health: null,
+    cpu: 0.6,
+    mem: 32,
+    port: 443,
+  },
+  {
+    key: "g",
+    name: "metrics-agent",
+    image: "example/agent:0.8.3",
+    state: "running",
+    health: null,
+    cpu: 2.3,
+    mem: 96,
+    port: null,
+  },
+  {
+    key: "h",
+    name: "log-shipper",
+    image: "example/shipper:1.2.0",
+    state: "running",
+    health: null,
+    cpu: 3.9,
+    mem: 48,
+    port: null,
+  },
+  {
+    key: "i",
+    name: "backup-job",
+    image: "example/backup:2.0.1",
+    state: "exited",
+    health: null,
+    cpu: 0,
+    mem: 0,
+    port: null,
+  },
+  {
+    key: "j",
+    name: "cache-warmer",
+    image: "example/warmer:1.0.0",
+    state: "paused",
+    health: null,
+    cpu: 0,
+    mem: 16,
+    port: null,
+  },
+  {
+    key: "k",
+    name: "ml-trainer",
+    image: "example/trainer:0.4.2",
+    state: "restarting",
+    health: "starting",
+    cpu: 88.1,
+    mem: 1024,
+    port: null,
+  },
+  {
+    key: "l",
+    name: "old-batch",
+    image: "example/batch:0.9.9",
+    state: "exited",
+    health: null,
+    cpu: 0,
+    mem: 0,
+    port: null,
+  },
 ];
 /** Only used when a test asks for more containers than the reference images show. */
-const EXTRA = { key: "0", name: "search-index", image: `example/search@sha256:${hex("9")}`, state: "running", health: null, cpu: 5.5, mem: 384, port: 9200 };
+const EXTRA = {
+  key: "0",
+  name: "search-index",
+  image: `example/search@sha256:${hex("9")}`,
+  state: "running",
+  health: null,
+  cpu: 5.5,
+  mem: 384,
+  port: 9200,
+};
 
-type MockContainer = Omit<(typeof CONTAINERS)[number], "health" | "port"> & { health: string | null; port: number | null };
+type MockContainer = Omit<(typeof CONTAINERS)[number], "health" | "port"> & {
+  health: string | null;
+  port: number | null;
+};
 
 export interface MockEvent {
   id: number;
@@ -65,7 +185,12 @@ function containerSummary(c: MockContainer, index: number, provider: "DOCKER" | 
   if (provider === "CADVISOR_ONLY") {
     return {
       ...containerSummary({ ...c, state: "running" }, index, "DOCKER"),
-      provider, status: "running", startedAt: null, networks: [], ports: [], health: null,
+      provider,
+      status: "running",
+      startedAt: null,
+      networks: [],
+      ports: [],
+      health: null,
     };
   }
   const running = c.state === "running";
@@ -76,13 +201,24 @@ function containerSummary(c: MockContainer, index: number, provider: "DOCKER" | 
     name: c.name,
     image: c.image,
     state: c.state,
-    status: running ? `Up ${index + 2} hours` : c.state === "paused" ? "Up 3 hours (Paused)" : `Exited (0) ${daysAgo(1).slice(0, 10)}`,
+    status: running
+      ? `Up ${index + 2} hours`
+      : c.state === "paused"
+        ? "Up 3 hours (Paused)"
+        : `Exited (0) ${daysAgo(1).slice(0, 10)}`,
     node: HOST_ID,
     createdAt: daysAgo(3 + index),
     startedAt: running ? hoursAgo(index + 2) : daysAgo(1),
     labels: { "com.example.role": c.name },
     networks: running
-      ? [{ name: "app-net", ipAddress: `192.0.2.${10 + index}`, gateway: "192.0.2.1", macAddress: `02:42:c0:00:02:${String(10 + index).padStart(2, "0")}` }]
+      ? [
+          {
+            name: "app-net",
+            ipAddress: `192.0.2.${10 + index}`,
+            gateway: "192.0.2.1",
+            macAddress: `02:42:c0:00:02:${String(10 + index).padStart(2, "0")}`,
+          },
+        ]
       : [],
     ports: c.port ? [{ ip: "0.0.0.0", privatePort: c.port, publicPort: c.port + 10000, protocol: "tcp" }] : [],
     composeProject: "shop",
@@ -91,9 +227,30 @@ function containerSummary(c: MockContainer, index: number, provider: "DOCKER" | 
 }
 
 const DEFAULT_EVENTS: MockEvent[] = [
-  { id: 3, containerId: containerId("k"), containerName: "ml-trainer", action: "restart", attributes: {}, createdAt: minutesAgo(4) },
-  { id: 2, containerId: containerId("b"), containerName: "api-gateway", action: "health_status: healthy", attributes: {}, createdAt: minutesAgo(9) },
-  { id: 1, containerId: containerId("a"), containerName: "web-frontend", action: "start", attributes: {}, createdAt: hoursAgo(2) },
+  {
+    id: 3,
+    containerId: containerId("k"),
+    containerName: "ml-trainer",
+    action: "restart",
+    attributes: {},
+    createdAt: minutesAgo(4),
+  },
+  {
+    id: 2,
+    containerId: containerId("b"),
+    containerName: "api-gateway",
+    action: "health_status: healthy",
+    attributes: {},
+    createdAt: minutesAgo(9),
+  },
+  {
+    id: 1,
+    containerId: containerId("a"),
+    containerName: "web-frontend",
+    action: "start",
+    attributes: {},
+    createdAt: hoursAgo(2),
+  },
 ];
 
 const LOG_LINES = [
@@ -143,14 +300,22 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
     }
 
     if (p === "/api/runtime-config") {
-      return route.fulfill(json({
-        apiBase: "",
-        database: { type: "sqlite", isSQLite: true },
-        features: {
-          logs: true, multiHost: true, alerts: true, savedSearches: true,
-          logBookmarks: true, historicalMetrics: true, restartTracking: true, googleSignIn: false,
-        },
-      }));
+      return route.fulfill(
+        json({
+          apiBase: "",
+          database: { type: "sqlite", isSQLite: true },
+          features: {
+            logs: true,
+            multiHost: true,
+            alerts: true,
+            savedSearches: true,
+            logBookmarks: true,
+            historicalMetrics: true,
+            restartTracking: true,
+            googleSignIn: false,
+          },
+        }),
+      );
     }
     if (p === "/api/health" || p === "/health") {
       return route.fulfill(json({ ok: true, uptime: 3600, ts: FIXED_NOW }));
@@ -160,47 +325,92 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
     if (p === "/api/auth/me") {
       return opts.signedOut
         ? route.fulfill(json({ message: "Not authenticated" }, 401))
-        : route.fulfill(json({ user: { id: "visual-admin", email: "admin@example.invalid", role: "ADMIN", authMethod: "password" } }));
+        : route.fulfill(
+            json({
+              user: { id: "visual-admin", email: "admin@example.invalid", role: "ADMIN", authMethod: "password" },
+            }),
+          );
     }
     if (p === "/api/hosts") {
-      return route.fulfill(json([
-        { id: HOST_ID, name: "Local Docker", provider, nodeLabel: "local", dozzleUrl: null },
-      ]));
+      return route.fulfill(
+        json([{ id: HOST_ID, name: "Local Docker", provider, nodeLabel: "local", dozzleUrl: null }]),
+      );
     }
     if (p === `/api/hosts/${HOST_ID}/containers`) return route.fulfill(json(containers));
     if (p === `/api/hosts/${HOST_ID}/summary`) {
-      return route.fulfill(json({
-        totalCpu: 52.1,
-        memUsed: 2936 * 1024 * 1024,
-        topCpu: [
-          { name: "ml-trainer", id: containerId("k"), state: "restarting", cpuPct: 88.1, memBytes: 1024 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
-          { name: "worker-queue", id: containerId("c"), state: "running", cpuPct: 31.4, memBytes: 512 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
-        ],
-        topMem: [
-          { name: "ml-trainer", id: containerId("k"), state: "restarting", cpuPct: 88.1, memBytes: 1024 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
-          { name: "postgres-db", id: containerId("e"), state: "running", cpuPct: 6.8, memBytes: 768 * 1024 * 1024, memLimit: 1024 * 1024 * 1024 },
-        ],
-        // Like the server: nothing about containers that do not run.
-        byContainer: Object.fromEntries(Object.entries(byContainer).filter(([id]) =>
-          containers.some((c) => c.id === id && !["exited", "created"].includes(c.state)))),
-        containers: containers.length,
-      }));
+      return route.fulfill(
+        json({
+          totalCpu: 52.1,
+          memUsed: 2936 * 1024 * 1024,
+          topCpu: [
+            {
+              name: "ml-trainer",
+              id: containerId("k"),
+              state: "restarting",
+              cpuPct: 88.1,
+              memBytes: 1024 * 1024 * 1024,
+              memLimit: 1024 * 1024 * 1024,
+            },
+            {
+              name: "worker-queue",
+              id: containerId("c"),
+              state: "running",
+              cpuPct: 31.4,
+              memBytes: 512 * 1024 * 1024,
+              memLimit: 1024 * 1024 * 1024,
+            },
+          ],
+          topMem: [
+            {
+              name: "ml-trainer",
+              id: containerId("k"),
+              state: "restarting",
+              cpuPct: 88.1,
+              memBytes: 1024 * 1024 * 1024,
+              memLimit: 1024 * 1024 * 1024,
+            },
+            {
+              name: "postgres-db",
+              id: containerId("e"),
+              state: "running",
+              cpuPct: 6.8,
+              memBytes: 768 * 1024 * 1024,
+              memLimit: 1024 * 1024 * 1024,
+            },
+          ],
+          // Like the server: nothing about containers that do not run.
+          byContainer: Object.fromEntries(
+            Object.entries(byContainer).filter(([id]) =>
+              containers.some((c) => c.id === id && !["exited", "created"].includes(c.state)),
+            ),
+          ),
+          containers: containers.length,
+        }),
+      );
     }
     if (p === `/api/hosts/${HOST_ID}/stacks`) {
       const inState = (state: string) => containers.filter((c) => c.state === state).length;
-      return route.fulfill(json({
-        stacks: [{
-          name: "shop", containers, containerCount: containers.length, runningCount: inState("running"),
-          stoppedCount: inState("exited"), restartingCount: inState("restarting"), pausedCount: inState("paused"), healthStatus: "partial",
-        }],
-        standaloneContainers: [],
-      }));
+      return route.fulfill(
+        json({
+          stacks: [
+            {
+              name: "shop",
+              containers,
+              containerCount: containers.length,
+              runningCount: inState("running"),
+              stoppedCount: inState("exited"),
+              restartingCount: inState("restarting"),
+              pausedCount: inState("paused"),
+              healthStatus: "partial",
+            },
+          ],
+          standaloneContainers: [],
+        }),
+      );
     }
     // Container-scoped answers work for every container id, not just the
     // first row: the dashboard sorts rows, so "first" is not predictable.
-    const containerMatch = p.match(
-      new RegExp(`^/api/hosts/${HOST_ID}/containers/([0-9a-f]{64})(/(stats|logs))?$`),
-    );
+    const containerMatch = p.match(new RegExp(`^/api/hosts/${HOST_ID}/containers/([0-9a-f]{64})(/(stats|logs))?$`));
     if (containerMatch) {
       const [, id, , sub] = containerMatch;
       const summary = containers.find((c) => c.id === id);
@@ -210,83 +420,220 @@ export async function installVisualMocks(page: Page, opts: VisualMockOptions = {
         const n = Math.min(asked.get(id) ?? 0, (opts.samples ?? 1) - 1);
         asked.set(id, n + 1);
         const wave = 1 + 0.2 * Math.sin(n * 1.7);
-        return route.fulfill(json({
-          cpuPct: stat.cpuPct * wave, memPct: stat.memPct, memBytes: stat.memBytes,
-          memLimitBytes: stat.memLimitBytes,
-          blkRead: 1048576, blkWrite: 2097152 + n * 40960, netRx: 5242880 + n * 61440 * wave, netTx: 1048576 + n * 20480,
-          ts: new Date(Date.parse(FIXED_NOW) + n * 5000).toISOString(),
-          stopped: summary.state === "exited",
-        }));
+        return route.fulfill(
+          json({
+            cpuPct: stat.cpuPct * wave,
+            memPct: stat.memPct,
+            memBytes: stat.memBytes,
+            memLimitBytes: stat.memLimitBytes,
+            blkRead: 1048576,
+            blkWrite: 2097152 + n * 40960,
+            netRx: 5242880 + n * 61440 * wave,
+            netTx: 1048576 + n * 20480,
+            ts: new Date(Date.parse(FIXED_NOW) + n * 5000).toISOString(),
+            stopped: summary.state === "exited",
+          }),
+        );
       }
       if (sub === "logs") {
         return route.fulfill(json({ mode: "docker", content: LOG_LINES }));
       }
-      return route.fulfill(json({
-        ...summary,
-        status: "running",
-        command: "node server.js",
-        env: [{ name: "NODE_ENV", value: "production" }],
-        mounts: [{ source: "/srv/app/data", destination: "/data", mode: "rw" }],
-      }));
+      return route.fulfill(
+        json({
+          ...summary,
+          status: "running",
+          command: "node server.js",
+          env: [{ name: "NODE_ENV", value: "production" }],
+          mounts: [{ source: "/srv/app/data", destination: "/data", mode: "rw" }],
+        }),
+      );
     }
     if (p === `/api/hosts/${HOST_ID}/events`) {
       // cAdvisor knows neither health nor restarts.
       const events = opts.events ?? DEFAULT_EVENTS.filter((e) => provider === "DOCKER" || e.action === "start");
-      return route.fulfill(json(events.slice(0, Number(url.searchParams.get("limit") ?? 50)).map((e) => ({ ...e, hostId: HOST_ID }))));
+      return route.fulfill(
+        json(events.slice(0, Number(url.searchParams.get("limit") ?? 50)).map((e) => ({ ...e, hostId: HOST_ID }))),
+      );
     }
     if (p === `/api/hosts/${HOST_ID}/logs`) {
-      return route.fulfill(json({
-        logs: [
-          { name: "nginx_access", title: "Nginx Access Log", kind: "file", path: "/var/log/nginx/access.log", exists: true, size: 48211, mtime: minutesAgo(2) },
-          { name: "nginx_error", title: "Nginx Error Log", kind: "file", path: "/var/log/nginx/error.log", exists: true, size: 1204, mtime: hoursAgo(1) },
-          { name: "app_stdout", title: "App Output", kind: "docker", exists: true, mtime: minutesAgo(1) },
-          { name: "old_agent", title: "Old Agent", kind: "file", path: "/var/log/old-agent.log", exists: false, hint: "File not found." },
-        ],
-      }));
+      return route.fulfill(
+        json({
+          logs: [
+            {
+              name: "nginx_access",
+              title: "Nginx Access Log",
+              kind: "file",
+              path: "/var/log/nginx/access.log",
+              exists: true,
+              size: 48211,
+              mtime: minutesAgo(2),
+            },
+            {
+              name: "nginx_error",
+              title: "Nginx Error Log",
+              kind: "file",
+              path: "/var/log/nginx/error.log",
+              exists: true,
+              size: 1204,
+              mtime: hoursAgo(1),
+            },
+            { name: "app_stdout", title: "App Output", kind: "docker", exists: true, mtime: minutesAgo(1) },
+            {
+              name: "old_agent",
+              title: "Old Agent",
+              kind: "file",
+              path: "/var/log/old-agent.log",
+              exists: false,
+              hint: "File not found.",
+            },
+          ],
+        }),
+      );
     }
     if (p === "/api/alerts/channels") {
-      return route.fulfill(json([
-        { id: 1, name: "Ops webhook", type: "webhook", config: JSON.stringify({ url: "https://hooks.example.invalid/ops" }), enabled: "true", createdAt: daysAgo(2), updatedAt: daysAgo(2) },
-      ]));
+      return route.fulfill(
+        json([
+          {
+            id: 1,
+            name: "Ops webhook",
+            type: "webhook",
+            config: JSON.stringify({ url: "https://hooks.example.invalid/ops" }),
+            enabled: "true",
+            createdAt: daysAgo(2),
+            updatedAt: daysAgo(2),
+          },
+        ]),
+      );
     }
     if (p === "/api/alerts/rules") {
-      return route.fulfill(json([
-        { id: 1, name: "API gateway down", description: null, conditionType: "container_status", operator: "==", threshold: "exited", durationMinutes: 0, containerFilter: "api-gateway", channelId: 1, enabled: "true", createdAt: daysAgo(2) },
-        { id: 2, name: "Trainer CPU high", description: null, conditionType: "cpu_percent", operator: ">", threshold: "90", durationMinutes: 5, containerFilter: null, channelId: 1, enabled: "false", createdAt: daysAgo(1) },
-      ]));
+      return route.fulfill(
+        json([
+          {
+            id: 1,
+            name: "API gateway down",
+            description: null,
+            conditionType: "container_status",
+            operator: "==",
+            threshold: "exited",
+            durationMinutes: 0,
+            containerFilter: "api-gateway",
+            channelId: 1,
+            enabled: "true",
+            createdAt: daysAgo(2),
+          },
+          {
+            id: 2,
+            name: "Trainer CPU high",
+            description: null,
+            conditionType: "cpu_percent",
+            operator: ">",
+            threshold: "90",
+            durationMinutes: 5,
+            containerFilter: null,
+            channelId: 1,
+            enabled: "false",
+            createdAt: daysAgo(1),
+          },
+        ]),
+      );
     }
     if (p === "/api/alerts/history") {
-      return route.fulfill(json([
-        { id: 2, ruleId: 2, containerId: containerId("k"), containerName: "ml-trainer", message: "Alert: Trainer CPU high - Container ml-trainer cpu_percent is 94.2 (threshold: > 90)", severity: "warning", acknowledgedAt: null, acknowledgedBy: null, resolvedAt: null, hostId: HOST_ID, createdAt: minutesAgo(6) },
-        { id: 1, ruleId: 1, containerId: containerId("i"), containerName: "backup-job", message: "Alert: API gateway down - Container backup-job container_status is exited (threshold: == exited)", severity: "critical", acknowledgedAt: minutesAgo(30), acknowledgedBy: "admin@example.invalid", resolvedAt: minutesAgo(25), hostId: HOST_ID, createdAt: hoursAgo(1) },
-      ]));
+      return route.fulfill(
+        json([
+          {
+            id: 2,
+            ruleId: 2,
+            containerId: containerId("k"),
+            containerName: "ml-trainer",
+            message: "Alert: Trainer CPU high - Container ml-trainer cpu_percent is 94.2 (threshold: > 90)",
+            severity: "warning",
+            acknowledgedAt: null,
+            acknowledgedBy: null,
+            resolvedAt: null,
+            hostId: HOST_ID,
+            createdAt: minutesAgo(6),
+          },
+          {
+            id: 1,
+            ruleId: 1,
+            containerId: containerId("i"),
+            containerName: "backup-job",
+            message: "Alert: API gateway down - Container backup-job container_status is exited (threshold: == exited)",
+            severity: "critical",
+            acknowledgedAt: minutesAgo(30),
+            acknowledgedBy: "admin@example.invalid",
+            resolvedAt: minutesAgo(25),
+            hostId: HOST_ID,
+            createdAt: hoursAgo(1),
+          },
+        ]),
+      );
     }
     if (p === `/api/hosts/${HOST_ID}/disk`) {
-      return route.fulfill(json({
-        images: { total: 14, active: 9, size: 8_254_000_000, reclaimable: 3_120_000_000 },
-        containers: { total: 12, active: 10, size: 245_000_000, reclaimable: 61_000_000 },
-        volumes: { total: 6, active: 4, size: 1_932_000_000, reclaimable: 402_000_000 },
-        buildCache: { total: 88, active: null, size: 4_410_000_000, reclaimable: 2_980_000_000 },
-      }));
+      return route.fulfill(
+        json({
+          images: { total: 14, active: 9, size: 8_254_000_000, reclaimable: 3_120_000_000 },
+          containers: { total: 12, active: 10, size: 245_000_000, reclaimable: 61_000_000 },
+          volumes: { total: 6, active: 4, size: 1_932_000_000, reclaimable: 402_000_000 },
+          buildCache: { total: 88, active: null, size: 4_410_000_000, reclaimable: 2_980_000_000 },
+        }),
+      );
     }
     if (p === `/api/hosts/${HOST_ID}/images/dangling`) {
-      return route.fulfill(json({
-        total: 2,
-        images: [
-          { id: `sha256:${hex("d")}`, createdAt: daysAgo(12), size: 640_000_000, uniqueSize: 310_000_000 },
-          { id: `sha256:${hex("e")}`, createdAt: daysAgo(3), size: 120_000_000, uniqueSize: 20_000_000 },
-        ],
-      }));
+      return route.fulfill(
+        json({
+          total: 2,
+          images: [
+            { id: `sha256:${hex("d")}`, createdAt: daysAgo(12), size: 640_000_000, uniqueSize: 310_000_000 },
+            { id: `sha256:${hex("e")}`, createdAt: daysAgo(3), size: 120_000_000, uniqueSize: 20_000_000 },
+          ],
+        }),
+      );
     }
     if (p === "/api/audit") {
-      return route.fulfill(json({
-        entries: [
-          { id: 3, createdAt: minutesAgo(2), userId: "visual-admin", userEmail: "admin@example.invalid", action: "container.restart", outcome: "success", hostId: HOST_ID, target: "api-gateway", detail: null, ip: "192.0.2.10" },
-          { id: 2, createdAt: minutesAgo(14), userId: "visual-admin", userEmail: "admin@example.invalid", action: "alert.rule.update", outcome: "success", hostId: null, target: "Trainer CPU high", detail: null, ip: "192.0.2.10" },
-          { id: 1, createdAt: hoursAgo(1), userId: "visual-admin", userEmail: "admin@example.invalid", action: "auth.login", outcome: "success", hostId: null, target: "admin@example.invalid", detail: null, ip: "192.0.2.10" },
-        ],
-        nextBefore: null,
-      }));
+      return route.fulfill(
+        json({
+          entries: [
+            {
+              id: 3,
+              createdAt: minutesAgo(2),
+              userId: "visual-admin",
+              userEmail: "admin@example.invalid",
+              action: "container.restart",
+              outcome: "success",
+              hostId: HOST_ID,
+              target: "api-gateway",
+              detail: null,
+              ip: "192.0.2.10",
+            },
+            {
+              id: 2,
+              createdAt: minutesAgo(14),
+              userId: "visual-admin",
+              userEmail: "admin@example.invalid",
+              action: "alert.rule.update",
+              outcome: "success",
+              hostId: null,
+              target: "Trainer CPU high",
+              detail: null,
+              ip: "192.0.2.10",
+            },
+            {
+              id: 1,
+              createdAt: hoursAgo(1),
+              userId: "visual-admin",
+              userEmail: "admin@example.invalid",
+              action: "auth.login",
+              outcome: "success",
+              hostId: null,
+              target: "admin@example.invalid",
+              detail: null,
+              ip: "192.0.2.10",
+            },
+          ],
+          nextBefore: null,
+        }),
+      );
     }
     if (p.endsWith("/metrics/history/first")) {
       return route.fulfill(json({ firstAggregatedAt: hoursAgo(30) }));

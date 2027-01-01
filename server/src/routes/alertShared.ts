@@ -41,7 +41,11 @@ export function isNotFoundError(error: unknown): boolean {
  * the changed fields: the config of a channel holds credentials. The one value
  * is "enabled", because a switched-off alert is what somebody would look for.
  */
-export function auditChange(res: Response, item: { id: number; name: string }, changed: { enabled?: string } = {}): void {
+export function auditChange(
+  res: Response,
+  item: { id: number; name: string },
+  changed: { enabled?: string } = {},
+): void {
   const fields = Object.keys(changed).map((key) => (key === "enabled" ? `enabled=${changed.enabled}` : key));
   res.locals.auditChange = `${JSON.stringify(item.name)} (id ${item.id})${fields.length ? `; changed: ${fields.join(", ")}` : ""}`;
 }

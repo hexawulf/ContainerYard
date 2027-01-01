@@ -39,13 +39,7 @@ export function ResetPasswordDialog({ target, onClose }: ResetPasswordDialogProp
   const [resetError, setResetError] = useState<string | null>(null);
 
   const resetPasswordMutation = useMutation({
-    mutationFn: async ({
-      userId,
-      newPassword: pwd,
-    }: {
-      userId: string;
-      newPassword: string;
-    }) => {
+    mutationFn: async ({ userId, newPassword: pwd }: { userId: string; newPassword: string }) => {
       const res = await apiRequest("POST", `/users/${userId}/reset-password`, {
         newPassword: pwd,
       });
@@ -100,9 +94,8 @@ export function ResetPasswordDialog({ target, onClose }: ResetPasswordDialogProp
         <DialogHeader className="text-left">
           <DialogTitle>Reset Password</DialogTitle>
           <DialogDescription>
-            Set a new password for{" "}
-            <span className="font-medium text-foreground">{target?.email}</span>. All of
-            their active sessions will be signed out.
+            Set a new password for <span className="font-medium text-foreground">{target?.email}</span>. All of their
+            active sessions will be signed out.
           </DialogDescription>
         </DialogHeader>
 
@@ -132,16 +125,10 @@ export function ResetPasswordDialog({ target, onClose }: ResetPasswordDialogProp
               <button
                 type="button"
                 className={EYE_TOGGLE_CLASS}
-                aria-label={
-                  showResetPassword ? "Hide reset password" : "Show reset password"
-                }
+                aria-label={showResetPassword ? "Hide reset password" : "Show reset password"}
                 onClick={() => setShowResetPassword((v) => !v)}
               >
-                {showResetPassword ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
+                {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
@@ -176,19 +163,10 @@ export function ResetPasswordDialog({ target, onClose }: ResetPasswordDialogProp
           </div>
 
           <DialogFooter className="gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={resetAndClose}
-              disabled={resetPasswordMutation.isPending}
-            >
+            <Button type="button" variant="outline" onClick={resetAndClose} disabled={resetPasswordMutation.isPending}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              data-testid="button-submit-reset-password"
-              disabled={resetPasswordMutation.isPending}
-            >
+            <Button type="submit" data-testid="button-submit-reset-password" disabled={resetPasswordMutation.isPending}>
               {resetPasswordMutation.isPending ? "Saving…" : "Save Password"}
             </Button>
           </DialogFooter>

@@ -36,9 +36,7 @@ function withoutUserinfo(raw: string): string {
 const pideckAgentLogsSchema = z.object({
   type: z.literal("pideck-agent"),
   url: z.string().refine(isOriginOnlyHttpUrl, "url must be http(s)://<host>:<port> with no path"),
-  tokenEnv: z
-    .string()
-    .regex(HOSTLOG_TOKEN_ENV_REGEX, "tokenEnv must match ^CY_HOSTLOG_TOKEN_[A-Z0-9_]{1,32}$"),
+  tokenEnv: z.string().regex(HOSTLOG_TOKEN_ENV_REGEX, "tokenEnv must match ^CY_HOSTLOG_TOKEN_[A-Z0-9_]{1,32}$"),
   timeoutMs: z.number().int().min(1000).max(9000).default(5000),
 });
 
@@ -95,9 +93,7 @@ export function parseRemoteHostsEnv(
       const issue = result.error.issues[0];
       const field = issue?.path?.[0] !== undefined ? `.${String(issue.path[0])}` : "";
       // Zod's default messages for type errors don't include the received value.
-      throw new Error(
-        `Invalid CY_REMOTE_HOSTS[${i}]${field}: ${issue?.message ?? "validation failed"}`,
-      );
+      throw new Error(`Invalid CY_REMOTE_HOSTS[${i}]${field}: ${issue?.message ?? "validation failed"}`);
     }
     if (seenIds.has(result.data.id)) {
       throw new Error(`Invalid CY_REMOTE_HOSTS[${i}].id: duplicate host id`);
@@ -111,7 +107,9 @@ export function parseRemoteHostsEnv(
       const clean = withoutUserinfo(raw);
       if (clean === raw) continue;
       entry[field] = clean;
-      warn(`[config] CY_REMOTE_HOSTS[${i}].${field}: the user name and password in the address are left out, they are not supported`);
+      warn(
+        `[config] CY_REMOTE_HOSTS[${i}].${field}: the user name and password in the address are left out, they are not supported`,
+      );
     }
     const rawLogs = (item as Record<string, unknown>).logs;
     if (rawLogs !== undefined) {
@@ -126,9 +124,7 @@ export function parseRemoteHostsEnv(
         if (!logsResult.success) {
           const issue = logsResult.error.issues[0];
           const field = issue?.path?.[0] !== undefined ? `.${String(issue.path[0])}` : "";
-          throw new Error(
-            `Invalid CY_REMOTE_HOSTS[${i}].logs${field}: ${issue?.message ?? "validation failed"}`,
-          );
+          throw new Error(`Invalid CY_REMOTE_HOSTS[${i}].logs${field}: ${issue?.message ?? "validation failed"}`);
         }
         entry.logs = {
           ...logsResult.data,

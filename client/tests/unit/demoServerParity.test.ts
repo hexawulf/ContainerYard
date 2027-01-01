@@ -14,9 +14,16 @@ const idOf = (w: ReturnType<typeof world>, name: string) => containers(w).find((
 const act = (w: ReturnType<typeof world>, id: string, action: string) =>
   answer(w, NOW, "POST", `/api/hosts/local/containers/${id}/actions`, { action });
 const audit = (w: ReturnType<typeof world>) =>
-  (answer(w, NOW, "GET", "/api/audit?limit=100").json as { entries: Array<{ action: string; outcome: string }> }).entries;
+  (answer(w, NOW, "GET", "/api/audit?limit=100").json as { entries: Array<{ action: string; outcome: string }> })
+    .entries;
 const alerts = (w: ReturnType<typeof world>) =>
-  answer(w, NOW, "GET", "/api/alerts/history?limit=100").json as Array<{ id: number; ruleId: number; message: string; resolvedAt: string | null; severity: string }>;
+  answer(w, NOW, "GET", "/api/alerts/history?limit=100").json as Array<{
+    id: number;
+    ruleId: number;
+    message: string;
+    resolvedAt: string | null;
+    severity: string;
+  }>;
 
 test("stack action route exists and stops every member (server routes/stacks.ts:89-131)", () => {
   const w = world();
@@ -26,10 +33,17 @@ test("stack action route exists and stops every member (server routes/stacks.ts:
   assert.equal(body.message, "Successfully performed stop on 6 containers");
   assert.equal(body.affectedContainers, 6);
   const shop = containers(w).filter((c) => c.name.startsWith("shop-"));
-  assert.ok(shop.every((c) => c.state === "exited"), "every member stopped");
+  assert.ok(
+    shop.every((c) => c.state === "exited"),
+    "every member stopped",
+  );
   const rows = audit(w);
   assert.equal(rows.filter((e) => e.action === "stack.stop").length, 1, "one stack.* audit row");
-  assert.equal(rows.filter((e) => e.action === "container.stop").length, 0, "no per-container audit rows for a stack action");
+  assert.equal(
+    rows.filter((e) => e.action === "container.stop").length,
+    0,
+    "no per-container audit rows for a stack action",
+  );
 });
 
 test("stack remove force-removes running members too (docker.ts remove({force:true}))", () => {
@@ -45,7 +59,10 @@ test("remove on a running container answers 200 and destroys it (server force-re
   const id = idOf(w, "monitoring-grafana-1");
   const r = act(w, id, "remove");
   assert.equal(r.status, 200, `server answers 200 (force), demo answered ${r.status}`);
-  assert.equal(containers(w).some((c) => c.id === id), false);
+  assert.equal(
+    containers(w).some((c) => c.id === id),
+    false,
+  );
   const ev = (answer(w, NOW, "GET", "/api/hosts/local/events?limit=5").json as Array<{ action: string }>)[0];
   assert.equal(ev.action, "destroy");
 });
@@ -83,7 +100,11 @@ test("a start of a container that ran before counts as a restart (restartTracker
   act(w, id, "start");
   answer(w, NOW, "GET", "/api/alerts/history?limit=100"); // tick
   const loop = alerts(w).filter((a) => a.ruleId === 4 && !a.resolvedAt);
-  assert.equal(loop.length, 1, "restart-loop rule (>= 3 in 10 min) fires after stop->start of a twice-restarted container");
+  assert.equal(
+    loop.length,
+    1,
+    "restart-loop rule (>= 3 in 10 min) fires after stop->start of a twice-restarted container",
+  );
   assert.match(loop[0].message, /restart_count is 3 restarts/);
 });
 
@@ -109,10 +130,24 @@ test("deleting an unknown rule or channel answers 200 (server deleteMany)", () =
 
 test("rule create validates conditionType and name length (insertAlertRuleSchema + alertRules.ts:51)", () => {
   const w = world();
-  const bogus = answer(w, NOW, "POST", "/api/alerts/rules", { name: "x", conditionType: "bogus", operator: ">", threshold: "1", durationMinutes: 0, channelId: 1 });
+  const bogus = answer(w, NOW, "POST", "/api/alerts/rules", {
+    name: "x",
+    conditionType: "bogus",
+    operator: ">",
+    threshold: "1",
+    durationMinutes: 0,
+    channelId: 1,
+  });
   assert.equal(bogus.status, 400);
   assert.match((bogus.json as { error: string }).error, /Unknown condition type: bogus/);
-  const long = answer(w, NOW, "POST", "/api/alerts/rules", { name: "R".repeat(300), conditionType: "cpu_percent", operator: ">", threshold: "1", durationMinutes: 0, channelId: 1 });
+  const long = answer(w, NOW, "POST", "/api/alerts/rules", {
+    name: "R".repeat(300),
+    conditionType: "cpu_percent",
+    operator: ">",
+    threshold: "1",
+    durationMinutes: 0,
+    channelId: 1,
+  });
   assert.equal(long.status, 400, "name max 255 on the server");
 });
 
@@ -130,20 +165,34 @@ test("channel test: unknown id 404, disabled channel 400 (alertChannels.ts:150-1
 test("the demo comparison is numeric, like alertCompare.ts: restart_count > 10 at count 2 never fires", () => {
   const w = world();
   const r = answer(w, NOW, "POST", "/api/alerts/rules", {
-    name: "restarts over 10", conditionType: "restart_count", operator: ">", threshold: "10",
-    durationMinutes: 60, containerFilter: JSON.stringify({ names: ["shop-worker-1"] }), channelId: 1,
+    name: "restarts over 10",
+    conditionType: "restart_count",
+    operator: ">",
+    threshold: "10",
+    durationMinutes: 60,
+    containerFilter: JSON.stringify({ names: ["shop-worker-1"] }),
+    channelId: 1,
   });
   answer(w, NOW, "GET", "/api/alerts/history?limit=100");
   answer(w, NOW, "GET", "/api/alerts/history?limit=100");
   const fired = alerts(w).filter((a) => a.ruleId === (r.json as { id: number }).id && !a.resolvedAt);
-  assert.equal(fired.length, 0, `"2 > 10" as text is true; numerically false — the server does not fire (alertCompare.ts)`);
+  assert.equal(
+    fired.length,
+    0,
+    `"2 > 10" as text is true; numerically false — the server does not fire (alertCompare.ts)`,
+  );
 });
 
 test("a new log_pattern rule fires on the first check over recent history (LogReadCursor)", () => {
   const w = world();
   const r = answer(w, NOW, "POST", "/api/alerts/rules", {
-    name: "payment errors now", conditionType: "log_pattern", operator: "contains", threshold: "payment provider timeout",
-    durationMinutes: 0, containerFilter: JSON.stringify({ names: ["shop-api-1"] }), channelId: 2,
+    name: "payment errors now",
+    conditionType: "log_pattern",
+    operator: "contains",
+    threshold: "payment provider timeout",
+    durationMinutes: 0,
+    containerFilter: JSON.stringify({ names: ["shop-api-1"] }),
+    channelId: 2,
   });
   answer(w, NOW, "GET", "/api/alerts/history?limit=100"); // a later tick may resolve it again (no new matches)
   const fired = alerts(w).filter((a) => a.ruleId === (r.json as { id: number }).id);
@@ -158,7 +207,11 @@ test("an open alert of a removed container resolves (worker closeUnchecked)", ()
   assert.equal(alerts(w).filter((a) => a.ruleId === 1 && !a.resolvedAt).length, 1);
   act(w, id, "remove"); // force-remove while the alert is open and the container running
   answer(w, NOW, "GET", "/api/alerts/history?limit=100");
-  assert.equal(alerts(w).filter((a) => a.ruleId === 1 && !a.resolvedAt).length, 0, "the worker resolves alerts of containers that no longer exist");
+  assert.equal(
+    alerts(w).filter((a) => a.ruleId === 1 && !a.resolvedAt).length,
+    0,
+    "the worker resolves alerts of containers that no longer exist",
+  );
 });
 
 test("seeded alert severities equal the worker's determineSeverity", () => {

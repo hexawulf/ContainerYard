@@ -27,7 +27,11 @@ test("a rule edit keeps image and label filters", () => {
   const filter = JSON.stringify({ names: ["web"], images: ["nginx"], labels: { tier: "db" } });
   assert.equal(filterNames(filter), "web");
   assert.equal(otherFilterParts(filter), "images nginx and labels tier=db");
-  assert.deepEqual(JSON.parse(withNames(filter, "api, web,")!), { names: ["api", "web"], images: ["nginx"], labels: { tier: "db" } });
+  assert.deepEqual(JSON.parse(withNames(filter, "api, web,")!), {
+    names: ["api", "web"],
+    images: ["nginx"],
+    labels: { tier: "db" },
+  });
   assert.deepEqual(JSON.parse(withNames(filter, "")!), { images: ["nginx"], labels: { tier: "db" } });
   assert.equal(withNames(JSON.stringify({ names: ["web"] }), " "), null);
   assert.equal(withNames(null, "web"), JSON.stringify({ names: ["web"] }));

@@ -173,11 +173,14 @@ export async function createApp() {
         log("Failed to start alert worker", "error", error);
       });
       // Start restart tracker cleanup (daily)
-      restartPruneTimer = setInterval(() => {
-        restartTracker.cleanupOldRestarts().catch((error) => {
-          log("Failed to cleanup old restart records", "error", error);
-        });
-      }, 24 * 60 * 60 * 1000); // Daily
+      restartPruneTimer = setInterval(
+        () => {
+          restartTracker.cleanupOldRestarts().catch((error) => {
+            log("Failed to cleanup old restart records", "error", error);
+          });
+        },
+        24 * 60 * 60 * 1000,
+      ); // Daily
       restartPruneTimer.unref();
 
       // Audit log retention (AUDIT_RETENTION_DAYS, default 180)

@@ -22,11 +22,13 @@
     "check:leaks": "node scripts/leak-guard.mjs",
     "check:skips": "node scripts/assert-results.mjs",
     "test:unit": "mkdir -p test-results && node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results/unit.tap server/tests/unit/*.test.ts client/tests/unit/*.test.ts && node scripts/assert-results.mjs test-results/unit.tap",
-    "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-exclude='**/tests/**' --test-coverage-exclude='node_modules/**' server/tests/unit/*.test.ts client/tests/unit/*.test.ts",
+    "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-lines=89 --test-coverage-branches=84 --test-coverage-functions=89 --test-coverage-exclude='**/tests/**' --test-coverage-exclude='node_modules/**' server/tests/unit/*.test.ts client/tests/unit/*.test.ts",
     "test:integration": "mkdir -p test-results && node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results/integration.tap server/tests/integration/*.test.ts",
     "test": "npm run test:unit",
     "db:push:prisma": "prisma db push --skip-generate",
     "lint": "eslint .",
+    "format": "prettier --write --log-level warn \"**/*.{ts,tsx,js,mjs,cjs}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,cjs}\"",
     "postinstall": "node scripts/check-engines.mjs && prisma generate"
   },
   "dependencies": {
@@ -84,6 +86,7 @@
     "lucide-react": "^1.96.0",
     "madge": "^8.0.0",
     "postcss": "^8.4.47",
+    "prettier": "3.10.3",
     "prisma": "^6.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

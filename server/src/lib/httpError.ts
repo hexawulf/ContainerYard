@@ -80,9 +80,7 @@ export function errorInfo(err: unknown): ErrorInfo {
     code: asString(e.code),
     reason: asString(e.reason),
     jsonMessage:
-      typeof json === "object" && json !== null
-        ? asString((json as Record<string, unknown>).message)
-        : undefined,
+      typeof json === "object" && json !== null ? asString((json as Record<string, unknown>).message) : undefined,
     expose: e.expose === true ? true : undefined,
   };
 }
@@ -110,9 +108,7 @@ export function createExpressErrorHandler(
       onServerError(status, rawMessage);
     }
     const message =
-      status >= 500 && process.env.NODE_ENV === "production" && !info.expose
-        ? "Internal Server Error"
-        : rawMessage;
+      status >= 500 && process.env.NODE_ENV === "production" && !info.expose ? "Internal Server Error" : rawMessage;
 
     if (req.path?.startsWith("/api/")) {
       res.status(status).json({ error: message });

@@ -13,7 +13,7 @@ export function registerMetrics(app: Application) {
       initialized = true;
     } catch (err) {
       log(`Failed to initialize Prometheus default metrics: ${(err as Error).message}`, "warn");
-      log('Metrics collection disabled. This may happen on some Node versions or platforms.', "warn");
+      log("Metrics collection disabled. This may happen on some Node versions or platforms.", "warn");
       initialized = true; // Prevent retries
     }
   }

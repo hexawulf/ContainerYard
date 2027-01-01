@@ -23,10 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { CHILD_ENTRY, type Mount } from "./api-docs-child";
 
-const repoRoot = path.resolve(
-  path.dirname(new URL(import.meta.url).pathname),
-  "../../..",
-);
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../..");
 const serverSrc = path.join(repoRoot, "server/src");
 
 /** Extract the argument text of every `name(...)` call, balancing parens and strings. */
@@ -98,9 +95,7 @@ interface ImportInfo {
 /** local identifier -> module path + exported name, from a file's imports. */
 function parseImports(src: string): Map<string, ImportInfo> {
   const map = new Map<string, ImportInfo>();
-  for (const m of Array.from(
-    src.matchAll(/import\s+(?:{([^}]+)}|([A-Za-z_$][\w$]*))\s+from\s+"(\.[^"]+)"/g),
-  )) {
+  for (const m of Array.from(src.matchAll(/import\s+(?:{([^}]+)}|([A-Za-z_$][\w$]*))\s+from\s+"(\.[^"]+)"/g))) {
     const modulePath = m[3];
     if (m[2]) map.set(m[2], { modulePath, exportedName: "default" });
     else
@@ -168,23 +163,13 @@ function walkedRoutes(mounts: Mount[]): string[] {
   const child = path.join(repoRoot, "server/tests/unit", CHILD_ENTRY);
   const covDir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-route-walk-cov-"));
   try {
-    const result = spawnSync(
-      process.execPath,
-      ["--import", "tsx", child, JSON.stringify(mounts), serverSrc],
-      {
-        cwd: repoRoot,
-        encoding: "utf8",
-        env: { ...process.env, NODE_V8_COVERAGE: covDir },
-      },
-    );
-    assert.strictEqual(
-      result.status,
-      0,
-      `route-walk child failed (status ${result.status}):\n${result.stderr}`,
-    );
-    const line = (result.stdout ?? "")
-      .split("\n")
-      .find((l) => l.startsWith("ROUTES_JSON:"));
+    const result = spawnSync(process.execPath, ["--import", "tsx", child, JSON.stringify(mounts), serverSrc], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      env: { ...process.env, NODE_V8_COVERAGE: covDir },
+    });
+    assert.strictEqual(result.status, 0, `route-walk child failed (status ${result.status}):\n${result.stderr}`);
+    const line = (result.stdout ?? "").split("\n").find((l) => l.startsWith("ROUTES_JSON:"));
     assert.ok(line, `route-walk child printed no ROUTES_JSON line:\n${result.stdout}`);
     const routes = JSON.parse(line.slice("ROUTES_JSON:".length)) as string[];
     assert.ok(routes.length > 0, "route-walk child returned zero routes");
@@ -203,9 +188,7 @@ function actualRoutes(): Set<string> {
   // The second argument (a handler) distinguishes them from app.get("env").
   for (const file of listSourceFiles(serverSrc)) {
     const src = fs.readFileSync(file, "utf8");
-    for (const m of Array.from(
-      src.matchAll(/\bapp\.(get|post|put|patch|delete)\(\s*"([^"]+)"\s*,/g),
-    )) {
+    for (const m of Array.from(src.matchAll(/\bapp\.(get|post|put|patch|delete)\(\s*"([^"]+)"\s*,/g))) {
       out.add(`${m[1].toUpperCase()} ${m[2]}`);
     }
   }
@@ -215,17 +198,13 @@ function actualRoutes(): Set<string> {
 function documentedRoutes(): Set<string> {
   // Strip fenced code blocks first: their triple backticks would otherwise
   // swallow everything between them into one giant "span".
-  const md = fs
-    .readFileSync(path.join(repoRoot, "docs/API.md"), "utf8")
-    .replace(/```[\s\S]*?```/g, "");
+  const md = fs.readFileSync(path.join(repoRoot, "docs/API.md"), "utf8").replace(/```[\s\S]*?```/g, "");
   const out = new Set<string>();
   // Backtick spans hold the endpoint signatures; a span may combine methods
   // ("GET/POST /api/alerts/channels") and carry a query string.
   for (const span of Array.from(md.matchAll(/`([^`]+)`/g))) {
     const text = span[1];
-    const m = text.match(
-      /^(GET|POST|PATCH|PUT|DELETE)((?:\/(?:GET|POST|PATCH|PUT|DELETE))*)\s+(\/[^\s|]+)$/,
-    );
+    const m = text.match(/^(GET|POST|PATCH|PUT|DELETE)((?:\/(?:GET|POST|PATCH|PUT|DELETE))*)\s+(\/[^\s|]+)$/);
     if (!m) continue;
     const methods = [m[1], ...m[2].split("/").filter(Boolean)];
     for (const method of methods) out.add(normalize(`${method} ${m[3]}`));
@@ -239,11 +218,7 @@ test("every registered route is documented in docs/API.md", () => {
   const undocumented = Array.from(actual)
     .filter((r) => !documented.has(r))
     .sort();
-  assert.deepEqual(
-    undocumented,
-    [],
-    `routes missing from docs/API.md:\n${undocumented.join("\n")}`,
-  );
+  assert.deepEqual(undocumented, [], `routes missing from docs/API.md:\n${undocumented.join("\n")}`);
 });
 
 test("every endpoint documented in docs/API.md exists", () => {
@@ -252,9 +227,5 @@ test("every endpoint documented in docs/API.md exists", () => {
   const stale = Array.from(documented)
     .filter((r) => !actual.has(r))
     .sort();
-  assert.deepEqual(
-    stale,
-    [],
-    `documented endpoints that do not exist:\n${stale.join("\n")}`,
-  );
+  assert.deepEqual(stale, [], `documented endpoints that do not exist:\n${stale.join("\n")}`);
 });

@@ -43,10 +43,16 @@ function SummaryCard({
         <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
         <span className="text-xs font-medium truncate">{label}</span>
       </div>
-      <div className={cn("mt-1 text-2xl font-semibold tabular-nums truncate", loading && `w-24 ${LOADING_BAR}`)} title={loading ? undefined : value}>
+      <div
+        className={cn("mt-1 text-2xl font-semibold tabular-nums truncate", loading && `w-24 ${LOADING_BAR}`)}
+        title={loading ? undefined : value}
+      >
         {loading ? NBSP : value}
       </div>
-      <div className={cn("mt-0.5 text-xs text-muted-foreground truncate", loading && `w-32 ${LOADING_BAR}`)} title={loading ? undefined : sub}>
+      <div
+        className={cn("mt-0.5 text-xs text-muted-foreground truncate", loading && `w-32 ${LOADING_BAR}`)}
+        title={loading ? undefined : sub}
+      >
         {loading ? NBSP : sub}
       </div>
     </Card>
@@ -58,7 +64,10 @@ function SummaryTile({ label, value, loading }: { label: string; value: string; 
   return (
     <div className="rounded-lg border border-card-border bg-card p-2 text-center min-w-0">
       <div className="text-[11px] text-muted-foreground truncate">{label}</div>
-      <div className={cn("text-sm font-semibold tabular-nums truncate", loading && LOADING_BAR)} title={loading ? undefined : value}>
+      <div
+        className={cn("text-sm font-semibold tabular-nums truncate", loading && LOADING_BAR)}
+        title={loading ? undefined : value}
+      >
         {loading ? NBSP : value}
       </div>
     </div>
@@ -110,10 +119,26 @@ export function MetricsWidgets({ hostId, containers, hostName }: MetricsWidgetsP
         <SummaryTile label="Running" value={runningValue} loading={summaryLoading} />
       </div>
       {/* sm+: the three direction-B summary cards. From lg they stand on the columns of the dashboard grid. */}
-      <div className="hidden gap-6 sm:grid sm:grid-cols-3 lg:col-span-3 lg:grid-cols-subgrid" data-testid="summary-cards" aria-busy={summaryLoading}>
-        <SummaryCard icon={Activity} label="Average CPU per container" value={cpuValue} sub={cpuSub} loading={summaryLoading} />
+      <div
+        className="hidden gap-6 sm:grid sm:grid-cols-3 lg:col-span-3 lg:grid-cols-subgrid"
+        data-testid="summary-cards"
+        aria-busy={summaryLoading}
+      >
+        <SummaryCard
+          icon={Activity}
+          label="Average CPU per container"
+          value={cpuValue}
+          sub={cpuSub}
+          loading={summaryLoading}
+        />
         <SummaryCard icon={HardDrive} label="Memory used" value={memValue} sub={memSub} loading={summaryLoading} />
-        <SummaryCard icon={Boxes} label="Containers running" value={runningValue} sub={runningSub} loading={summaryLoading} />
+        <SummaryCard
+          icon={Boxes}
+          label="Containers running"
+          value={runningValue}
+          sub={runningSub}
+          loading={summaryLoading}
+        />
       </div>
     </>
   );

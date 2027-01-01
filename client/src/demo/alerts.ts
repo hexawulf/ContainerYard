@@ -28,34 +28,52 @@ function relate(actual: unknown, expected: unknown, op: string): boolean {
   const b = expected as string | number | null;
   if (typeof a === "string" && typeof b === "string") {
     switch (op) {
-      case ">": return a > b;
-      case "<": return a < b;
-      case ">=": return a >= b;
-      case "<=": return a <= b;
-      default: return false;
+      case ">":
+        return a > b;
+      case "<":
+        return a < b;
+      case ">=":
+        return a >= b;
+      case "<=":
+        return a <= b;
+      default:
+        return false;
     }
   }
   const x = Number(a);
   const y = Number(b);
   switch (op) {
-    case ">": return x > y;
-    case "<": return x < y;
-    case ">=": return x >= y;
-    case "<=": return x <= y;
-    default: return false;
+    case ">":
+      return x > y;
+    case "<":
+      return x < y;
+    case ">=":
+      return x >= y;
+    case "<=":
+      return x <= y;
+    default:
+      return false;
   }
 }
 
 function compareValues(actual: string | number, operator: string, expected: string | number): boolean {
   switch (operator) {
-    case ">": return relate(actual, expected, ">");
-    case "<": return relate(actual, expected, "<");
-    case ">=": return relate(actual, expected, ">=");
-    case "<=": return relate(actual, expected, "<=");
-    case "==": return String(actual) === String(expected);
-    case "!=": return String(actual) !== String(expected);
-    case "contains": return String(actual).includes(String(expected));
-    default: return false;
+    case ">":
+      return relate(actual, expected, ">");
+    case "<":
+      return relate(actual, expected, "<");
+    case ">=":
+      return relate(actual, expected, ">=");
+    case "<=":
+      return relate(actual, expected, "<=");
+    case "==":
+      return String(actual) === String(expected);
+    case "!=":
+      return String(actual) !== String(expected);
+    case "contains":
+      return String(actual).includes(String(expected));
+    default:
+      return false;
   }
 }
 
@@ -133,7 +151,13 @@ export function tickAlerts(world: DemoWorld, now: number): void {
     }
     for (const container of covered) {
       const key = `${rule.id}:${container.id}`;
-      const st = (world.ruleState[key] ??= { firedAlertId: null, holdingSinceMs: null, checkedAtMs: null, logCursor: 0, logRun: null });
+      const st = (world.ruleState[key] ??= {
+        firedAlertId: null,
+        holdingSinceMs: null,
+        checkedAtMs: null,
+        logCursor: 0,
+        logRun: null,
+      });
       if (SAMPLED.has(rule.conditionType)) {
         if (st.checkedAtMs !== null && now - st.checkedAtMs < CHECK_INTERVAL_MS) continue;
         st.checkedAtMs = now;
@@ -154,7 +178,7 @@ export function tickAlerts(world: DemoWorld, now: number): void {
           const ok = compareValues(value, rule.operator, threshold);
           if (ok && st.holdingSinceMs === null) st.holdingSinceMs = now;
           if (!ok) st.holdingSinceMs = null;
-          holds = ok && (now - (st.holdingSinceMs ?? now)) >= rule.durationMinutes * 60000;
+          holds = ok && now - (st.holdingSinceMs ?? now) >= rule.durationMinutes * 60000;
           break;
         }
         case "container_status":

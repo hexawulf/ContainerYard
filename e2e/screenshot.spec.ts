@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from "@playwright/test";
 
 /**
  * Public-page screenshots (landing, login, styleguide) at desktop and mobile sizes.
@@ -9,31 +9,31 @@ import { test, expect } from '@playwright/test';
  * screen). We now return realistic payloads and assert the error screen is absent.
  */
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/**', (route) => {
+  await page.route("**/api/**", (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (status: number, body: unknown) =>
-      route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-    if (pathname.endsWith('/health')) return json(200, { ok: true, uptime: 1, ts: Date.now() });
-    if (pathname.endsWith('/runtime-config')) {
-      return json(200, { apiBase: '', appName: 'ContainerYard', hosts: [], features: {} });
+    if (pathname.endsWith("/health")) return json(200, { ok: true, uptime: 1, ts: Date.now() });
+    if (pathname.endsWith("/runtime-config")) {
+      return json(200, { apiBase: "", appName: "ContainerYard", hosts: [], features: {} });
     }
-    if (pathname.endsWith('/auth/me')) return json(401, { message: 'Not authenticated' });
-    if (pathname.endsWith('/auth/csrf')) return json(200, { csrfToken: 'screenshot' });
-    if (pathname.endsWith('/hosts')) return json(200, []);
+    if (pathname.endsWith("/auth/me")) return json(401, { message: "Not authenticated" });
+    if (pathname.endsWith("/auth/csrf")) return json(200, { csrfToken: "screenshot" });
+    if (pathname.endsWith("/hosts")) return json(200, []);
     return json(200, {});
   });
 });
 
 const pages = [
-  { name: 'landing', path: '/' },
-  { name: 'login', path: '/login' },
-  { name: 'styleguide', path: '/styleguide' },
+  { name: "landing", path: "/" },
+  { name: "login", path: "/login" },
+  { name: "styleguide", path: "/styleguide" },
 ];
 
 const viewports = [
-  { name: 'desktop', width: 1440, height: 900 },
-  { name: 'mobile', width: 390, height: 844 },
+  { name: "desktop", width: 1440, height: 900 },
+  { name: "mobile", width: 390, height: 844 },
 ];
 
 for (const target of pages) {
@@ -44,8 +44,8 @@ for (const target of pages) {
       });
       const page = await context.newPage();
       await page.goto(target.path);
-      await page.waitForLoadState('networkidle');
-      await expect(page.getByText('Startup Error')).toHaveCount(0);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByText("Startup Error")).toHaveCount(0);
       await page.screenshot({ path: `e2e/screenshots/${target.name}-${viewport.name}.png`, fullPage: true });
       await context.close();
     });

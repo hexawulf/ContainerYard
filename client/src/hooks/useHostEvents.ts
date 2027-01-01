@@ -146,7 +146,10 @@ export function useHostEvents({ hostId, hostKnown, onEvent, onResync }: UseHostE
       // Probe before retrying: 401/403 = session ended; 400 = this host cannot
       // do events (its cAdvisor refuses them); anything else = retry with backoff.
       void apiFetch(`${API_BASE}/hosts/${encodeURIComponent(id2)}/events?limit=1`, { credentials: "include" })
-        .then(() => 200, (err: unknown) => (err instanceof ApiError && typeof err.status === "number" ? err.status : 0))
+        .then(
+          () => 200,
+          (err: unknown) => (err instanceof ApiError && typeof err.status === "number" ? err.status : 0),
+        )
         .then((status) => {
           // The answer may come after a switch to another host.
           if (disposedRef.current || hostIdRef.current !== id2) return;

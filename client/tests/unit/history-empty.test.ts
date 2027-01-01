@@ -42,7 +42,12 @@ test("while the first-row answer loads, the message says it is checking", () => 
 });
 
 test("a failed first-row lookup ends the checking state", () => {
-  const msg = emptyHistoryMessage({ dbAvailable: true, error: false, firstAggregatedAt: undefined, firstRowFailed: true });
+  const msg = emptyHistoryMessage({
+    dbAvailable: true,
+    error: false,
+    firstAggregatedAt: undefined,
+    firstRowFailed: true,
+  });
   assert.match(msg, /No data in this range yet/);
   assert.match(msg, /Could not look up/);
   assert.doesNotMatch(msg, /Checking/);
@@ -55,8 +60,5 @@ test("an unparseable first-row time is shown verbatim, not as Invalid Date", () 
 });
 
 test("buildMetricsFirstPath encodes host and container", () => {
-  assert.equal(
-    buildMetricsFirstPath("local", "a b/c"),
-    "/api/hosts/local/containers/a%20b%2Fc/metrics/history/first",
-  );
+  assert.equal(buildMetricsFirstPath("local", "a b/c"), "/api/hosts/local/containers/a%20b%2Fc/metrics/history/first");
 });

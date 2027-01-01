@@ -49,10 +49,7 @@ export function assertDockerContainerRef(containerId: string): void {
  */
 export function getDockerClientForHost(host: HostConfig, call: DockerCall = "call"): DockerClient {
   if (!host.docker?.socketPath) {
-    throw new HttpError(
-      `Host "${host.id}" (provider: ${host.provider}) does not have a Docker socket configured`,
-      400,
-    );
+    throw new HttpError(`Host "${host.id}" (provider: ${host.provider}) does not have a Docker socket configured`, 400);
   }
   return dockerClient(host.docker.socketPath, call);
 }
@@ -203,26 +200,26 @@ export async function listContainers(host: HostConfig): Promise<ContainerSummary
   } catch (error: unknown) {
     const { code } = errorInfo(error);
     // Check for permission errors when accessing docker socket
-    if (code === 'EACCES' || code === 'EPERM') {
+    if (code === "EACCES" || code === "EPERM") {
       throw new HttpError(
-        `Docker access denied: Cannot read from ${host.docker?.socketPath || '/var/run/docker.sock'}. ` +
-        `Please ensure the user has permission to access the Docker socket. ` +
-        `Try: sudo usermod -aG docker $USER && newgrp docker, or adjust socket permissions.`,
+        `Docker access denied: Cannot read from ${host.docker?.socketPath || "/var/run/docker.sock"}. ` +
+          `Please ensure the user has permission to access the Docker socket. ` +
+          `Try: sudo usermod -aG docker $USER && newgrp docker, or adjust socket permissions.`,
         503,
-        { code: 'DOCKER_PERMISSION_DENIED' },
+        { code: "DOCKER_PERMISSION_DENIED" },
       );
     }
-    
+
     // Check if docker daemon is not running or socket doesn't exist
-    if (code === 'ECONNREFUSED' || code === 'ENOENT') {
+    if (code === "ECONNREFUSED" || code === "ENOENT") {
       throw new HttpError(
-        `Docker daemon unreachable: Cannot connect to ${host.docker?.socketPath || '/var/run/docker.sock'}. ` +
-        `Please ensure Docker is running and the socket path is correct.`,
+        `Docker daemon unreachable: Cannot connect to ${host.docker?.socketPath || "/var/run/docker.sock"}. ` +
+          `Please ensure Docker is running and the socket path is correct.`,
         503,
-        { code: 'DOCKER_UNAVAILABLE' },
+        { code: "DOCKER_UNAVAILABLE" },
       );
     }
-    
+
     // Re-throw other errors
     throw error;
   }
@@ -269,9 +266,7 @@ export async function getContainerDetail(host: HostConfig, containerId: string):
       state: inspect.State?.Status ?? "unknown",
       status: inspect.State?.Status ?? "unknown",
       node: host.nodeLabel,
-      createdAt: inspect.Created
-        ? new Date(inspect.Created).toISOString()
-        : new Date().toISOString(),
+      createdAt: inspect.Created ? new Date(inspect.Created).toISOString() : new Date().toISOString(),
       labels,
       networks: normalizeNetworks(inspect.NetworkSettings),
       ports,
@@ -400,7 +395,11 @@ export function clampLogTail(value: unknown, fallback = 500): number {
 /** Most text one log answer holds. Docker counts lines, and one line can be 16 KB. */
 export const MAX_LOG_BYTES = 4 * 1024 * 1024;
 
-export async function getContainerLogs(host: HostConfig, containerId: string, options: LogOptions = {}): Promise<string> {
+export async function getContainerLogs(
+  host: HostConfig,
+  containerId: string,
+  options: LogOptions = {},
+): Promise<string> {
   return (await readContainerLogs(host, containerId, options)).content;
 }
 
@@ -413,14 +412,19 @@ export async function readContainerLogs(
   assertDockerContainerRef(containerId);
   try {
     const { tail = 500, since, stdout = true, stderr = true, maxBytes = MAX_LOG_BYTES, signal } = options;
-    const stream = await openLogSnapshot(getDockerClientForHost(host), containerId, {
-      stdout,
-      stderr,
-      tail: clampLogTail(tail),
-      timestamps: true,
-      follow: false,
-      since: parseSince(since),
-    }, signal);
+    const stream = await openLogSnapshot(
+      getDockerClientForHost(host),
+      containerId,
+      {
+        stdout,
+        stderr,
+        tail: clampLogTail(tail),
+        timestamps: true,
+        follow: false,
+        since: parseSince(since),
+      },
+      signal,
+    );
 
     const demuxer = new DockerLogDemuxer();
     let pieces: string[] = [];
@@ -500,13 +504,13 @@ export async function streamContainerLogs(
     const client = getDockerClientForHost(host, "stream");
     const container = client.getContainer(containerId);
     // Dockerode returns a Node.js stream despite the type signature saying ReadableStream
-    const stream = await container.logs({
+    const stream = (await container.logs({
       stdout,
       stderr,
       follow: true,
       tail: 100,
       timestamps: true,
-    }) as unknown as NodeJS.ReadableStream & { destroy(): void };
+    })) as unknown as NodeJS.ReadableStream & { destroy(): void };
 
     const keep = grepFilter(grep);
     // One demuxer per stream: frames can straddle chunk boundaries.
@@ -574,7 +578,11 @@ export interface ActionResult {
   noop?: boolean;
 }
 
-export async function performAction(host: HostConfig, containerId: string, action: ContainerAction): Promise<ActionResult> {
+export async function performAction(
+  host: HostConfig,
+  containerId: string,
+  action: ContainerAction,
+): Promise<ActionResult> {
   assertDockerContainerRef(containerId);
   try {
     return await runAction(host, containerId, action);
@@ -602,7 +610,10 @@ async function runAction(host: HostConfig, containerId: string, action: Containe
     if (action === "stop" || action === "pause" || action === "remove") {
       const part = await ownPart(client, { id, name, labels: info.Config?.Labels ?? {} });
       if (part) {
-        throw new HttpError(`${name ?? id} is ${part}, and this page cannot start it again. Use the shell of the host.`, 409);
+        throw new HttpError(
+          `${name ?? id} is ${part}, and this page cannot start it again. Use the shell of the host.`,
+          409,
+        );
       }
     }
   } catch (error: unknown) {

@@ -29,7 +29,8 @@ export class DemoEventSource {
   constructor() {
     demoStreamStats.opened += 1;
     demoStreamStats.openNow += 1;
-    if (demoStreamStats.openNow > demoStreamStats.maxConcurrent) demoStreamStats.maxConcurrent = demoStreamStats.openNow;
+    if (demoStreamStats.openNow > demoStreamStats.maxConcurrent)
+      demoStreamStats.maxConcurrent = demoStreamStats.openNow;
   }
 
   addEventListener(type: string, listener: Listener): void {
@@ -119,7 +120,9 @@ export function openLogStream(env: DemoEnv, url: string): DemoEventSource {
   const parts = u.pathname.split("/"); // "" api hosts :hostId (containers :id logs stream | logs :name)
   const hostId = decodeURIComponent(parts[3] ?? "");
   const id = decodeURIComponent(parts[5] ?? "");
-  return parts[4] === "logs" ? followHostLog(env, hostId, id, u.searchParams) : followContainer(env, hostId, id, u.searchParams);
+  return parts[4] === "logs"
+    ? followHostLog(env, hostId, id, u.searchParams)
+    : followContainer(env, hostId, id, u.searchParams);
 }
 
 /**
@@ -129,7 +132,11 @@ export function openLogStream(env: DemoEnv, url: string): DemoEventSource {
  */
 function followContainer(env: DemoEnv, hostId: string, containerId: string, q: URLSearchParams): DemoEventSource {
   const es = new DemoEventSource();
-  const opts = { grep: q.get("grep") ?? undefined, stdout: q.get("stdout") !== "false", stderr: q.get("stderr") !== "false" };
+  const opts = {
+    grep: q.get("grep") ?? undefined,
+    stdout: q.get("stdout") !== "false",
+    stderr: q.get("stderr") !== "false",
+  };
   const keep = lineFilter(opts);
   let run: string | null = null;
   let cursor = 0;
@@ -176,7 +183,10 @@ function followHostLog(env: DemoEnv, hostId: string, name: string, q: URLSearchP
       return;
     }
     const count = log.count(now);
-    const wanted = cursor === null ? Math.min(Number(q.get("tail")) || HOST_LOG_TAIL_MAX, HOST_LOG_TAIL_MAX) : Math.min(count - cursor, MAX_CATCH_UP);
+    const wanted =
+      cursor === null
+        ? Math.min(Number(q.get("tail")) || HOST_LOG_TAIL_MAX, HOST_LOG_TAIL_MAX)
+        : Math.min(count - cursor, MAX_CATCH_UP);
     // A restart of the app container starts its log again.
     for (const line of hostLogTail(log, now, wanted < 0 ? count : wanted, grep)) es.dispatch("line", line);
     cursor = count;

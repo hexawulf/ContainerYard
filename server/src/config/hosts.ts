@@ -44,19 +44,19 @@ const hostDefinitions: Record<string, HostConfig> = {
 };
 
 export function listHosts(): HostSummary[] {
-  return Object.values(hostDefinitions).filter((host): host is HostConfig => Boolean(host)).map((host) => ({
-    id: host.id,
-    name: host.name,
-    provider: host.provider,
-    nodeLabel: host.nodeLabel,
-    dozzleUrl: host.dozzleUrl ?? null,
-  }));
+  return Object.values(hostDefinitions)
+    .filter((host): host is HostConfig => Boolean(host))
+    .map((host) => ({
+      id: host.id,
+      name: host.name,
+      provider: host.provider,
+      nodeLabel: host.nodeLabel,
+      dozzleUrl: host.dozzleUrl ?? null,
+    }));
 }
 
 export function getHost(id: string): HostConfig {
-  const host = Object.prototype.hasOwnProperty.call(hostDefinitions, id)
-    ? hostDefinitions[id]
-    : undefined;
+  const host = Object.prototype.hasOwnProperty.call(hostDefinitions, id) ? hostDefinitions[id] : undefined;
   if (!host) {
     throw new HttpError(`Unknown host: ${id}`, 404);
   }

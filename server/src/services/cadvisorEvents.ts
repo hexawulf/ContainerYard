@@ -50,7 +50,10 @@ interface Identity {
 }
 
 /** Opens the event stream of the host's cAdvisor. Errors never contain its address: users can read this log. */
-export async function openCadvisorEvents(host: HostConfig, { answerMs = ANSWER_MS, namesMs = NAMES_MS } = {}): Promise<PassThrough> {
+export async function openCadvisorEvents(
+  host: HostConfig,
+  { answerMs = ANSWER_MS, namesMs = NAMES_MS } = {},
+): Promise<PassThrough> {
   const response = await requestEvents(host.cadvisorUrl!.trim().replace(/\/+$/, "") + EVENTS_PATH, answerMs);
   const status = response.statusCode ?? 0;
   if (status !== 200) {
@@ -82,7 +85,9 @@ function requestEvents(url: string, answerMs: number): Promise<http.IncomingMess
       clearTimeout(timer);
       reject(new Error(`cAdvisor events: ${reason}`));
     };
-    request.on("error", (error: NodeJS.ErrnoException) => fail(error.code ?? (error.message === "no answer" ? error.message : "request failed")));
+    request.on("error", (error: NodeJS.ErrnoException) =>
+      fail(error.code ?? (error.message === "no answer" ? error.message : "request failed")),
+    );
     // An answer that changes the protocol (101) ends in "close" alone. After a normal answer this does nothing.
     request.on("close", () => fail("request failed"));
   });
@@ -115,7 +120,12 @@ function keep(names: Map<string, Identity>, id: string, identity: Identity): voi
   if (names.size > MAX_NAMES) names.delete(names.keys().next().value!);
 }
 
-async function translate(host: HostConfig, response: http.IncomingMessage, out: PassThrough, namesMs: number): Promise<void> {
+async function translate(
+  host: HostConfig,
+  response: http.IncomingMessage,
+  out: PassThrough,
+  namesMs: number,
+): Promise<void> {
   const service = getCadvisorService(host);
   const names = new Names();
   const readList = async () => {
@@ -181,7 +191,9 @@ async function translate(host: HostConfig, response: http.IncomingMessage, out: 
         else if (action === "start" && !names.get(id)) void readListLater();
         const attributes = names.get(id) ?? { name: shortId(id) };
         if (action === "stop") names.stopped(id);
-        await send(`${JSON.stringify({ Type: "container", Action: action, Actor: { ID: id, Attributes: attributes }, receivedAt })}\n`);
+        await send(
+          `${JSON.stringify({ Type: "container", Action: action, Actor: { ID: id, Attributes: attributes }, receivedAt })}\n`,
+        );
       });
       waiting.push(last);
       if (waiting.length > MAX_WAITING) await waiting.shift();

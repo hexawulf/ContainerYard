@@ -1,11 +1,5 @@
 import { useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,12 +15,19 @@ interface InspectModalProps {
   onCloseAutoFocus?: (event: Event) => void;
 }
 
-export function InspectModal({ open, onOpenChange, container, containerName, isLoading, onCloseAutoFocus }: InspectModalProps) {
+export function InspectModal({
+  open,
+  onOpenChange,
+  container,
+  containerName,
+  isLoading,
+  onCloseAutoFocus,
+}: InspectModalProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
     if (!container) return;
-    
+
     const json = JSON.stringify(container, null, 2);
     navigator.clipboard.writeText(json);
     setCopied(true);
@@ -77,9 +78,7 @@ export function InspectModal({ open, onOpenChange, container, containerName, isL
             {isLoading || !displayData ? (
               <div className="p-4 text-sm text-muted-foreground">Loading container details…</div>
             ) : (
-              <pre className="text-xs font-mono p-4">
-                {JSON.stringify(displayData, null, 2)}
-              </pre>
+              <pre className="text-xs font-mono p-4">{JSON.stringify(displayData, null, 2)}</pre>
             )}
           </ScrollArea>
         </div>

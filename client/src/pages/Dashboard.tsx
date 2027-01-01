@@ -5,22 +5,13 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthGate";
 import { getQueryFn, queryClient } from "@/lib/queryClient";
 import { Link } from "wouter";
-import type {
-  ContainerDetail,
-  ContainerSummary,
-  HostSummary,
-  NormalizedStats,
-} from "@shared/monitoring";
+import type { ContainerDetail, ContainerSummary, HostSummary, NormalizedStats } from "@shared/monitoring";
 import { HostSwitcher } from "@/features/monitoring/HostSwitcher";
 import { MetricsWidgets } from "@/features/monitoring/MetricsWidgets";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { List, Layers } from "lucide-react";
 import { ensureArray } from "@/lib/utils";
-import {
-  hostLogsPath,
-  readStoredHostId,
-  storeHostId,
-} from "@/lib/hostSelection";
+import { hostLogsPath, readStoredHostId, storeHostId } from "@/lib/hostSelection";
 import {
   filterAndSortContainers,
   mergeSummaryStats,
@@ -67,12 +58,12 @@ export default function Dashboard() {
     [focusReturn],
   );
   const [showHistoricalMetrics, setShowHistoricalMetrics] = useState(false);
-  
+
   // Jump state for Metric-to-Log Quick Jump & shareable Log Moment deep links
   const [jumpTimestamp, setJumpTimestamp] = useState<string | null>(null);
   const [jumpMetric, setJumpMetric] = useState<"cpu" | "mem" | "net" | null>(null);
   const [jumpGrep, setJumpGrep] = useState<string | null>(null);
-  
+
   const nameSearchInputRef = useRef<HTMLInputElement>(null);
 
   const { filters, setFilters, sort, setSort } = usePersistentFilters();
@@ -117,7 +108,6 @@ export default function Dashboard() {
     if (!selectedHostId) return null;
     return ["/api/hosts", selectedHostId, "containers"] as const;
   }, [selectedHostId]);
-
 
   // B4/F2: container events arrive over the server's shared per-host
   // events stream (Docker or cAdvisor, one connection per host, shared by all clients). While the
@@ -179,7 +169,8 @@ export default function Dashboard() {
           readAgain(selectedHostId, "containers");
           return;
         }
-        if (selectedContainerId && selectedRemoved !== undefined) readAgain(selectedHostId, "containers", selectedContainerId);
+        if (selectedContainerId && selectedRemoved !== undefined)
+          readAgain(selectedHostId, "containers", selectedContainerId);
       }, 750);
     },
     [selectedHostId, selectedContainerId, isCadvisor, readAgain],
@@ -269,7 +260,11 @@ export default function Dashboard() {
     return ["/api/hosts", selectedHostId, "containers", selectedContainerId] as const;
   }, [selectedHostId, selectedContainerId]);
 
-  const { data: containerDetail, isLoading: detailLoading, error: detailError } = useQuery<ContainerDetail | null>({
+  const {
+    data: containerDetail,
+    isLoading: detailLoading,
+    error: detailError,
+  } = useQuery<ContainerDetail | null>({
     queryKey: detailQueryKey ?? [],
     queryFn: getQueryFn<ContainerDetail>({ on401: "throw" }),
     enabled: Boolean(detailQueryKey),
@@ -302,10 +297,7 @@ export default function Dashboard() {
   });
 
   // ✅ Define host BEFORE using it in hook dependencies
-  const host = useMemo(
-    () => hosts.find((item) => item.id === selectedHostId) ?? null,
-    [hosts, selectedHostId]
-  );
+  const host = useMemo(() => hosts.find((item) => item.id === selectedHostId) ?? null, [hosts, selectedHostId]);
 
   const { history, statsHistory } = useStatsHistory(
     statsQuery.data,
@@ -357,11 +349,11 @@ export default function Dashboard() {
     setSelectedHostId(hostId);
     queryClient.removeQueries({ queryKey: ["/api/hosts", hostId, "containers"] });
     // Clear any cached container details when switching hosts
-    queryClient.removeQueries({ queryKey: ["/api/hosts", "containers"], predicate: (query) => 
-      query.queryKey[2] === "containers" && Boolean(query.queryKey[3])
+    queryClient.removeQueries({
+      queryKey: ["/api/hosts", "containers"],
+      predicate: (query) => query.queryKey[2] === "containers" && Boolean(query.queryKey[3]),
     });
   };
-
 
   const handleTimelineClick = (timestamp: string, metric?: "cpu" | "mem" | "net") => {
     if (selectedContainerId) {
@@ -373,160 +365,173 @@ export default function Dashboard() {
 
   return (
     <DashboardErrorBoundary>
-    <title>Dashboard - ContainerYard</title>
-    <div className="mx-auto max-w-container px-4 sm:px-6 py-4 sm:py-6">
-      <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-end sm:justify-between mb-4 sm:mb-6">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Dashboard</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground truncate">
-            {containers.filter((c) => c.state === "running").length} of {containers.length} containers running
-            {host ? ` · host ${host.name}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
-          {/* Historical metrics need the database; the server reports them as unavailable without it. */}
-          {window.__CY_FEATURES__?.historicalMetrics !== false && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowHistoricalMetrics(!showHistoricalMetrics)}
-            >
-              {showHistoricalMetrics ? "Hide" : "Show"} Historical Metrics
-            </Button>
-          )}
-          {user?.role === "ADMIN" && (
-            <Link href={hostLogsPath(selectedHostId ?? hosts[0]?.id ?? "local")}>
-              <Button variant="outline" size="sm">
-                Host Logs
-              </Button>
-            </Link>
-          )}
-          {user?.role === "ADMIN" && (
-            <Button asChild variant="outline" size="sm">
-              <Link href="/system" data-testid="link-system">System</Link>
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* One grid with one gap: summary cards, list (2 columns) + inspector, events. One column below lg. */}
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
-        {selectedHostId && <MetricsWidgets hostId={selectedHostId} containers={containers} hostName={host?.name} />}
-
-        <Tabs
-          value={viewMode}
-          onValueChange={(v) => setViewMode(v as "containers" | "stacks")}
-          className="flex min-w-0 flex-col lg:col-span-2"
-        >
-        <Card className="flex min-w-0 flex-1 flex-col overflow-hidden" data-testid="container-list-card">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
-            <h2 className="text-base font-semibold leading-6 tracking-tight sm:text-lg sm:leading-6">Containers</h2>
-            <HostSwitcher
-              hosts={hosts}
-              selectedHostId={selectedHostId}
-              onChange={handleHostChange}
-              isLoading={hostsLoading}
-              className="flex min-w-0 flex-1 items-center gap-2 sm:ml-auto sm:max-w-64"
-            />
-            <TabsList className="grid h-9 w-full grid-cols-2 sm:w-auto">
-              <TabsTrigger value="containers" className="h-7 gap-1.5 py-0 text-xs sm:text-sm">
-                <List className="h-3.5 w-3.5" />
-                Containers
-              </TabsTrigger>
-              <TabsTrigger value="stacks" className="h-7 gap-1.5 py-0 text-xs sm:text-sm">
-                <Layers className="h-3.5 w-3.5" />
-                Stacks
-              </TabsTrigger>
-            </TabsList>
+      <title>Dashboard - ContainerYard</title>
+      <div className="mx-auto max-w-container px-4 sm:px-6 py-4 sm:py-6">
+        <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-end sm:justify-between mb-4 sm:mb-6">
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Dashboard</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground truncate">
+              {containers.filter((c) => c.state === "running").length} of {containers.length} containers running
+              {host ? ` · host ${host.name}` : ""}
+            </p>
           </div>
-              <TabsContent value="containers" forceMount className="mt-0 flex flex-1 flex-col data-[state=inactive]:hidden">
-              {viewMode === "containers" && (
-              <>
-              <FilterSortToolbar
-                filters={filters}
-                setFilters={setFilters}
-                sort={sort}
-                setSort={setSort}
-                nameSearchInputRef={nameSearchInputRef}
-              />
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
+            {/* Historical metrics need the database; the server reports them as unavailable without it. */}
+            {window.__CY_FEATURES__?.historicalMetrics !== false && (
+              <Button variant="outline" size="sm" onClick={() => setShowHistoricalMetrics(!showHistoricalMetrics)}>
+                {showHistoricalMetrics ? "Hide" : "Show"} Historical Metrics
+              </Button>
+            )}
+            {user?.role === "ADMIN" && (
+              <Link href={hostLogsPath(selectedHostId ?? hosts[0]?.id ?? "local")}>
+                <Button variant="outline" size="sm">
+                  Host Logs
+                </Button>
+              </Link>
+            )}
+            {user?.role === "ADMIN" && (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/system" data-testid="link-system">
+                  System
+                </Link>
+              </Button>
+            )}
+          </div>
+        </div>
 
-              <LazyPart
-                load={loadContainerTable}
-                label="The container list"
-                fallback={<div className="list-window p-4 text-sm text-muted-foreground" style={listRows(filteredAndSortedContainers.length)}>Loading list…</div>}
-                props={{
-                  containers: filteredAndSortedContainers,
-                  host,
-                  selectedId: selectedContainerId,
-                  onSelect: setSelectedContainerId,
-                  statsByContainer: latestStatsByContainer,
-                  isLoading: containersLoading,
-                  onLogsClick: openLogs,
-                  onInspectClick: handleInspectClick,
-                }}
-              />
-              </>
-              )}
+        {/* One grid with one gap: summary cards, list (2 columns) + inspector, events. One column below lg. */}
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
+          {selectedHostId && <MetricsWidgets hostId={selectedHostId} containers={containers} hostName={host?.name} />}
+
+          <Tabs
+            value={viewMode}
+            onValueChange={(v) => setViewMode(v as "containers" | "stacks")}
+            className="flex min-w-0 flex-col lg:col-span-2"
+          >
+            <Card className="flex min-w-0 flex-1 flex-col overflow-hidden" data-testid="container-list-card">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3">
+                <h2 className="text-base font-semibold leading-6 tracking-tight sm:text-lg sm:leading-6">Containers</h2>
+                <HostSwitcher
+                  hosts={hosts}
+                  selectedHostId={selectedHostId}
+                  onChange={handleHostChange}
+                  isLoading={hostsLoading}
+                  className="flex min-w-0 flex-1 items-center gap-2 sm:ml-auto sm:max-w-64"
+                />
+                <TabsList className="grid h-9 w-full grid-cols-2 sm:w-auto">
+                  <TabsTrigger value="containers" className="h-7 gap-1.5 py-0 text-xs sm:text-sm">
+                    <List className="h-3.5 w-3.5" />
+                    Containers
+                  </TabsTrigger>
+                  <TabsTrigger value="stacks" className="h-7 gap-1.5 py-0 text-xs sm:text-sm">
+                    <Layers className="h-3.5 w-3.5" />
+                    Stacks
+                  </TabsTrigger>
+                </TabsList>
+              </div>
+              <TabsContent
+                value="containers"
+                forceMount
+                className="mt-0 flex flex-1 flex-col data-[state=inactive]:hidden"
+              >
+                {viewMode === "containers" && (
+                  <>
+                    <FilterSortToolbar
+                      filters={filters}
+                      setFilters={setFilters}
+                      sort={sort}
+                      setSort={setSort}
+                      nameSearchInputRef={nameSearchInputRef}
+                    />
+
+                    <LazyPart
+                      load={loadContainerTable}
+                      label="The container list"
+                      fallback={
+                        <div
+                          className="list-window p-4 text-sm text-muted-foreground"
+                          style={listRows(filteredAndSortedContainers.length)}
+                        >
+                          Loading list…
+                        </div>
+                      }
+                      props={{
+                        containers: filteredAndSortedContainers,
+                        host,
+                        selectedId: selectedContainerId,
+                        onSelect: setSelectedContainerId,
+                        statsByContainer: latestStatsByContainer,
+                        isLoading: containersLoading,
+                        onLogsClick: openLogs,
+                        onInspectClick: handleInspectClick,
+                      }}
+                    />
+                  </>
+                )}
               </TabsContent>
               {/* From lg the stacks scroll inside the card, which stays as high as the inspector. */}
-              <TabsContent value="stacks" forceMount className="relative mt-0 flex-1 data-[state=inactive]:hidden lg:min-h-[614px]">
-              {viewMode === "stacks" && selectedHostId && (
-                <div className="p-4 lg:absolute lg:inset-0 lg:overflow-y-auto">
-                  <LazyPart
-                    load={loadStackView}
-                    label="The stacks view"
-                    fallback={<div className="p-4 text-sm text-muted-foreground">Loading stacks…</div>}
-                    props={{
-                      hostId: selectedHostId,
-                      host: hosts.find((h) => h.id === selectedHostId) || null,
-                      onContainerSelect: setSelectedContainerId,
-                      onLogsClick: openLogs,
-                      onInspectClick: handleInspectClick,
-                      selectedContainerId,
-                    }}
-                  />
-                </div>
-              )}
+              <TabsContent
+                value="stacks"
+                forceMount
+                className="relative mt-0 flex-1 data-[state=inactive]:hidden lg:min-h-[614px]"
+              >
+                {viewMode === "stacks" && selectedHostId && (
+                  <div className="p-4 lg:absolute lg:inset-0 lg:overflow-y-auto">
+                    <LazyPart
+                      load={loadStackView}
+                      label="The stacks view"
+                      fallback={<div className="p-4 text-sm text-muted-foreground">Loading stacks…</div>}
+                      props={{
+                        hostId: selectedHostId,
+                        host: hosts.find((h) => h.id === selectedHostId) || null,
+                        onContainerSelect: setSelectedContainerId,
+                        onLogsClick: openLogs,
+                        onInspectClick: handleInspectClick,
+                        selectedContainerId,
+                      }}
+                    />
+                  </div>
+                )}
               </TabsContent>
-        </Card>
-        </Tabs>
+            </Card>
+          </Tabs>
 
-        <ContainerInspector
-          host={host}
-          container={containerDetail ?? containers.find((c) => c.id === selectedContainerId) ?? null}
-          statsHistory={history}
-          onTimelineClick={handleTimelineClick}
-          events={recentEvents}
+          <ContainerInspector
+            host={host}
+            container={containerDetail ?? containers.find((c) => c.id === selectedContainerId) ?? null}
+            statsHistory={history}
+            onTimelineClick={handleTimelineClick}
+            events={recentEvents}
+          />
+
+          <EventsCard events={recentEvents} state={eventsState} limited={isCadvisor} />
+        </div>
+
+        <DashboardOverlays
+          showHistoricalMetrics={showHistoricalMetrics}
+          selectedHostId={selectedHostId}
+          selectedContainerId={selectedContainerId}
+          containerDetail={containerDetail}
+          detailLoading={detailLoading}
+          logsContainerId={logsContainerId}
+          logsContainer={logsContainer}
+          jumpTimestamp={jumpTimestamp}
+          jumpMetric={jumpMetric}
+          jumpGrep={jumpGrep}
+          onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+          onLogsOpenChange={(open) => {
+            if (!open) {
+              setLogsContainerId(null);
+              setJumpTimestamp(null);
+              setJumpMetric(null);
+              setJumpGrep(null);
+            }
+          }}
+          inspectContainerId={inspectContainerId}
+          inspectContainer={inspectContainer}
+          onInspectOpenChange={(open) => !open && setInspectContainerId(null)}
         />
-
-        <EventsCard events={recentEvents} state={eventsState} limited={isCadvisor} />
       </div>
-
-      <DashboardOverlays
-        showHistoricalMetrics={showHistoricalMetrics}
-        selectedHostId={selectedHostId}
-        selectedContainerId={selectedContainerId}
-        containerDetail={containerDetail}
-        detailLoading={detailLoading}
-        logsContainerId={logsContainerId}
-        logsContainer={logsContainer}
-        jumpTimestamp={jumpTimestamp}
-        jumpMetric={jumpMetric}
-        jumpGrep={jumpGrep}
-        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
-        onLogsOpenChange={(open) => {
-          if (!open) {
-            setLogsContainerId(null);
-            setJumpTimestamp(null);
-            setJumpMetric(null);
-            setJumpGrep(null);
-          }
-        }}
-        inspectContainerId={inspectContainerId}
-        inspectContainer={inspectContainer}
-        onInspectOpenChange={(open) => !open && setInspectContainerId(null)}
-      />
-    </div>
     </DashboardErrorBoundary>
   );
 }

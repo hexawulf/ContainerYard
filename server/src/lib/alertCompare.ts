@@ -11,18 +11,26 @@ export type AlertValue = number | string | null;
 export function relate(a: AlertValue, b: AlertValue, op: ">" | "<" | ">=" | "<="): boolean {
   if (typeof a === "string" && typeof b === "string") {
     switch (op) {
-      case ">": return a > b;
-      case "<": return a < b;
-      case ">=": return a >= b;
-      case "<=": return a <= b;
+      case ">":
+        return a > b;
+      case "<":
+        return a < b;
+      case ">=":
+        return a >= b;
+      case "<=":
+        return a <= b;
     }
   }
   const x = Number(a);
   const y = Number(b);
   switch (op) {
-    case ">": return x > y;
-    case "<": return x < y;
-    case ">=": return x >= y;
-    case "<=": return x <= y;
+    case ">":
+      return x > y;
+    case "<":
+      return x < y;
+    case ">=":
+      return x >= y;
+    case "<=":
+      return x <= y;
   }
 }

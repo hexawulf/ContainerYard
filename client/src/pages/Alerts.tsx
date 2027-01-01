@@ -122,7 +122,9 @@ export default function AlertsPage() {
 
   const [channelDialog, setChannelDialog] = useState<Channel | "new" | null>(null);
   const [ruleDialog, setRuleDialog] = useState<Rule | "new" | null>(null);
-  const [toDelete, setToDelete] = useState<{ kind: "channel"; item: Channel } | { kind: "rule"; item: Rule } | null>(null);
+  const [toDelete, setToDelete] = useState<{ kind: "channel"; item: Channel } | { kind: "rule"; item: Rule } | null>(
+    null,
+  );
   // B8: give focus back to the control that opened a dialog when it closes.
   const focusReturn = useFocusReturn();
   const openChannelDialog = (channel: Channel | "new") => {
@@ -153,7 +155,11 @@ export default function AlertsPage() {
       toast({ title: "Channel deleted" });
       refresh();
     } catch (e) {
-      toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      toast({
+        title: "Delete failed",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+      });
     } finally {
       setBusy(false);
     }
@@ -167,7 +173,11 @@ export default function AlertsPage() {
       toast({ title: "Rule deleted" });
       refresh();
     } catch (e) {
-      toast({ title: "Delete failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      toast({
+        title: "Delete failed",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+      });
     } finally {
       setBusy(false);
     }
@@ -196,7 +206,11 @@ export default function AlertsPage() {
       toast({ title: "Alert acknowledged" });
       refresh();
     } catch (e) {
-      toast({ title: "Acknowledge failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      toast({
+        title: "Acknowledge failed",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+      });
     } finally {
       setBusy(false);
     }
@@ -220,7 +234,11 @@ export default function AlertsPage() {
       toast({ title: enabled ? "Rule enabled" : "Rule disabled" });
       refresh();
     } catch (e) {
-      toast({ title: "Update failed", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+      toast({
+        title: "Update failed",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+      });
     } finally {
       setBusy(false);
     }
@@ -233,8 +251,8 @@ export default function AlertsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Alerts</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          {rules.length} rule{rules.length === 1 ? "" : "s"} · {channels.length} channel{channels.length === 1 ? "" : "s"} ·{" "}
-          {history.filter((h) => !h.resolvedAt).length} firing
+          {rules.length} rule{rules.length === 1 ? "" : "s"} · {channels.length} channel
+          {channels.length === 1 ? "" : "s"} · {history.filter((h) => !h.resolvedAt).length} firing
         </p>
       </div>
 
@@ -250,7 +268,12 @@ export default function AlertsPage() {
             <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <CardTitle className="text-base">Channels</CardTitle>
               {isAdmin && (
-                <Button size="sm" variant="outline" onClick={() => openChannelDialog("new")} data-testid="button-new-channel">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openChannelDialog("new")}
+                  data-testid="button-new-channel"
+                >
                   <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Add channel
                 </Button>
               )}
@@ -274,23 +297,49 @@ export default function AlertsPage() {
                       {channel.type}
                     </Badge>
                     {!supported && (
-                      <Badge variant="outline" className="border-status-danger/40 text-xs text-status-danger" data-testid="channel-unsupported">
+                      <Badge
+                        variant="outline"
+                        className="border-status-danger/40 text-xs text-status-danger"
+                        data-testid="channel-unsupported"
+                      >
                         unsupported
                       </Badge>
                     )}
-                    {channel.enabled !== "true" && <Badge variant="outline" className="text-xs text-muted-foreground">disabled</Badge>}
+                    {channel.enabled !== "true" && (
+                      <Badge variant="outline" className="text-xs text-muted-foreground">
+                        disabled
+                      </Badge>
+                    )}
                     <span className="ml-auto flex items-center gap-1.5">
                       {isAdmin && supported && (
-                        <Button size="sm" variant="ghost" onClick={() => void testChannel(channel)} disabled={busy} data-testid={`button-test-channel-${channel.id}`}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void testChannel(channel)}
+                          disabled={busy}
+                          data-testid={`button-test-channel-${channel.id}`}
+                        >
                           <Send className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Test
                         </Button>
                       )}
                       {isAdmin && (
                         <>
-                          <Button size="sm" variant="ghost" onClick={() => openChannelDialog(channel)} data-testid={`button-edit-channel-${channel.id}`}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openChannelDialog(channel)}
+                            data-testid={`button-edit-channel-${channel.id}`}
+                          >
                             Edit
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => openDelete({ kind: "channel", item: channel })} disabled={busy} aria-label={`Delete channel ${channel.name}`} data-testid={`button-delete-channel-${channel.id}`}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openDelete({ kind: "channel", item: channel })}
+                            disabled={busy}
+                            aria-label={`Delete channel ${channel.name}`}
+                            data-testid={`button-delete-channel-${channel.id}`}
+                          >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </>
@@ -318,18 +367,31 @@ export default function AlertsPage() {
                 </p>
               )}
               {rules.map((rule) => {
-                const typeLabel = CONDITION_TYPES.find((t) => t.value === rule.conditionType)?.label ?? rule.conditionType;
+                const typeLabel =
+                  CONDITION_TYPES.find((t) => t.value === rule.conditionType)?.label ?? rule.conditionType;
                 const channel = channels.find((c) => c.id === rule.channelId);
                 return (
-                  <div key={rule.id} className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2" data-testid={`rule-row-${rule.id}`}>
+                  <div
+                    key={rule.id}
+                    className="flex flex-wrap items-center gap-2 rounded-md border px-3 py-2"
+                    data-testid={`rule-row-${rule.id}`}
+                  >
                     <span className="text-sm font-medium">{rule.name}</span>
-                    <Badge variant="outline" className="text-xs">{typeLabel}</Badge>
+                    <Badge variant="outline" className="text-xs">
+                      {typeLabel}
+                    </Badge>
                     <span className="text-xs text-muted-foreground">
                       {rule.operator} {rule.threshold}
                       {rule.durationMinutes > 0 ? ` for ${rule.durationMinutes} min` : ""}
                     </span>
-                    <span className="text-xs text-muted-foreground">→ {channel?.name ?? `channel ${rule.channelId}`}</span>
-                    {rule.enabled !== "true" && <Badge variant="outline" className="text-xs text-muted-foreground">disabled</Badge>}
+                    <span className="text-xs text-muted-foreground">
+                      → {channel?.name ?? `channel ${rule.channelId}`}
+                    </span>
+                    {rule.enabled !== "true" && (
+                      <Badge variant="outline" className="text-xs text-muted-foreground">
+                        disabled
+                      </Badge>
+                    )}
                     <span className="ml-auto flex items-center gap-1.5">
                       {isAdmin && (
                         <Switch
@@ -344,10 +406,22 @@ export default function AlertsPage() {
                       )}
                       {isAdmin && (
                         <>
-                          <Button size="sm" variant="ghost" onClick={() => openRuleDialog(rule)} data-testid={`button-edit-rule-${rule.id}`}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openRuleDialog(rule)}
+                            data-testid={`button-edit-rule-${rule.id}`}
+                          >
                             Edit
                           </Button>
-                          <Button size="sm" variant="ghost" onClick={() => openDelete({ kind: "rule", item: rule })} disabled={busy} aria-label={`Delete rule ${rule.name}`} data-testid={`button-delete-rule-${rule.id}`}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => openDelete({ kind: "rule", item: rule })}
+                            disabled={busy}
+                            aria-label={`Delete rule ${rule.name}`}
+                            data-testid={`button-delete-rule-${rule.id}`}
+                          >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </Button>
                         </>
@@ -386,17 +460,23 @@ export default function AlertsPage() {
                     {row.message}
                   </span>
                   <div className="flex items-center gap-2">
-                  {row.acknowledgedAt ? (
-                    <Badge variant="outline" className="text-xs" data-testid="history-acknowledged">
-                      acknowledged
-                    </Badge>
-                  ) : (
-                    isAdmin && (
-                      <Button size="sm" variant="outline" onClick={() => void acknowledge(row)} disabled={busy} data-testid={`button-acknowledge-${row.id}`}>
-                        Acknowledge
-                      </Button>
-                    )
-                  )}
+                    {row.acknowledgedAt ? (
+                      <Badge variant="outline" className="text-xs" data-testid="history-acknowledged">
+                        acknowledged
+                      </Badge>
+                    ) : (
+                      isAdmin && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void acknowledge(row)}
+                          disabled={busy}
+                          data-testid={`button-acknowledge-${row.id}`}
+                        >
+                          Acknowledge
+                        </Button>
+                      )
+                    )}
                   </div>
                 </div>
               ))}
@@ -411,7 +491,8 @@ export default function AlertsPage() {
             <AlertDialogTitle>Delete {toDelete?.kind}</AlertDialogTitle>
             <AlertDialogDescription>
               Delete &quot;{toDelete?.item.name}&quot;? This cannot be undone.
-              {toDelete?.kind === "channel" && rulesUsing(toDelete.item.id) > 0 &&
+              {toDelete?.kind === "channel" &&
+                rulesUsing(toDelete.item.id) > 0 &&
                 ` ${rulesUsing(toDelete.item.id)} rule(s) use this channel and will no longer notify anyone.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -457,7 +538,17 @@ export default function AlertsPage() {
   );
 }
 
-function ChannelDialog({ channel, onClose, onSaved, onCloseAutoFocus }: { channel: Channel | null; onClose: () => void; onSaved: () => void; onCloseAutoFocus?: (event: Event) => void }) {
+function ChannelDialog({
+  channel,
+  onClose,
+  onSaved,
+  onCloseAutoFocus,
+}: {
+  channel: Channel | null;
+  onClose: () => void;
+  onSaved: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const { toast } = useToast();
   const existing = channel ? parseConfig(channel.config) : {};
   const [name, setName] = useState(channel?.name ?? "");
@@ -475,11 +566,15 @@ function ChannelDialog({ channel, onClose, onSaved, onCloseAutoFocus }: { channe
     setError(null);
     try {
       const config = channelConfig(existing, type, { url, topic, title });
-      const res = await apiRequest(channel ? "PATCH" : "POST", channel ? `/api/alerts/channels/${channel.id}` : "/api/alerts/channels", {
-        name,
-        type,
-        config,
-      });
+      const res = await apiRequest(
+        channel ? "PATCH" : "POST",
+        channel ? `/api/alerts/channels/${channel.id}` : "/api/alerts/channels",
+        {
+          name,
+          type,
+          config,
+        },
+      );
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       toast({ title: channel ? "Channel updated" : "Channel created" });
@@ -496,12 +591,19 @@ function ChannelDialog({ channel, onClose, onSaved, onCloseAutoFocus }: { channe
       <DialogContent data-testid="channel-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{channel ? "Edit channel" : "Add channel"}</DialogTitle>
-          <DialogDescription>Webhook and ntfy deliveries both go through the server&apos;s SSRF-safe sender.</DialogDescription>
+          <DialogDescription>
+            Webhook and ntfy deliveries both go through the server&apos;s SSRF-safe sender.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="channel-name">Name</Label>
-            <Input id="channel-name" value={name} onChange={(e) => setName(e.target.value)} data-testid="input-channel-name" />
+            <Input
+              id="channel-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              data-testid="input-channel-name"
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="channel-type">Type</Label>
@@ -517,25 +619,51 @@ function ChannelDialog({ channel, onClose, onSaved, onCloseAutoFocus }: { channe
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="channel-url">{type === "ntfy" ? "Server URL" : "Webhook URL"}</Label>
-            <Input id="channel-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" data-testid="input-channel-url" />
+            <Input
+              id="channel-url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://…"
+              data-testid="input-channel-url"
+            />
           </div>
           {type === "ntfy" && (
             <>
               <div className="space-y-1.5">
                 <Label htmlFor="channel-topic">Topic</Label>
-                <Input id="channel-topic" value={topic} onChange={(e) => setTopic(e.target.value)} data-testid="input-channel-topic" />
+                <Input
+                  id="channel-topic"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  data-testid="input-channel-topic"
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="channel-title">Title (optional)</Label>
-                <Input id="channel-title" value={title} onChange={(e) => setTitle(e.target.value)} data-testid="input-channel-title" />
+                <Input
+                  id="channel-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  data-testid="input-channel-title"
+                />
               </div>
             </>
           )}
-          {error && <p className="text-sm text-status-danger" data-testid="channel-error">{error}</p>}
+          {error && (
+            <p className="text-sm text-status-danger" data-testid="channel-error">
+              {error}
+            </p>
+          )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => void save()} disabled={busy || !name.trim() || !url.trim()} data-testid="button-save-channel">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => void save()}
+            disabled={busy || !name.trim() || !url.trim()}
+            data-testid="button-save-channel"
+          >
             Save
           </Button>
         </DialogFooter>
@@ -544,10 +672,24 @@ function ChannelDialog({ channel, onClose, onSaved, onCloseAutoFocus }: { channe
   );
 }
 
-function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { rule: Rule | null; channels: Channel[]; onClose: () => void; onSaved: () => void; onCloseAutoFocus?: (event: Event) => void }) {
+function RuleDialog({
+  rule,
+  channels,
+  onClose,
+  onSaved,
+  onCloseAutoFocus,
+}: {
+  rule: Rule | null;
+  channels: Channel[];
+  onClose: () => void;
+  onSaved: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const { toast } = useToast();
   const [name, setName] = useState(rule?.name ?? "");
-  const [conditionType, setConditionType] = useState<AlertConditionType>((rule?.conditionType as AlertConditionType) ?? "container_status");
+  const [conditionType, setConditionType] = useState<AlertConditionType>(
+    (rule?.conditionType as AlertConditionType) ?? "container_status",
+  );
   const [operator, setOperator] = useState(rule?.operator ?? "==");
   const [threshold, setThreshold] = useState(rule?.threshold ?? "");
   const [durationMinutes, setDurationMinutes] = useState(String(rule?.durationMinutes ?? 0));
@@ -561,22 +703,27 @@ function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { ru
   const typeMeta = CONDITION_TYPES.find((t) => t.value === conditionType) ?? CONDITION_TYPES[0];
   // Log text has one meaning ("a new line contains it"), so there is no operator to choose.
   const usesOperator = conditionType !== "log_pattern";
-  const usesDuration = conditionType === "cpu_percent" || conditionType === "memory_percent" || conditionType === "restart_count";
+  const usesDuration =
+    conditionType === "cpu_percent" || conditionType === "memory_percent" || conditionType === "restart_count";
 
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      const res = await apiRequest(rule ? "PATCH" : "POST", rule ? `/api/alerts/rules/${rule.id}` : "/api/alerts/rules", {
-        name,
-        conditionType,
-        operator: usesOperator ? operator : "contains",
-        threshold,
-        // A filter this form did not touch is not sent, so it stays as it is.
-        ...(names === savedNames ? {} : { containerFilter: withNames(rule?.containerFilter ?? null, names) }),
-        durationMinutes: usesDuration ? Number(durationMinutes) || 0 : 0,
-        channelId: Number(channelId),
-      });
+      const res = await apiRequest(
+        rule ? "PATCH" : "POST",
+        rule ? `/api/alerts/rules/${rule.id}` : "/api/alerts/rules",
+        {
+          name,
+          conditionType,
+          operator: usesOperator ? operator : "contains",
+          threshold,
+          // A filter this form did not touch is not sent, so it stays as it is.
+          ...(names === savedNames ? {} : { containerFilter: withNames(rule?.containerFilter ?? null, names) }),
+          durationMinutes: usesDuration ? Number(durationMinutes) || 0 : 0,
+          channelId: Number(channelId),
+        },
+      );
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       toast({ title: rule ? "Rule updated" : "Rule created" });
@@ -593,12 +740,19 @@ function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { ru
       <DialogContent data-testid="rule-dialog" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{rule ? "Edit rule" : "Add rule"}</DialogTitle>
-          <DialogDescription>The worker checks every 30 seconds. A rule fires once and sends one resolved notice when it clears.</DialogDescription>
+          <DialogDescription>
+            The worker checks every 30 seconds. A rule fires once and sends one resolved notice when it clears.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="rule-name">Name</Label>
-            <Input id="rule-name" value={name} onChange={(e) => setName(e.target.value)} data-testid="input-rule-name" />
+            <Input
+              id="rule-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              data-testid="input-rule-name"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -609,24 +763,30 @@ function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { ru
                 </SelectTrigger>
                 <SelectContent>
                   {CONDITION_TYPES.map((t) => (
-                    <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                    <SelectItem key={t.value} value={t.value}>
+                      {t.label}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            {usesOperator && <div className="space-y-1.5">
-              <Label htmlFor="rule-operator">Operator</Label>
-              <Select value={operator} onValueChange={setOperator}>
-                <SelectTrigger id="rule-operator" data-testid="select-rule-operator">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {OPERATORS.map((op) => (
-                    <SelectItem key={op} value={op}>{op}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>}
+            {usesOperator && (
+              <div className="space-y-1.5">
+                <Label htmlFor="rule-operator">Operator</Label>
+                <Select value={operator} onValueChange={setOperator}>
+                  <SelectTrigger id="rule-operator" data-testid="select-rule-operator">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {OPERATORS.map((op) => (
+                      <SelectItem key={op} value={op}>
+                        {op}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
           </div>
           {(conditionType === "restart_count" || conditionType === "log_pattern") && (
             <p className="text-xs text-muted-foreground" data-testid="rule-docker-only">
@@ -635,17 +795,36 @@ function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { ru
           )}
           <div className="space-y-1.5">
             <Label htmlFor="rule-threshold">{typeMeta.thresholdLabel}</Label>
-            <Input id="rule-threshold" value={threshold} onChange={(e) => setThreshold(e.target.value)} placeholder={typeMeta.hint} data-testid="input-rule-threshold" />
+            <Input
+              id="rule-threshold"
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+              placeholder={typeMeta.hint}
+              data-testid="input-rule-threshold"
+            />
           </div>
           {usesDuration && (
             <div className="space-y-1.5">
               <Label htmlFor="rule-duration">For how many minutes (0 = immediately)</Label>
-              <Input id="rule-duration" type="number" min={0} value={durationMinutes} onChange={(e) => setDurationMinutes(e.target.value)} data-testid="input-rule-duration" />
+              <Input
+                id="rule-duration"
+                type="number"
+                min={0}
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(e.target.value)}
+                data-testid="input-rule-duration"
+              />
             </div>
           )}
           <div className="space-y-1.5">
             <Label htmlFor="rule-names">Container names (comma-separated, empty = all)</Label>
-            <Input id="rule-names" value={names} onChange={(e) => setNames(e.target.value)} placeholder="web, api" data-testid="input-rule-names" />
+            <Input
+              id="rule-names"
+              value={names}
+              onChange={(e) => setNames(e.target.value)}
+              placeholder="web, api"
+              data-testid="input-rule-names"
+            />
             {extraFilter && (
               <p className="text-xs text-muted-foreground" data-testid="rule-extra-filter">
                 This rule also filters by {extraFilter}. That part stays as it is.
@@ -660,16 +839,28 @@ function RuleDialog({ rule, channels, onClose, onSaved, onCloseAutoFocus }: { ru
               </SelectTrigger>
               <SelectContent>
                 {channels.map((c) => (
-                  <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
-          {error && <p className="text-sm text-status-danger" data-testid="rule-error">{error}</p>}
+          {error && (
+            <p className="text-sm text-status-danger" data-testid="rule-error">
+              {error}
+            </p>
+          )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => void save()} disabled={busy || !name.trim() || !threshold.trim() || !channelId} data-testid="button-save-rule">
+          <Button variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            onClick={() => void save()}
+            disabled={busy || !name.trim() || !threshold.trim() || !channelId}
+            data-testid="button-save-rule"
+          >
             Save
           </Button>
         </DialogFooter>

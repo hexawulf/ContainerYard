@@ -15,10 +15,7 @@ const hosts: HostSummary[] = [
 ];
 
 /** Swap globalThis.localStorage for the duration of one test. */
-function withStorage(
-  storage: Pick<Storage, "getItem" | "setItem"> | undefined,
-  run: () => void,
-) {
+function withStorage(storage: Pick<Storage, "getItem" | "setItem"> | undefined, run: () => void) {
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {
     value: storage,

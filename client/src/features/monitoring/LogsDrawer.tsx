@@ -1,12 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -138,13 +132,18 @@ export function LogsDrawer({
   const snapshotUrl = `${API_BASE}/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(containerId)}/logs`;
 
   const { data, isLoading, error, refetch } = useQuery<LogsResponse>({
-    queryKey: ["/api/hosts", hostId, "containers", containerId, "logs", { tail, since, grep: debouncedGrep, stdout, stderr }],
+    queryKey: [
+      "/api/hosts",
+      hostId,
+      "containers",
+      containerId,
+      "logs",
+      { tail, since, grep: debouncedGrep, stdout, stderr },
+    ],
     queryFn: async () => {
       // Determine if since is a duration (number) or timestamp (ISO)
       const isDuration = /^\d+$/.test(since);
-      const sinceParam = isDuration
-        ? (since === "0" ? "" : `${since}s`)
-        : since;
+      const sinceParam = isDuration ? (since === "0" ? "" : `${since}s`) : since;
 
       const params = new URLSearchParams({
         tail,
@@ -200,10 +199,7 @@ export function LogsDrawer({
     sessionProbeUrl: `${API_BASE}/auth/me`,
   });
 
-  const displayContent = useMemo(
-    () => (isLive ? stream.lines : snapshotLines),
-    [isLive, stream.lines, snapshotLines],
-  );
+  const displayContent = useMemo(() => (isLive ? stream.lines : snapshotLines), [isLive, stream.lines, snapshotLines]);
 
   useEffect(() => {
     if (!open) {
@@ -285,11 +281,7 @@ export function LogsDrawer({
 
   const renderContent = () => {
     if (error && !isLive) {
-      return (
-        <div className="text-sm text-destructive p-4">
-          Error loading logs: {(error as Error).message}
-        </div>
-      );
+      return <div className="text-sm text-destructive p-4">Error loading logs: {(error as Error).message}</div>;
     }
 
     if (isLoading && !isLive) {
@@ -382,9 +374,7 @@ export function LogsDrawer({
               <SelectItem value="21600">Last 6 hours</SelectItem>
               <SelectItem value="86400">Last 24 hours</SelectItem>
               <SelectItem value="0">All time</SelectItem>
-              {!/^\d+$/.test(since) && (
-                <SelectItem value="custom">Custom moment</SelectItem>
-              )}
+              {!/^\d+$/.test(since) && <SelectItem value="custom">Custom moment</SelectItem>}
             </SelectContent>
           </Select>
         </div>
@@ -404,14 +394,20 @@ export function LogsDrawer({
       <div className="flex flex-wrap items-center gap-4">
         <div className="flex items-center gap-2">
           <Switch id="stdout" checked={stdout} onCheckedChange={setStdout} />
-          <Label htmlFor="stdout" className="cursor-pointer">stdout</Label>
+          <Label htmlFor="stdout" className="cursor-pointer">
+            stdout
+          </Label>
         </div>
         <div className="flex items-center gap-2">
           <Switch id="stderr" checked={stderr} onCheckedChange={setStderr} />
-          <Label htmlFor="stderr" className="cursor-pointer">stderr</Label>
+          <Label htmlFor="stderr" className="cursor-pointer">
+            stderr
+          </Label>
         </div>
         <div className="flex items-center gap-2">
-          <Label htmlFor="severity" className="cursor-pointer">Severity</Label>
+          <Label htmlFor="severity" className="cursor-pointer">
+            Severity
+          </Label>
           <Select value={severityFilter} onValueChange={(v) => setSeverityFilter(v as SeverityFilter)}>
             <SelectTrigger id="severity" className="w-[7.5rem] h-8 text-xs" aria-label="Filter by severity">
               <SelectValue />
@@ -432,7 +428,11 @@ export function LogsDrawer({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex flex-col w-full sm:max-w-3xl overflow-hidden" onCloseAutoFocus={onCloseAutoFocus}>
+      <SheetContent
+        side="right"
+        className="flex flex-col w-full sm:max-w-3xl overflow-hidden"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <SheetHeader className="shrink-0">
           <SheetTitle>Container Logs</SheetTitle>
           <SheetDescription>{containerName}</SheetDescription>
@@ -480,7 +480,11 @@ export function LogsDrawer({
                 <Settings className="h-4 w-4" />
                 Settings
               </Button>
-              {settingsOpen && <div className="mt-2 flex flex-col gap-3" data-testid="log-settings-panel">{controls}</div>}
+              {settingsOpen && (
+                <div className="mt-2 flex flex-col gap-3" data-testid="log-settings-panel">
+                  {controls}
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3 shrink-0">{controls}</div>
@@ -518,11 +522,7 @@ export function LogsDrawer({
                 currentFilters={grep}
                 onJumpTo={handleJumpToBookmark}
               />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setShowSavedSearches(true)}
-              >
+              <Button size="sm" variant="outline" onClick={() => setShowSavedSearches(true)}>
                 <Search className="h-4 w-4 mr-1" />
                 Saved Searches
               </Button>
@@ -533,11 +533,21 @@ export function LogsDrawer({
               )}
               {isAdmin && data && data.mode === "docker" && (
                 <>
-                  <Button size="sm" variant="outline" onClick={() => handleDownload("log")} data-testid="button-download-log">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleDownload("log")}
+                    data-testid="button-download-log"
+                  >
                     <Download className="h-4 w-4 mr-1" />
                     .log
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => handleDownload("ndjson")} data-testid="button-download-ndjson">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleDownload("ndjson")}
+                    data-testid="button-download-ndjson"
+                  >
                     <Download className="h-4 w-4 mr-1" />
                     .ndjson
                   </Button>
@@ -547,12 +557,12 @@ export function LogsDrawer({
           </div>
 
           {data && data.mode === "docker" && data.truncated && (
-            <Badge variant="destructive" className="self-start shrink-0">Truncated at 5000 lines</Badge>
+            <Badge variant="destructive" className="self-start shrink-0">
+              Truncated at 5000 lines
+            </Badge>
           )}
 
-          <div className="flex-1 min-h-0 border rounded-lg overflow-hidden bg-muted/20">
-            {renderContent()}
-          </div>
+          <div className="flex-1 min-h-0 border rounded-lg overflow-hidden bg-muted/20">{renderContent()}</div>
         </div>
       </SheetContent>
 

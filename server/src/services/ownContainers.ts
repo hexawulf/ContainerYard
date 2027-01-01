@@ -28,7 +28,8 @@ export async function ownPart(docker: Docker, target: Target, hostname = os.host
     return null;
   }
   const project = target.labels["com.docker.compose.project"];
-  if (!redisHost || (target.labels["com.docker.compose.service"] !== redisHost && target.name !== redisHost)) return null;
+  if (!redisHost || (target.labels["com.docker.compose.service"] !== redisHost && target.name !== redisHost))
+    return null;
   try {
     const own = await docker.getContainer(hostname).inspect();
     return own.Config.Labels?.["com.docker.compose.project"] === project ? "the Redis of ContainerYard" : null;

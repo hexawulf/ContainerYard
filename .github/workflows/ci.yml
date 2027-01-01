@@ -56,6 +56,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Format
+        run: npm run format:check
+
       - name: Knip (unused files, dependencies, exports)
         run: npm run check:knip
 
@@ -68,6 +71,9 @@ jobs:
 
       - name: Unit tests
         run: npm test
+
+      - name: Coverage floor
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build

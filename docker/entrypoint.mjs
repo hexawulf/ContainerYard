@@ -74,7 +74,14 @@ if (env.CY_SKIP_DB_PUSH === "1") {
   log("CY_SKIP_DB_PUSH=1 set; skipping prisma db push and seed.");
 } else {
   log("Syncing database schema (prisma db push)...");
-  run("prisma db push", "node_modules/prisma/build/index.js", "db", "push", "--skip-generate", "--schema=server/prisma/schema.prisma");
+  run(
+    "prisma db push",
+    "node_modules/prisma/build/index.js",
+    "db",
+    "push",
+    "--skip-generate",
+    "--schema=server/prisma/schema.prisma",
+  );
   log("Running bootstrap admin seed...");
   run("The bootstrap admin seed", "server/prisma/seed.js");
 }

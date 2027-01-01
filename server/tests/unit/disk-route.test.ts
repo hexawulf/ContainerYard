@@ -16,7 +16,13 @@ import { startFakeDockerEngine, type FakeEngine, type FakeImage } from "./_fakeD
 const id = (c: string) => `sha256:${c.repeat(64)}`;
 const [OLD, NEW, USED, NAMED, PARENT] = ["a", "b", "c", "d", "e"].map(id);
 
-interface AuditRow { action: string; outcome: string; hostId: string | null; target: string | null; detail: string | null }
+interface AuditRow {
+  action: string;
+  outcome: string;
+  hostId: string | null;
+  target: string | null;
+  detail: string | null;
+}
 
 let engine: FakeEngine;
 let server: http.Server;
@@ -36,11 +42,15 @@ before(async () => {
       audits.push(data);
       return { ...data, id: audits.length };
     },
-    update: async ({ where, data }: { where: { id: number }; data: Partial<AuditRow> }) => Object.assign(audits[where.id - 1], data),
+    update: async ({ where, data }: { where: { id: number }; data: Partial<AuditRow> }) =>
+      Object.assign(audits[where.id - 1], data),
   });
   Object.assign(prisma.user, {
     findUnique: async ({ where }: { where: { id: string } }) => ({
-      id: where.id, email: "x@example.invalid", role: where.id.split("-")[1], sessionVersion: 0,
+      id: where.id,
+      email: "x@example.invalid",
+      role: where.id.split("-")[1],
+      sessionVersion: 0,
     }),
   });
   const app = express();
@@ -49,7 +59,9 @@ before(async () => {
     const role = req.headers["x-test-role"];
     Object.assign(req, {
       // The limits count per account: one account per caller address.
-      session: role ? { user: { id: `u-${String(role)}-${req.ip}`, email: "x@example.invalid", role, sessionVersion: 0 } } : {},
+      session: role
+        ? { user: { id: `u-${String(role)}-${req.ip}`, email: "x@example.invalid", role, sessionVersion: 0 } }
+        : {},
     });
     next();
   });
@@ -121,10 +133,19 @@ test("the clean-up removes exactly the ids of the request: no other image, no pa
   assert.deepEqual(Array.from(engine.images.keys()).sort(), [OLD, USED, NAMED, PARENT].sort());
 
   const writes = engine.requests.filter((r) => r.method !== "GET");
-  assert.deepEqual(writes.map((r) => `${r.method} ${decodeURIComponent(r.path)}`), [`DELETE /images/${NEW}`]);
+  assert.deepEqual(
+    writes.map((r) => `${r.method} ${decodeURIComponent(r.path)}`),
+    [`DELETE /images/${NEW}`],
+  );
   assert.notEqual(writes[0].query.get("force"), "true");
-  assert.equal(engine.requests.some((r) => /prune|volumes/.test(r.path)), false);
-  assert.deepEqual(audits.map((a) => [a.action, a.outcome, a.hostId, a.target]), [["image.remove", "success", "local", NEW]]);
+  assert.equal(
+    engine.requests.some((r) => /prune|volumes/.test(r.path)),
+    false,
+  );
+  assert.deepEqual(
+    audits.map((a) => [a.action, a.outcome, a.hostId, a.target]),
+    [["image.remove", "success", "local", NEW]],
+  );
 });
 
 test("an image that changed since the preview stays, and the answer says why", async () => {
@@ -132,7 +153,10 @@ test("an image that changed since the preview stays, and the answer says why", a
   engine.images.set(NEW, { id: NEW, removeStatus: 409 });
   const gone = id("f");
   const results = await cleanup([OLD, USED, gone, NEW]);
-  assert.deepEqual(results.map((r) => r.outcome), ["skipped", "skipped", "skipped", "skipped"]);
+  assert.deepEqual(
+    results.map((r) => r.outcome),
+    ["skipped", "skipped", "skipped", "skipped"],
+  );
   assert.match(results[0].reason!, /has a name/);
   assert.match(results[1].reason!, /container uses it/);
   assert.match(results[2].reason!, /already gone/);
@@ -140,17 +164,32 @@ test("an image that changed since the preview stays, and the answer says why", a
   assert.ok(engine.images.has(OLD) && engine.images.has(USED) && engine.images.has(NEW));
   // Only the conflict got as far as a DELETE.
   assert.equal(engine.requests.filter((r) => r.method === "DELETE").length, 1);
-  assert.deepEqual(audits.map((a) => a.outcome), ["failure", "failure", "failure", "failure"]);
+  assert.deepEqual(
+    audits.map((a) => a.outcome),
+    ["failure", "failure", "failure", "failure"],
+  );
 });
 
 test("a Docker error on one image does not stop the others", async () => {
   engine.images.set(OLD, { id: OLD, removeStatus: 500 });
-  assert.deepEqual((await cleanup([OLD, NEW])).map((r) => r.outcome), ["failed", "removed"]);
+  assert.deepEqual(
+    (await cleanup([OLD, NEW])).map((r) => r.outcome),
+    ["failed", "removed"],
+  );
 });
 
 test("names, prefixes, duplicates, empty and oversized lists are refused before Docker is asked", async () => {
   const many = Array.from({ length: 101 }, (_, i) => `sha256:${i.toString(16).padStart(64, "0")}`);
-  for (const body of [{}, { ids: [] }, { ids: ["app:1"] }, { ids: ["sha256:aaaa"] }, { ids: [`${OLD}/json`] }, { ids: [OLD, OLD] }, { ids: many }, { ids: [OLD], force: true }]) {
+  for (const body of [
+    {},
+    { ids: [] },
+    { ids: ["app:1"] },
+    { ids: ["sha256:aaaa"] },
+    { ids: [`${OLD}/json`] },
+    { ids: [OLD, OLD] },
+    { ids: many },
+    { ids: [OLD], force: true },
+  ]) {
     const res = await call("POST", "/local/images/cleanup", "ADMIN", body);
     assert.equal(res.status, 400, JSON.stringify(body).slice(0, 80));
   }
@@ -165,7 +204,10 @@ test("only an ADMIN gets in; a refused clean-up is audited", async () => {
   assert.equal((await call("POST", "/local/images/cleanup", undefined, { ids: [OLD] })).status, 401);
   assert.equal((await call("POST", "/local/images/cleanup", "VIEWER", { ids: [OLD] })).status, 403);
   assert.equal(engine.requests.length, 0);
-  assert.deepEqual(audits.map((a) => [a.action, a.outcome]), [["image.remove", "denied"]]);
+  assert.deepEqual(
+    audits.map((a) => [a.action, a.outcome]),
+    [["image.remove", "denied"]],
+  );
 });
 
 test("hosts without a Docker socket answer 501, unknown hosts 404", async () => {
@@ -177,7 +219,8 @@ test("hosts without a Docker socket answer 501, unknown hosts 404", async () => 
 
 test("the clean-up is limited to ten requests a minute", async () => {
   const codes: number[] = [];
-  for (let i = 0; i < 11; i++) codes.push((await call("POST", "/local/images/cleanup", "ADMIN", {}, "203.0.113.9")).status);
+  for (let i = 0; i < 11; i++)
+    codes.push((await call("POST", "/local/images/cleanup", "ADMIN", {}, "203.0.113.9")).status);
   assert.deepEqual(codes, [...Array<number>(10).fill(400), 429]);
 });
 
@@ -207,7 +250,11 @@ test("disk usage: totals from a new engine and sums from an old one give the sam
         { Size: 600, SharedSize: 200, Containers: 0 },
       ],
       Containers: [{ State: "running", SizeRw: 30 }, { State: "exited", SizeRw: 50 }, { State: "exited" }],
-      Volumes: [{ UsageData: { Size: 10, RefCount: 1 } }, { UsageData: { Size: 30, RefCount: 0 } }, { UsageData: { Size: -1, RefCount: -1 } }],
+      Volumes: [
+        { UsageData: { Size: 10, RefCount: 1 } },
+        { UsageData: { Size: 30, RefCount: 0 } },
+        { UsageData: { Size: -1, RefCount: -1 } },
+      ],
       BuildCache: [{ Size: 50, InUse: true }, { Size: 150 }, { Size: 70, Shared: true }],
     }),
     {
@@ -219,6 +266,9 @@ test("disk usage: totals from a new engine and sums from an old one give the sam
   );
   // An engine without anything on it.
   assert.deepEqual(normalizeDiskUsage({ Images: null, Containers: null, Volumes: null, BuildCache: null }).images, {
-    total: 0, active: 0, size: 0, reclaimable: 0,
+    total: 0,
+    active: 0,
+    size: 0,
+    reclaimable: 0,
   });
 });

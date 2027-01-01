@@ -32,8 +32,19 @@ const CONTAINERS = [
       sample(0, 0),
       sample(1000, 5e8, {
         memory: { usage: 3000, working_set: 1000 },
-        network: { interfaces: [{ rx_bytes: 5, tx_bytes: 6 }, { rx_bytes: 1, tx_bytes: 1 }] },
-        diskio: { io_service_bytes_recursive: [{ op: "Read", value: 7 }, { op: "Write", value: 8 }, { op: "Total", value: 15 }] },
+        network: {
+          interfaces: [
+            { rx_bytes: 5, tx_bytes: 6 },
+            { rx_bytes: 1, tx_bytes: 1 },
+          ],
+        },
+        diskio: {
+          io_service_bytes_recursive: [
+            { op: "Read", value: 7 },
+            { op: "Write", value: 8 },
+            { op: "Total", value: 15 },
+          ],
+        },
       }),
     ],
   },
@@ -109,7 +120,14 @@ test("only real container cgroups are listed, with names, images and compose pro
   const s = await started(standard);
   const list = await getCadvisorService(cadHost(s.base))!.listContainers(cadHost(s.base));
   assert.deepEqual(
-    list.map((c) => ({ id: c.id, name: c.name, image: c.image, project: c.composeProject, state: c.state, node: c.node })),
+    list.map((c) => ({
+      id: c.id,
+      name: c.name,
+      image: c.image,
+      project: c.composeProject,
+      state: c.state,
+      node: c.node,
+    })),
     [
       { id: V1_PATH, name: "plex", image: "plexinc/pms-docker", project: null, state: "running", node: "nas" },
       { id: V2_PATH, name: V2_ID, image: "nginx:1.27", project: "edge", state: "running", node: "nas" },
@@ -260,7 +278,10 @@ test("errors: an unreachable host → 502 CADVISOR_ERROR, not an unhandled rejec
   const s = await fakeCadvisor(() => [200]);
   await s.close(); // nothing listens on this port any more
   const host = cadHost(s.base, "down");
-  await assert.rejects(getCadvisorService(host)!.listContainers(host), (e: unknown) => errorInfo(e).code === "CADVISOR_ERROR");
+  await assert.rejects(
+    getCadvisorService(host)!.listContainers(host),
+    (e: unknown) => errorInfo(e).code === "CADVISOR_ERROR",
+  );
 });
 
 test("getCadvisorService: missing or invalid URL → null; one instance per base URL", (t) => {
@@ -279,8 +300,14 @@ test("hostSummary: container count, memory total and top lists", async (t) => {
   assert.equal(sum.containers, 2);
   assert.equal(sum.memUsed, 1000 + 2048);
   assert.equal(sum.totalCpu, (50 + 150) / 2);
-  assert.deepEqual(sum.topCpu.map((c) => c.name), [V2_ID, "plex"]);
-  assert.deepEqual(sum.topMem.map((c) => c.id), [V2_ID, V1_ID]);
+  assert.deepEqual(
+    sum.topCpu.map((c) => c.name),
+    [V2_ID, "plex"],
+  );
+  assert.deepEqual(
+    sum.topMem.map((c) => c.id),
+    [V2_ID, V1_ID],
+  );
 });
 
 test("display name: alias first, else the container id from the cgroup path (v1 and v2)", () => {

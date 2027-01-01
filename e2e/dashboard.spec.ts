@@ -1,13 +1,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/test";
-import {
-  allContainerNames,
-  demoByService,
-  noHorizontalOverflow,
-  waitForDemo,
-  type DockerHost,
-} from "./demo";
+import { allContainerNames, demoByService, noHorizontalOverflow, waitForDemo, type DockerHost } from "./demo";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Shared admin session from e2e/global-setup.ts (login rate limiter: 10/15 min).
@@ -100,21 +94,36 @@ test.describe("Dashboard against the demo workload", () => {
 
     await rowFor(page, web.name).click();
     await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId("container-inspector").getByRole("heading", { name: web.name, exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("container-inspector").getByRole("heading", { name: web.name, exact: true }),
+    ).toBeVisible();
   });
 
   test("a container that runs again shows its graphs before its details are read again", async ({ page }) => {
     const now = () => new Date().toISOString();
     await page.route(/\/containers\/[^/]+\/stats/, (route) =>
       route.fulfill({
-        json: { cpuPct: 5, memPct: 1, memBytes: 1e6, memLimitBytes: 1e8, blkRead: 0, blkWrite: 0, netRx: 0, netTx: 0, ts: now(), stopped: false },
+        json: {
+          cpuPct: 5,
+          memPct: 1,
+          memBytes: 1e6,
+          memLimitBytes: 1e8,
+          blkRead: 0,
+          blkWrite: 0,
+          netRx: 0,
+          netTx: 0,
+          ts: now(),
+          stopped: false,
+        },
       }),
     );
     await page.goto("/dashboard");
     const host = await waitForDemo(page, SERVICES);
     await rowFor(page, demoByService(host, "migrate").name).click();
     await expect(
-      page.getByTestId("container-inspector").getByRole("heading", { name: demoByService(host, "migrate").name, exact: true }),
+      page
+        .getByTestId("container-inspector")
+        .getByRole("heading", { name: demoByService(host, "migrate").name, exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId("timeline-strip")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("timeline-not-running")).toHaveCount(0);

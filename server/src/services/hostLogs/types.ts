@@ -15,11 +15,7 @@ export interface HostLogSource {
 }
 
 export type HostLogProviderErrorReason =
-  | "agent_unreachable"
-  | "agent_auth"
-  | "agent_logs_off"
-  | "agent_rate_limited"
-  | "agent_error";
+  "agent_unreachable" | "agent_auth" | "agent_logs_off" | "agent_rate_limited" | "agent_error";
 
 export interface HostLogListResult {
   sources: HostLogSource[];

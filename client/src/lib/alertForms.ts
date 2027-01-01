@@ -40,14 +40,26 @@ export function otherFilterParts(filter: string | null): string {
   const parsed = parseContainerFilter(filter);
   const parts: string[] = [];
   if (parsed?.images) parts.push(`images ${parsed.images.join(", ")}`);
-  if (parsed?.labels) parts.push(`labels ${Object.entries(parsed.labels).map(([k, v]) => `${k}=${v}`).join(", ")}`);
+  if (parsed?.labels)
+    parts.push(
+      `labels ${Object.entries(parsed.labels)
+        .map(([k, v]) => `${k}=${v}`)
+        .join(", ")}`,
+    );
   return parts.join(" and ");
 }
 
 /** The filter with new names and its other parts kept; null when nothing is left to filter by. */
 export function withNames(filter: string | null, names: string): string | null {
   const { images, labels } = parseContainerFilter(filter) ?? {};
-  const list = names.split(",").map((n) => n.trim()).filter(Boolean);
-  const next = { ...(list.length > 0 ? { names: list } : {}), ...(images ? { images } : {}), ...(labels ? { labels } : {}) };
+  const list = names
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const next = {
+    ...(list.length > 0 ? { names: list } : {}),
+    ...(images ? { images } : {}),
+    ...(labels ? { labels } : {}),
+  };
   return Object.keys(next).length > 0 ? JSON.stringify(next) : null;
 }

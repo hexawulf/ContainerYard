@@ -86,8 +86,5 @@ test("D3: stats calls run with at most 5 in parallel", async () => {
     }),
   };
   await summarizeDockerClient(client);
-  assert.ok(
-    maxActive <= 5,
-    `expected at most 5 parallel stats calls, observed ${maxActive}`,
-  );
+  assert.ok(maxActive <= 5, `expected at most 5 parallel stats calls, observed ${maxActive}`);
 });

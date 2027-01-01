@@ -24,7 +24,9 @@ describe("webhooks", () => {
     const { postWebhook } = await import("../../src/lib/safeWebhook");
     const server = net.createServer((socket) => {
       socket.on("error", () => undefined);
-      socket.once("data", () => socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"));
+      socket.once("data", () =>
+        socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n"),
+      );
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
@@ -40,10 +42,18 @@ describe("webhooks", () => {
   test("WEB-006: the address check covers the remaining ranges", async () => {
     const { blockedReason } = await import("../../src/lib/safeWebhook");
     const policy = { allowPrivate: true, allowedHosts: new Set<string>() };
-    for (const ip of ["::ffff:0:a9fe:a9fe", "2001:0:a9fe:a9fe::", "fec0::1", "192.0.0.192", "100.100.100.200", "fd20:ce::254"]) {
+    for (const ip of [
+      "::ffff:0:a9fe:a9fe",
+      "2001:0:a9fe:a9fe::",
+      "fec0::1",
+      "192.0.0.192",
+      "100.100.100.200",
+      "fd20:ce::254",
+    ]) {
       assert.ok(blockedReason(ip, policy), ip);
     }
-    for (const ip of ["100.100.100.201", "2001:db8::1", "fd20:ce::253", "10.0.0.1"]) assert.equal(blockedReason(ip, policy), null, ip);
+    for (const ip of ["100.100.100.201", "2001:db8::1", "fd20:ce::253", "10.0.0.1"])
+      assert.equal(blockedReason(ip, policy), null, ip);
   });
 });
 
@@ -75,7 +85,9 @@ describe("alert checks", () => {
   test("LOGIC-002: the local host is checked while another one hangs", async () => {
     const { w, worker } = setup({ hosts: [remoteHost, dockerHost] });
     w.rules = [cpuRule()];
-    w.containers.edge = Array.from({ length: 12 }, (_, i) => container({ id: `e${i}`, name: `e${i}`, hostId: "edge", provider: "CADVISOR_ONLY" }));
+    w.containers.edge = Array.from({ length: 12 }, (_, i) =>
+      container({ id: `e${i}`, name: `e${i}`, hostId: "edge", provider: "CADVISOR_ONLY" }),
+    );
     const read: string[] = [];
     let release = () => {};
     const gate = new Promise<void>((r) => (release = r));
@@ -121,7 +133,10 @@ describe("alert delivery", () => {
     w.containers.local = [container({ name: "db" })];
     w.stats = async () => busy;
     const text = await consoleText(() => check());
-    assert.ok(w.sent.some((m) => m.includes("Container db")), "the alert of the local host");
+    assert.ok(
+      w.sent.some((m) => m.includes("Container db")),
+      "the alert of the local host",
+    );
     assert.match(w.sent.at(-1) ?? "", /^101 more alert messages were left out/);
     assert.equal(w.sent.length, 201);
     assert.match(text, /messages of host edge are left out/);
@@ -186,21 +201,35 @@ describe("alert delivery", () => {
     app.use(rules, channels);
     const url = await listen(app);
     const send = (method: string, path: string, body?: unknown) =>
-      fetch(url + path, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json" } });
+      fetch(url + path, {
+        method,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { "content-type": "application/json" },
+      });
     let written = 0;
     const write = async () => ({ id: ++written });
     await withPatched(prisma.notificationChannel, { findUnique: async () => null, deleteMany: write }, () =>
-      withPatched(prisma.alertRule, { create: write, update: write, findMany: async () => [{ name: "disk" }] }, async () => {
-        const body = { name: "r", conditionType: "container_status", operator: "==", threshold: "exited", channelId: 99 };
-        const created = await send("POST", "/rules", body);
-        assert.equal(created.status, 400);
-        assert.match(await created.text(), /channel does not exist/);
-        assert.equal((await send("PATCH", "/rules/1", { channelId: 99 })).status, 400);
-        const deleted = await send("DELETE", "/channels/7");
-        assert.equal(deleted.status, 409);
-        assert.match(await deleted.text(), /disk/);
-        assert.equal(written, 0);
-      }),
+      withPatched(
+        prisma.alertRule,
+        { create: write, update: write, findMany: async () => [{ name: "disk" }] },
+        async () => {
+          const body = {
+            name: "r",
+            conditionType: "container_status",
+            operator: "==",
+            threshold: "exited",
+            channelId: 99,
+          };
+          const created = await send("POST", "/rules", body);
+          assert.equal(created.status, 400);
+          assert.match(await created.text(), /channel does not exist/);
+          assert.equal((await send("PATCH", "/rules/1", { channelId: 99 })).status, 400);
+          const deleted = await send("DELETE", "/channels/7");
+          assert.equal(deleted.status, 409);
+          assert.match(await deleted.text(), /disk/);
+          assert.equal(written, 0);
+        },
+      ),
     );
   });
 });
@@ -257,6 +286,8 @@ describe("alerts after a restart of the app", () => {
     const count = async () => {
       throw new Error("database is locked");
     };
-    await withPatched(prisma.containerRestart, { count }, () => assert.rejects(restartTracker.getRestartCount("local", "c1", 60), /locked/));
+    await withPatched(prisma.containerRestart, { count }, () =>
+      assert.rejects(restartTracker.getRestartCount("local", "c1", 60), /locked/),
+    );
   });
 });

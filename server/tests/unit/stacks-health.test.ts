@@ -84,26 +84,15 @@ test("D6: a crash-looping member keeps the stack partial", () => {
 });
 
 test("D6: a starting healthcheck keeps the stack partial", () => {
-  const health = healthOf([
-    c("web", "running", "Up 10 seconds (health: starting)", "shop", "starting"),
-  ]);
+  const health = healthOf([c("web", "running", "Up 10 seconds (health: starting)", "shop", "starting")]);
   assert.equal(health, "partial");
 });
 
 test("D6: existing semantics are preserved", () => {
   // All running without healthchecks -> healthy.
-  assert.equal(
-    healthOf([c("a", "running", "Up 1 hour", "s"), c("b", "running", "Up 1 hour", "s")]),
-    "healthy",
-  );
+  assert.equal(healthOf([c("a", "running", "Up 1 hour", "s"), c("b", "running", "Up 1 hour", "s")]), "healthy");
   // Mixed running/paused -> partial.
-  assert.equal(
-    healthOf([c("a", "running", "Up 1 hour", "s"), c("b", "paused", "Up 1 hour (Paused)", "s")]),
-    "partial",
-  );
+  assert.equal(healthOf([c("a", "running", "Up 1 hour", "s"), c("b", "paused", "Up 1 hour (Paused)", "s")]), "partial");
   // All exited with unparseable exit codes -> legacy fallback: unhealthy.
-  assert.equal(
-    healthOf([c("a", "exited", "Exited", "s"), c("b", "exited", "Exited", "s")]),
-    "unhealthy",
-  );
+  assert.equal(healthOf([c("a", "exited", "Exited", "s"), c("b", "exited", "Exited", "s")]), "unhealthy");
 });

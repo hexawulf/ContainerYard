@@ -4,13 +4,7 @@ import { Copy, Eye, EyeOff, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import {
@@ -35,11 +29,7 @@ export function AddUserForm({ onError }: AddUserFormProps) {
   const [showNewPassword, setShowNewPassword] = useState(false);
 
   const createUserMutation = useMutation({
-    mutationFn: async (payload: {
-      email: string;
-      role: "ADMIN" | "VIEWER";
-      password: string;
-    }) => {
+    mutationFn: async (payload: { email: string; role: "ADMIN" | "VIEWER"; password: string }) => {
       const res = await apiRequest("POST", "/users", payload);
       return (await res.json()) as ManagedUser;
     },
@@ -119,11 +109,7 @@ export function AddUserForm({ onError }: AddUserFormProps) {
             onValueChange={(v) => setNewRole(v as "ADMIN" | "VIEWER")}
             disabled={createUserMutation.isPending}
           >
-            <SelectTrigger
-              id="new-user-role"
-              data-testid="select-new-user-role"
-              className="font-mono text-xs"
-            >
+            <SelectTrigger id="new-user-role" data-testid="select-new-user-role" className="font-mono text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -153,16 +139,10 @@ export function AddUserForm({ onError }: AddUserFormProps) {
             <button
               type="button"
               className={EYE_TOGGLE_CLASS}
-              aria-label={
-                showNewPassword ? "Hide initial password" : "Show initial password"
-              }
+              aria-label={showNewPassword ? "Hide initial password" : "Show initial password"}
               onClick={() => setShowNewPassword((v) => !v)}
             >
-              {showNewPassword ? (
-                <EyeOff className="h-4 w-4" />
-              ) : (
-                <Eye className="h-4 w-4" />
-              )}
+              {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
         </div>
@@ -198,12 +178,7 @@ export function AddUserForm({ onError }: AddUserFormProps) {
           </Button>
         </div>
 
-        <Button
-          type="submit"
-          size="sm"
-          data-testid="button-create-user"
-          disabled={createUserMutation.isPending}
-        >
+        <Button type="submit" size="sm" data-testid="button-create-user" disabled={createUserMutation.isPending}>
           {createUserMutation.isPending ? "Adding…" : "Add User"}
         </Button>
       </div>

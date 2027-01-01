@@ -3,7 +3,12 @@ import { logReadSlot } from "../lib/readSlots";
 import { Router, type RequestHandler } from "express";
 import { log } from "../../vite";
 import { getHost } from "../config/hosts";
-import { listContainers as listDockerContainers, MAX_LOG_BYTES, performBulkAction, readContainerLogs } from "../services/docker";
+import {
+  listContainers as listDockerContainers,
+  MAX_LOG_BYTES,
+  performBulkAction,
+  readContainerLogs,
+} from "../services/docker";
 import { summaryForRole } from "../lib/redact";
 import { isOwnId } from "../services/ownContainers";
 import { getCadvisorService } from "../services/cadvisor";
@@ -42,11 +47,11 @@ const requireAdminStackAudited: RequestHandler = async (req, res, next) => {
 // Helper to get all containers from a host
 async function getAllContainersForHost(hostId: string): Promise<ContainerSummary[]> {
   const host = getHost(hostId);
-  
+
   if (host.provider === "DOCKER") {
     return await listDockerContainers(host);
   }
-  
+
   const service = getCadvisorService(host);
   if (!service) {
     throw new Error(`cAdvisor service unavailable for host ${hostId}`);
@@ -76,11 +81,11 @@ router.get("/:hostId/stacks/:name", async (req, res, next) => {
     const role = req.session.user?.role;
     const containers = (await getAllContainersForHost(req.params.hostId)).map((c) => summaryForRole(c, role));
     const stack = getStackByName(containers, req.params.name);
-    
+
     if (!stack) {
       return res.status(404).json({ error: "Stack not found" });
     }
-    
+
     res.json(stack);
   } catch (error) {
     next(error);
@@ -107,7 +112,7 @@ router.post("/:hostId/stacks/:name/action", actionRateLimiter, requireAdminStack
 
     const containers = await getAllContainersForHost(hostId);
     const stack = getStackByName(containers, stackName);
-    
+
     if (!stack) {
       return res.status(404).json({ error: "Stack not found" });
     }
@@ -153,83 +158,87 @@ router.post("/:hostId/stacks/:name/action", actionRateLimiter, requireAdminStack
 });
 
 // Get stack logs (combined logs from all containers in the stack)
-router.get("/:hostId/stacks/:name/logs", logReadSlot(async (req, res, next, signal) => {
-  try {
-    const hostId = String(req.params.hostId);
-    const stackName = String(req.params.name);
-    if (!STACK_NAME_REGEX.test(stackName)) {
-      return res.status(400).json({ error: "Invalid stack name" });
+router.get(
+  "/:hostId/stacks/:name/logs",
+  logReadSlot(async (req, res, next, signal) => {
+    try {
+      const hostId = String(req.params.hostId);
+      const stackName = String(req.params.name);
+      if (!STACK_NAME_REGEX.test(stackName)) {
+        return res.status(400).json({ error: "Invalid stack name" });
+      }
+      const rawTail = Number(req.query.tail);
+      const tail = Number.isNaN(rawTail) || rawTail <= 0 ? 500 : Math.min(rawTail, 5000);
+      const since = typeof req.query.since === "string" ? req.query.since : undefined;
+
+      const host = getHost(hostId);
+      if (host.provider !== "DOCKER") {
+        return res.status(501).json({ error: "Stack logs are only supported for Docker provider" });
+      }
+
+      const containers = await getAllContainersForHost(hostId);
+      const stack = getStackByName(containers, stackName);
+
+      if (!stack) {
+        return res.status(404).json({ error: "Stack not found" });
+      }
+
+      const shortened: string[] = [];
+      // Get logs from all containers in the stack
+      const containerLogs = await Promise.allSettled(
+        stack.containers.map(async (container) => {
+          if (req.session.user?.role !== "ADMIN" && isOwnId(container.id)) {
+            return `[${container.name}] The log of ContainerYard itself is for administrators`;
+          }
+          try {
+            const { content, truncated } = await readContainerLogs(host, container.id, {
+              tail: Math.max(1, Math.floor(tail / stack.containers.length)),
+              since,
+              signal,
+              maxBytes: Math.floor(MAX_LOG_BYTES / stack.containers.length),
+            });
+            if (truncated) shortened.push(container.name);
+
+            // Prefix each log line with container name
+            return content
+              .split("\n")
+              .filter((line) => line.trim())
+              .map((line) => `[${container.name}] ${line}`)
+              .join("\n");
+          } catch (error) {
+            if (signal.aborted) return "";
+            log(`Failed to get logs for container ${container.name}`, "error", error);
+            return `[${container.name}] ${publicErrorText(error, "Logs are not available for this container")}`;
+          }
+        }),
+      );
+
+      // Combine all logs and sort by timestamp
+      const allLogs = containerLogs
+        .filter((result) => result.status === "fulfilled")
+        .map((result) => (result as PromiseFulfilledResult<string>).value)
+        .join("\n")
+        .split("\n")
+        .filter((line) => line.trim())
+        .sort((a, b) => {
+          // Extract timestamp from log lines (assuming Docker timestamp format)
+          const timeA = a.match(/^\[.*?\]\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
+          const timeB = b.match(/^\[.*?\]\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
+
+          if (!timeA || !timeB) return 0;
+          return new Date(timeA[1]).getTime() - new Date(timeB[1]).getTime();
+        })
+        .slice(-tail)
+        .join("\n");
+
+      res.setHeader("Content-Type", "text/plain");
+      res.send(
+        shortened.length ? `(Older lines are left out, too much text: ${shortened.join(", ")})\n${allLogs}` : allLogs,
+      );
+    } catch (error) {
+      next(error);
     }
-    const rawTail = Number(req.query.tail);
-    const tail = Number.isNaN(rawTail) || rawTail <= 0 ? 500 : Math.min(rawTail, 5000);
-    const since = typeof req.query.since === "string" ? req.query.since : undefined;
-    
-    const host = getHost(hostId);
-    if (host.provider !== "DOCKER") {
-      return res.status(501).json({ error: "Stack logs are only supported for Docker provider" });
-    }
-
-    const containers = await getAllContainersForHost(hostId);
-    const stack = getStackByName(containers, stackName);
-    
-    if (!stack) {
-      return res.status(404).json({ error: "Stack not found" });
-    }
-
-    const shortened: string[] = [];
-    // Get logs from all containers in the stack
-    const containerLogs = await Promise.allSettled(
-      stack.containers.map(async (container) => {
-        if (req.session.user?.role !== "ADMIN" && isOwnId(container.id)) {
-          return `[${container.name}] The log of ContainerYard itself is for administrators`;
-        }
-        try {
-          const { content, truncated } = await readContainerLogs(host, container.id, {
-            tail: Math.max(1, Math.floor(tail / stack.containers.length)),
-            since,
-            signal,
-            maxBytes: Math.floor(MAX_LOG_BYTES / stack.containers.length),
-          });
-          if (truncated) shortened.push(container.name);
-
-          // Prefix each log line with container name
-          return content.split('\n')
-            .filter(line => line.trim())
-            .map(line => `[${container.name}] ${line}`)
-            .join('\n');
-        } catch (error) {
-          if (signal.aborted) return "";
-          log(`Failed to get logs for container ${container.name}`, "error", error);
-          return `[${container.name}] ${publicErrorText(error, "Logs are not available for this container")}`;
-        }
-      })
-    );
-
-    // Combine all logs and sort by timestamp
-    const allLogs = containerLogs
-      .filter(result => result.status === "fulfilled")
-      .map(result => (result as PromiseFulfilledResult<string>).value)
-      .join('\n')
-      .split('\n')
-      .filter(line => line.trim())
-      .sort((a, b) => {
-        // Extract timestamp from log lines (assuming Docker timestamp format)
-        const timeA = a.match(/^\[.*?\]\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
-        const timeB = b.match(/^\[.*?\]\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)/);
-        
-        if (!timeA || !timeB) return 0;
-        return new Date(timeA[1]).getTime() - new Date(timeB[1]).getTime();
-      })
-      .slice(-tail)
-      .join('\n');
-
-    res.setHeader('Content-Type', 'text/plain');
-    res.send(
-      shortened.length ? `(Older lines are left out, too much text: ${shortened.join(", ")})\n${allLogs}` : allLogs,
-    );
-  } catch (error) {
-    next(error);
-  }
-}));
+  }),
+);
 
 export { router as stacksRouter };

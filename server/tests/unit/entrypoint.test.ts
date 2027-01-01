@@ -26,7 +26,10 @@ function start(change: Record<string, string | undefined> = {}, broken = "") {
   temp.push(dir);
   const say = (file: string, name: string) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-    fs.writeFileSync(path.join(dir, file), `console.log("RAN ${name}", ...process.argv.slice(2)); ${name === broken ? "process.exit(3)" : ""}`);
+    fs.writeFileSync(
+      path.join(dir, file),
+      `console.log("RAN ${name}", ...process.argv.slice(2)); ${name === broken ? "process.exit(3)" : ""}`,
+    );
   };
   say("node_modules/prisma/build/index.js", "prisma");
   say("server/prisma/seed.js", "seed");
@@ -34,8 +37,16 @@ function start(change: Record<string, string | undefined> = {}, broken = "") {
   fs.writeFileSync(path.join(dir, "package.json"), '{"type":"module"}');
   fs.mkdirSync(path.join(dir, "docker"));
   fs.copyFileSync(path.resolve("docker/entrypoint.mjs"), path.join(dir, "docker/entrypoint.mjs"));
-  const env = Object.fromEntries(Object.entries({ ...good, ...change }).filter(([, v]) => v !== undefined)) as Record<string, string>;
-  const r = spawnSync(process.execPath, ["docker/entrypoint.mjs"], { cwd: dir, env, encoding: "utf8", timeout: 20_000 });
+  const env = Object.fromEntries(Object.entries({ ...good, ...change }).filter(([, v]) => v !== undefined)) as Record<
+    string,
+    string
+  >;
+  const r = spawnSync(process.execPath, ["docker/entrypoint.mjs"], {
+    cwd: dir,
+    env,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
   const out = r.stdout + r.stderr;
   assert.ok(!out.includes("s3cret-value"), `a secret was printed:\n${out}`);
   return { status: r.status, out, ran: Array.from(out.matchAll(/^RAN (\w+)/gm), (m) => m[1]), dir };
@@ -67,13 +78,33 @@ describe("entrypoint", () => {
   });
 
   const refused: Array<[string, Record<string, string | undefined>, RegExp]> = [
-    ["a missing variable", { SESSION_SECRET: undefined, ADMIN_EMAIL: "" }, /Missing required environment variable\(s\): SESSION_SECRET ADMIN_EMAIL\./],
+    [
+      "a missing variable",
+      { SESSION_SECRET: undefined, ADMIN_EMAIL: "" },
+      /Missing required environment variable\(s\): SESSION_SECRET ADMIN_EMAIL\./,
+    ],
     ["a short SESSION_SECRET", { SESSION_SECRET: "s3cret-value" }, /SESSION_SECRET must be at least 32 characters/],
     ["a short ADMIN_PASSWORD", { ADMIN_PASSWORD: "s3cret" }, /ADMIN_PASSWORD must be at least 12 characters/],
-    ["the example SESSION_SECRET", { SESSION_SECRET: "Change-Me-to-a-random-string-of-at-least-32" }, /SESSION_SECRET is still set to the \.env\.example placeholder/],
-    ["the example ADMIN_PASSWORD", { ADMIN_PASSWORD: "change-me-please" }, /ADMIN_PASSWORD is still set to the \.env\.example placeholder/],
-    ["the example REDIS_PASSWORD", { REDIS_PASSWORD: "change-me-redis-password" }, /REDIS_PASSWORD is still set to the \.env\.example placeholder/],
-    ["the example password in REDIS_URL", { REDIS_URL: "redis://:CHANGE-ME-x@redis:6379/0" }, /REDIS_URL still contains the \.env\.example placeholder/],
+    [
+      "the example SESSION_SECRET",
+      { SESSION_SECRET: "Change-Me-to-a-random-string-of-at-least-32" },
+      /SESSION_SECRET is still set to the \.env\.example placeholder/,
+    ],
+    [
+      "the example ADMIN_PASSWORD",
+      { ADMIN_PASSWORD: "change-me-please" },
+      /ADMIN_PASSWORD is still set to the \.env\.example placeholder/,
+    ],
+    [
+      "the example REDIS_PASSWORD",
+      { REDIS_PASSWORD: "change-me-redis-password" },
+      /REDIS_PASSWORD is still set to the \.env\.example placeholder/,
+    ],
+    [
+      "the example password in REDIS_URL",
+      { REDIS_URL: "redis://:CHANGE-ME-x@redis:6379/0" },
+      /REDIS_URL still contains the \.env\.example placeholder/,
+    ],
   ];
   for (const [name, change, message] of refused) {
     test(`refuses ${name}`, () => {

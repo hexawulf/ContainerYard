@@ -7,9 +7,19 @@ import { HttpError } from "./httpError";
  * nothing in their answers is taken as it is: a wrong value becomes "no value",
  * and an entry without a usable name is left out.
  */
-const text = (max: number) => z.string().transform((v) => v.slice(0, max)).optional().catch(undefined);
+const text = (max: number) =>
+  z
+    .string()
+    .transform((v) => v.slice(0, max))
+    .optional()
+    .catch(undefined);
 // No real counter comes near 2^70; larger ones would become infinite in a sum.
-const count = z.number().nonnegative().max(2 ** 70).optional().catch(undefined);
+const count = z
+  .number()
+  .nonnegative()
+  .max(2 ** 70)
+  .optional()
+  .catch(undefined);
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 const isTime = (v: string) => v.length <= 64 && TIME.test(v) && Number.isFinite(Date.parse(v));
 const time = z.string().refine(isTime).optional().catch(undefined);
@@ -21,7 +31,10 @@ const list = <T extends z.ZodType>(item: T) =>
 
 const sampleSchema = z.object({
   timestamp: z.string().refine(isTime).catch(""),
-  cpu: z.object({ usage: z.object({ total: count }).optional().catch(undefined) }).optional().catch(undefined),
+  cpu: z
+    .object({ usage: z.object({ total: count }).optional().catch(undefined) })
+    .optional()
+    .catch(undefined),
   memory: z.object({ usage: count, working_set: count, limit: count }).optional().catch(undefined),
   network: z
     .object({ interfaces: list(z.object({ rx_bytes: count, tx_bytes: count })) })

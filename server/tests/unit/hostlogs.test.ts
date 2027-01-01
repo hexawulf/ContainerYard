@@ -14,10 +14,10 @@ test("newestPm2Log picks the most recently written matching file, ignoring .gz a
     fs.utimesSync(f, t, t);
   };
   try {
-    touch("containeryard-api-out.log", 3000);            // stale, unsuffixed
-    touch("containeryard-api-out-9.log", 10);            // current
+    touch("containeryard-api-out.log", 3000); // stale, unsuffixed
+    touch("containeryard-api-out-9.log", 10); // current
     touch("containeryard-api-out-9__2026-10-25.log.gz", 1); // rotated archive
-    touch("containeryard-out.log", 1);                   // different (old) app name
+    touch("containeryard-out.log", 1); // different (old) app name
     touch("containeryard-api-error-9.log", 5);
     assert.equal(newestPm2Log("out", dir, "containeryard-api"), path.join(dir, "containeryard-api-out-9.log"));
     assert.equal(newestPm2Log("error", dir, "containeryard-api"), path.join(dir, "containeryard-api-error-9.log"));

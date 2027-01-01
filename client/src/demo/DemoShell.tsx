@@ -32,9 +32,7 @@ function DemoNavbar() {
           className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Logo size="sm" />
-          <span className="hidden text-sm font-semibold tracking-tight text-foreground sm:inline">
-            ContainerYard
-          </span>
+          <span className="hidden text-sm font-semibold tracking-tight text-foreground sm:inline">ContainerYard</span>
         </Link>
 
         <div data-testid="navbar-actions" className="flex items-center gap-1.5 sm:gap-2">
@@ -83,7 +81,9 @@ const DemoShell: React.FC<DemoShellProps> = ({ children }) => {
       <ApiStatusBanner />
       <DemoNavbar />
       <DemoBanner />
-      <main id="main-content" tabIndex={-1} className="flex-grow outline-none">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex-grow outline-none">
+        {children}
+      </main>
       <Footer plainLinks />
     </div>
   );

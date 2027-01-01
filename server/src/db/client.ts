@@ -5,7 +5,7 @@
  * Models: User, AuditLog, LogBookmark, SavedSearch, NotificationChannel,
  *         AlertRule, AlertHistory, ContainerMetricsHourly, ContainerRestart
  */
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient } from "@prisma/client";
 
 /**
  * One connection for SQLite. Prisma opens a pool by default, and its connections

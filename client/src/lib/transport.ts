@@ -11,14 +11,11 @@
 // answer as a file.
 
 // Runtime base: allow server to set window.__CY_API_BASE__
-const runtimeBase =
-  typeof window !== 'undefined' && window.__CY_API_BASE__
-    ? window.__CY_API_BASE__
-    : '';
+const runtimeBase = typeof window !== "undefined" && window.__CY_API_BASE__ ? window.__CY_API_BASE__ : "";
 
 // `env?.`: import.meta.env only exists under Vite (not in node unit tests).
 const envBase = import.meta.env?.VITE_API_BASE;
-const API_BASE_RAW = (envBase?.trim() || runtimeBase || '/api').replace(/\/+$/, '');
+const API_BASE_RAW = (envBase?.trim() || runtimeBase || "/api").replace(/\/+$/, "");
 
 export const API_BASE = API_BASE_RAW;
 
@@ -26,22 +23,22 @@ export const API_BASE = API_BASE_RAW;
 function buildApiUrl(path: string): string {
   if (!path) return API_BASE;
   if (/^https?:\/\//i.test(path)) return path;
-  const p = ('/' + path).replace(/\/{2,}/g, '/');
+  const p = ("/" + path).replace(/\/{2,}/g, "/");
   // If API_BASE already includes /api, don't duplicate it
-  return API_BASE + (p.startsWith('/api/') ? p.slice(4) : p);
+  return API_BASE + (p.startsWith("/api/") ? p.slice(4) : p);
 }
 
 // `env?.`: import.meta.env only exists under Vite (not in node unit tests).
-const AUTH_DISABLED = import.meta.env?.VITE_AUTH_DISABLED === 'true';
+const AUTH_DISABLED = import.meta.env?.VITE_AUTH_DISABLED === "true";
 
 export class ApiError extends Error {
   constructor(
     public status: number | string,
     public body: string,
-    message?: string
+    message?: string,
   ) {
     super(message || `API Error ${status}`);
-    this.name = 'ApiError';
+    this.name = "ApiError";
   }
 }
 
@@ -66,7 +63,7 @@ let demoTransport: DemoTransport | null = null;
  */
 export function installDemo(transport: DemoTransport): void {
   if (demoTransport) {
-    throw new Error('installDemo: a demo is already installed for this page load');
+    throw new Error("installDemo: a demo is already installed for this page load");
   }
   demoTransport = transport;
 }
@@ -80,10 +77,7 @@ export function demoInstalled(): boolean {
  * Raw transport call: the only place `fetch` is called. With a demo installed
  * the demo answers; otherwise the request goes to the network.
  */
-export async function apiFetchRaw(
-  path: string,
-  options?: RequestInit
-): Promise<Response> {
+export async function apiFetchRaw(path: string, options?: RequestInit): Promise<Response> {
   const url = buildApiUrl(path);
   if (demoTransport) {
     return demoTransport.fetch(url, options);
@@ -98,50 +92,45 @@ export async function apiFetchRaw(
  * - Provides consistent error handling
  * - Supports cache control for auth endpoints
  */
-export async function apiFetch(
-  path: string,
-  options?: RequestInit
-): Promise<Response> {
+export async function apiFetch(path: string, options?: RequestInit): Promise<Response> {
   // Skip auth requests when auth is disabled
-  if (AUTH_DISABLED && path.startsWith('/auth')) {
-    throw new ApiError('disabled', '', 'Authentication is disabled in this environment');
+  if (AUTH_DISABLED && path.startsWith("/auth")) {
+    throw new ApiError("disabled", "", "Authentication is disabled in this environment");
   }
 
   const url = buildApiUrl(path);
 
   const headers: HeadersInit = {
-    'Accept': 'application/json',
-    ...(options?.headers as Record<string, string> || {}),
+    Accept: "application/json",
+    ...((options?.headers as Record<string, string>) || {}),
   };
 
   // Force no-store cache for auth endpoints to avoid stale sessions
-  const isAuthEndpoint = path.includes('/auth/');
+  const isAuthEndpoint = path.includes("/auth/");
   const fetchOptions: RequestInit = {
     ...options,
     headers,
-    credentials: options?.credentials || 'include',
-    ...(isAuthEndpoint && { cache: 'no-store' }),
+    credentials: options?.credentials || "include",
+    ...(isAuthEndpoint && { cache: "no-store" }),
   };
 
   let res: Response;
   try {
-    res = demoTransport
-      ? await demoTransport.fetch(url, fetchOptions)
-      : await fetch(url, fetchOptions);
+    res = demoTransport ? await demoTransport.fetch(url, fetchOptions) : await fetch(url, fetchOptions);
 
     // Check if response is JSON
-    const contentType = res.headers.get('content-type') || '';
-    const isJson = contentType.includes('application/json');
+    const contentType = res.headers.get("content-type") || "";
+    const isJson = contentType.includes("application/json");
 
     if (!res.ok) {
       const body = await res.text();
 
       // If we got HTML/text instead of JSON, it's likely a proxy error (502, etc.)
-      if (!isJson && (body.includes('<!DOCTYPE') || body.includes('<html'))) {
+      if (!isJson && (body.includes("<!DOCTYPE") || body.includes("<html"))) {
         throw new ApiError(
           res.status,
           body.slice(0, 500),
-          `API unavailable (${res.status}). The server may be offline.`
+          `API unavailable (${res.status}). The server may be offline.`,
         );
       }
 
@@ -150,11 +139,11 @@ export async function apiFetch(
 
     // Validate that successful responses are JSON when expected
     if (!isJson) {
-      const body = await res.text().catch(() => '');
+      const body = await res.text().catch(() => "");
       throw new ApiError(
-        'not-json',
+        "not-json",
         body.slice(0, 500),
-        `Expected JSON response but got ${contentType.split(';')[0]} @ ${url}. Snippet: ${body.slice(0, 120)}...`
+        `Expected JSON response but got ${contentType.split(";")[0]} @ ${url}. Snippet: ${body.slice(0, 120)}...`,
       );
     }
 
@@ -164,7 +153,7 @@ export async function apiFetch(
       throw err;
     }
     // Network errors, CORS, etc.
-    throw new ApiError('network', '', err instanceof Error ? err.message : 'Network error');
+    throw new ApiError("network", "", err instanceof Error ? err.message : "Network error");
   }
 }
 
@@ -173,10 +162,7 @@ export async function apiFetch(
  * demo's stream is returned instead; it offers the small part of the
  * EventSource interface the app uses (addEventListener/close).
  */
-export function openEventStream(
-  url: string,
-  init?: { withCredentials?: boolean }
-): EventSource {
+export function openEventStream(url: string, init?: { withCredentials?: boolean }): EventSource {
   if (demoTransport) {
     return demoTransport.openStream(url, init);
   }
@@ -188,16 +174,13 @@ export function openEventStream(
  * anchor download otherwise. With a demo installed the demo's answer is
  * downloaded as a blob file, so no request and no new tab ever leave the page.
  */
-export function openOrDownloadApiUrl(
-  url: string,
-  opts?: { downloadName?: string }
-): void {
+export function openOrDownloadApiUrl(url: string, opts?: { downloadName?: string }): void {
   if (demoTransport) {
     demoTransport.openOrDownload(url, opts);
     return;
   }
   if (opts?.downloadName) {
-    const a = document.createElement('a');
+    const a = document.createElement("a");
     a.href = url;
     a.download = opts.downloadName;
     document.body.appendChild(a);
@@ -205,5 +188,5 @@ export function openOrDownloadApiUrl(
     document.body.removeChild(a);
     return;
   }
-  window.open(url, '_blank');
+  window.open(url, "_blank");
 }

@@ -34,10 +34,25 @@ test.describe("VIEWER view against the demo workload", () => {
 
     // How a container ended is no secret: the crash is a row with its exit code.
     const flaky = demoByService(host, "flaky");
-    await expect(page.getByTestId("event-row").filter({ hasText: flaky.name }).filter({ hasText: "exit 1" }).first()).toBeAttached({ timeout: 30_000 });
-    const events = (await (await page.request.get(`/api/hosts/${host.id}/events?limit=200`)).json()) as { action: string; attributes: Record<string, string> | null }[];
-    const shown = events.flatMap((e) => Object.entries(e.attributes ?? {}).filter(([, v]) => v !== "[hidden]").map(([k, v]) => ({ on: e.action, k, v })));
-    expect(shown.filter(({ on, k, v }) => !/^(com\.docker\.compose|org\.opencontainers\.image)\./.test(k) && !(((on === "die" && k === "exitCode") || (on === "kill" && k === "signal")) && /^\d{1,3}$/.test(v)))).toEqual([]);
+    await expect(
+      page.getByTestId("event-row").filter({ hasText: flaky.name }).filter({ hasText: "exit 1" }).first(),
+    ).toBeAttached({ timeout: 30_000 });
+    const events = (await (await page.request.get(`/api/hosts/${host.id}/events?limit=200`)).json()) as {
+      action: string;
+      attributes: Record<string, string> | null;
+    }[];
+    const shown = events.flatMap((e) =>
+      Object.entries(e.attributes ?? {})
+        .filter(([, v]) => v !== "[hidden]")
+        .map(([k, v]) => ({ on: e.action, k, v })),
+    );
+    expect(
+      shown.filter(
+        ({ on, k, v }) =>
+          !/^(com\.docker\.compose|org\.opencontainers\.image)\./.test(k) &&
+          !(((on === "die" && k === "exitCode") || (on === "kill" && k === "signal")) && /^\d{1,3}$/.test(v)),
+      ),
+    ).toEqual([]);
 
     // The log drawer opens but offers no download buttons (ADMIN only).
     await page.getByLabel(`View logs for ${api.name}`).click();

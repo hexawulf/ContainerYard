@@ -10,7 +10,11 @@ import type {} from "../types/session";
  */
 export function rateLimitKeyForIp(ip: string | undefined | null): string {
   if (!ip) return "unknown";
-  const raw = ip.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  const raw = ip
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .split("%")[0];
   const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(raw);
   if (mapped) return mapped[1];
   if (!raw.includes(":")) return raw;

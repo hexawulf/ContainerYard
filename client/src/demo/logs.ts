@@ -9,8 +9,19 @@
 import { randAt } from "./rng";
 import type { DemoContainer, DemoWorld } from "./types";
 
-const API_PATHS = ["/api/products?page=2", "/api/cart", "/api/orders/18342", "/api/products/771", "/api/session", "/api/search?q=teapot"];
-const AGENTS = ["Mozilla/5.0 (X11; Linux x86_64)", "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X)", "curl/8.16.0"];
+const API_PATHS = [
+  "/api/products?page=2",
+  "/api/cart",
+  "/api/orders/18342",
+  "/api/products/771",
+  "/api/session",
+  "/api/search?q=teapot",
+];
+const AGENTS = [
+  "Mozilla/5.0 (X11; Linux x86_64)",
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X)",
+  "curl/8.16.0",
+];
 
 /** A start prints a short burst of lines, then one line per interval. */
 const BURST_LINES = 30;
@@ -82,17 +93,21 @@ export function logLine(world: DemoWorld, c: DemoContainer, i: number): string {
   const seed = world.seed;
   switch (c.kind) {
     case "api": {
-      if (i % 17 === 9) return `${t} \u001b[31mERROR\u001b[0m payment provider timeout after 5000ms order=${18342 + (i % 7)} retry=1/3`;
+      if (i % 17 === 9)
+        return `${t} \u001b[31mERROR\u001b[0m payment provider timeout after 5000ms order=${18342 + (i % 7)} retry=1/3`;
       if (i % 17 === 10) return `${t} \u001b[32mINFO\u001b[0m payment confirmed order=${18342 + (i % 7)} attempt=2`;
       if (i % 11 === 4) return `${t} \u001b[33mWARN\u001b[0m slow query 412ms table=orders rows=1840`;
-      if (i % 8 === 6) return `${t} {"level":"info","msg":"order created","order":${18340 + (i % 60)},"total":"42.50","items":3}`;
+      if (i % 8 === 6)
+        return `${t} {"level":"info","msg":"order created","order":${18340 + (i % 60)},"total":"42.50","items":3}`;
       return `${t} \u001b[32mINFO\u001b[0m ${i % 5 === 0 ? "POST" : "GET"} ${API_PATHS[i % API_PATHS.length]} ${i % 5 === 0 ? 201 : 200} ${8 + ((i * 13) % 47)}ms`;
     }
     case "web":
       return accessLine(i, lineTime(c, i), API_PATHS);
     case "worker": {
-      if (i % 29 === 20) return `${t} \u001b[33mWARN\u001b[0m queue depth 812, oldest job ${40 + (i % 90)}s (cpu ${Math.round(60 + randAt(seed, i) * 35)}%)`;
-      if (i % 41 === 30) return `${t} \u001b[31mERROR\u001b[0m job ${5100 + (i % 40)} failed: upstream 203.0.113.20:8443 unreachable`;
+      if (i % 29 === 20)
+        return `${t} \u001b[33mWARN\u001b[0m queue depth 812, oldest job ${40 + (i % 90)}s (cpu ${Math.round(60 + randAt(seed, i) * 35)}%)`;
+      if (i % 41 === 30)
+        return `${t} \u001b[31mERROR\u001b[0m job ${5100 + (i % 40)} failed: upstream 203.0.113.20:8443 unreachable`;
       return `${t} \u001b[32mINFO\u001b[0m job=sync_metrics duration_ms=${9 + ((i * 7) % 40)} ok=true`;
     }
     case "db":
@@ -104,8 +119,10 @@ export function logLine(world: DemoWorld, c: DemoContainer, i: number): string {
     case "grafana":
       return `${t} \u001b[32minfo\u001b[0m logger=rendering job=${i % 2 ? "render" : "query"} path=${API_PATHS[i % API_PATHS.length]} status=200`;
     case "prometheus": {
-      if (i % 31 === 8) return `${t} \u001b[31merror\u001b[0m tsdb: head GC failed: cannot compact beyond ${30 + (i % 20)} days`;
-      if (i % 13 === 4) return `${t} \u001b[33mwarn\u001b[0m Healthcheck failed for target http://203.0.113.30:9090/-/healthy`;
+      if (i % 31 === 8)
+        return `${t} \u001b[31merror\u001b[0m tsdb: head GC failed: cannot compact beyond ${30 + (i % 20)} days`;
+      if (i % 13 === 4)
+        return `${t} \u001b[33mwarn\u001b[0m Healthcheck failed for target http://203.0.113.30:9090/-/healthy`;
       return `${t} \u001b[32minfo\u001b[0m Completed loading of configuration file=prometheus.yml`;
     }
     case "migrate":
@@ -130,7 +147,8 @@ function sinceMs(since: string | undefined, now: number): number | null {
   const s = (since ?? "").trim();
   const m = /^(\d+)\s*([smhd]?)$/i.exec(s);
   if (m) {
-    const n = Number(m[1]) * { "": 1, s: 1, m: 60, h: 3600, d: 86400 }[m[2].toLowerCase() as "" | "s" | "m" | "h" | "d"];
+    const n =
+      Number(m[1]) * { "": 1, s: 1, m: 60, h: 3600, d: 86400 }[m[2].toLowerCase() as "" | "s" | "m" | "h" | "d"];
     return n > 0 ? now - n * 1000 : null;
   }
   const t = Date.parse(s);
@@ -176,11 +194,13 @@ function hostFile(bootedAt: number, everyMs: number, old: number, line: (i: numb
 
 /** One host log of the local host; null when there is none (unknown name, or the app container was removed). */
 export function hostLog(world: DemoWorld, name: string): HostLog | null {
-  if (name === "nginx_access") return hostFile(world.bootedAt, 2100, 5000, (i, t) => accessLine(i, t, NGINX_ACCESS_PATHS));
+  if (name === "nginx_access")
+    return hostFile(world.bootedAt, 2100, 5000, (i, t) => accessLine(i, t, NGINX_ACCESS_PATHS));
   if (name === "nginx_error") {
     return hostFile(world.bootedAt, 9000, 800, (i, t) => {
       const when = new Date(t).toISOString().slice(0, 19).replace(/-/g, "/").replace("T", " ");
-      if (i % 11 === 4) return `${when} [error] 2417#2417: *${i} upstream timed out (110: Connection timed out) while connecting to upstream, client: 203.0.113.${10 + (i % 40)}, request: "GET /api/orders/18342 HTTP/2.0"`;
+      if (i % 11 === 4)
+        return `${when} [error] 2417#2417: *${i} upstream timed out (110: Connection timed out) while connecting to upstream, client: 203.0.113.${10 + (i % 40)}, request: "GET /api/orders/18342 HTTP/2.0"`;
       return `${when} [warn] 2417#2417: *${i} open socket #${i} left in connection 12, upstream: "http://192.0.2.20:3000"`;
     });
   }

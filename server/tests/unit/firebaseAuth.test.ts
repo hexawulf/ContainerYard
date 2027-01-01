@@ -46,10 +46,7 @@ function decodedToken(overrides: Partial<DecodedIdToken> = {}): DecodedIdToken {
 
 describe("firebaseAuth config & allowlist", () => {
   test("getFirebaseAllowedEmails trims, lowercases, and deduplicates", () => {
-    assert.deepEqual(getFirebaseAllowedEmails(BASE_ENABLED_ENV), [
-      "you@example.com",
-      "admin@example.com",
-    ]);
+    assert.deepEqual(getFirebaseAllowedEmails(BASE_ENABLED_ENV), ["you@example.com", "admin@example.com"]);
     assert.deepEqual(getFirebaseAllowedEmails({}), []);
   });
 
@@ -60,9 +57,8 @@ describe("firebaseAuth config & allowlist", () => {
 
   test("enabled with incomplete client config warns and treats as disabled", () => {
     const warnings: string[] = [];
-    const res = validateFirebaseConfig(
-      { FIREBASE_ENABLED: "true", FIREBASE_PROJECT_ID: "containeryard-prod" },
-      (m) => warnings.push(m),
+    const res = validateFirebaseConfig({ FIREBASE_ENABLED: "true", FIREBASE_PROJECT_ID: "containeryard-prod" }, (m) =>
+      warnings.push(m),
     );
     assert.equal(res.enabled, false);
     assert.equal(warnings.length, 1);
@@ -83,10 +79,7 @@ describe("firebaseAuth config & allowlist", () => {
         JSON.stringify({ type: "service_account", project_id: "other-proj", private_key: secretMarker }),
       );
 
-      assert.equal(
-        isFirebaseEnabled({ ...BASE_ENABLED_ENV, FIREBASE_SERVICE_ACCOUNT_PATH: goodPath }),
-        true,
-      );
+      assert.equal(isFirebaseEnabled({ ...BASE_ENABLED_ENV, FIREBASE_SERVICE_ACCOUNT_PATH: goodPath }), true);
 
       const warnings: string[] = [];
       const badProj = validateFirebaseConfig(
@@ -94,7 +87,10 @@ describe("firebaseAuth config & allowlist", () => {
         (m) => warnings.push(m),
       );
       assert.equal(badProj.enabled, false);
-      assert.equal(warnings.some((w) => w.includes(secretMarker)), false);
+      assert.equal(
+        warnings.some((w) => w.includes(secretMarker)),
+        false,
+      );
 
       const missing = validateFirebaseConfig(
         { ...BASE_ENABLED_ENV, FIREBASE_SERVICE_ACCOUNT_PATH: path.join(dir, "missing.json") },
@@ -162,10 +158,7 @@ describe("verifyFirebaseLogin", () => {
 
   test("unverified email -> 403", async () => {
     await assert.rejects(
-      () =>
-        verifyFirebaseLogin("tok", BASE_ENABLED_ENV, async () =>
-          decodedToken({ email_verified: false }),
-        ),
+      () => verifyFirebaseLogin("tok", BASE_ENABLED_ENV, async () => decodedToken({ email_verified: false })),
       (err: unknown) => err instanceof HttpError && err.status === 403 && err.code === "email_unverified",
     );
   });
@@ -184,10 +177,7 @@ describe("verifyFirebaseLogin", () => {
 
   test("not allowlisted -> 403 naming caller email but never listing allowlist", async () => {
     await assert.rejects(
-      () =>
-        verifyFirebaseLogin("tok", BASE_ENABLED_ENV, async () =>
-          decodedToken({ email: "intruder@example.com" }),
-        ),
+      () => verifyFirebaseLogin("tok", BASE_ENABLED_ENV, async () => decodedToken({ email: "intruder@example.com" })),
       (err: unknown) => {
         assert.ok(err instanceof HttpError);
         assert.equal(err.status, 403);
@@ -201,11 +191,7 @@ describe("verifyFirebaseLogin", () => {
   test("empty allowlist -> 403", async () => {
     await assert.rejects(
       () =>
-        verifyFirebaseLogin(
-          "tok",
-          { ...BASE_ENABLED_ENV, FIREBASE_ALLOWED_EMAILS: "" },
-          async () => decodedToken(),
-        ),
+        verifyFirebaseLogin("tok", { ...BASE_ENABLED_ENV, FIREBASE_ALLOWED_EMAILS: "" }, async () => decodedToken()),
       (err: unknown) => err instanceof HttpError && err.status === 403 && err.code === "empty_allowlist",
     );
   });

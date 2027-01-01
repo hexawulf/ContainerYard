@@ -5,12 +5,13 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required").max(1024, "Password must be at most 1024 characters"),
 });
 
-
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, "Current password is required").max(1024, "Password must be at most 1024 characters"),
+  currentPassword: z
+    .string()
+    .min(1, "Current password is required")
+    .max(1024, "Password must be at most 1024 characters"),
   newPassword: z.string().min(1, "New password is required").max(1024, "Password must be at most 1024 characters"),
 });
-
 
 const userRoleSchema = z.enum(["ADMIN", "VIEWER"]);
 

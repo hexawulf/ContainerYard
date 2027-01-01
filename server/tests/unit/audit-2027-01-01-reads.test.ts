@@ -26,7 +26,14 @@ before(() => {
 beforeEach(async () => {
   engine = await startFakeDockerEngine([
     { id: WEB, name: "web", image: "web", state: "running", labels, logs: [[1, "2027-01-01T00:00:00.1Z from web\n"]] },
-    { id: OWN, name: "containeryard", image: "cy", state: "running", labels, logs: [[1, "2027-01-01T00:00:00.2Z secret path\n"]] },
+    {
+      id: OWN,
+      name: "containeryard",
+      image: "cy",
+      state: "running",
+      labels,
+      logs: [[1, "2027-01-01T00:00:00.2Z secret path\n"]],
+    },
   ]);
   host = Object.assign(getHost("local"), { provider: "DOCKER", docker: { socketPath: engine.socketPath } });
   statsCache.invalidate();
@@ -46,7 +53,11 @@ async function urlFor(user: TestUser): Promise<string> {
   return listen(app);
 }
 
-for (const path of [`/api/hosts/local/containers/${WEB}/logs`, "/api/hosts/local/stacks/cy/logs", `/api/logs/download?scope=container&hostId=local&containerId=${WEB}`]) {
+for (const path of [
+  `/api/hosts/local/containers/${WEB}/logs`,
+  "/api/hosts/local/stacks/cy/logs",
+  `/api/logs/download?scope=container&hostId=local&containerId=${WEB}`,
+]) {
   test(`API-001: clients that leave do not open more log reads than allowed (${path.split("?")[0].replace(WEB, "…")})`, async () => {
     // Two containers in the stack: four answers are at most eight reads.
     const limit = path.includes("stacks") ? 8 : 4;
@@ -82,10 +93,13 @@ test("API-001: a read that goes on after the client left keeps its slot", async 
   const work = new Promise<void>((r) => (end = r));
   const app = appAs({ id: "slow", role: "VIEWER" });
   let calls = 0;
-  app.get("/", readSlots({ perUser: 1, total: 1, message: "busy" })(async (_req, res) => {
-    if (calls++ === 0) await work;
-    res.end("done");
-  }));
+  app.get(
+    "/",
+    readSlots({ perUser: 1, total: 1, message: "busy" })(async (_req, res) => {
+      if (calls++ === 0) await work;
+      res.end("done");
+    }),
+  );
   const url = await listen(app);
   const request = new AbortController();
   const first = fetch(url, { signal: request.signal }).catch(() => undefined);
@@ -103,18 +117,33 @@ test("API-004: one user has at most two metrics reads at a time, and the slots c
   let end = () => {};
   const database = new Promise<void>((r) => (end = r));
   let waiting = 0;
-  await withPatched(prisma!.containerMetricsHourly, { findMany: async () => (waiting++, await database, []) }, async () => {
-    const url = await urlFor({ id: "metrics", role: "VIEWER" });
-    const paths = [`containers/${WEB}/metrics/history?days=1`, "metrics/export/csv?days=1", `containers/${WEB}/metrics/export/csv?days=1`];
-    const answers = Array.from({ length: 9 }, (_, i) => fetch(`${url}/api/hosts/local/${paths[i % 3]}`).then((r) => (void r.arrayBuffer(), r.status)));
-    await until(() => waiting >= 2);
-    await pause(50);
-    assert.equal(waiting, 2);
-    end();
-    assert.deepEqual((await Promise.all(answers)).sort(), [200, 200, ...Array.from({ length: 7 }, () => 429)]);
-    await pause(20);
-    assert.equal((await fetch(`${url}/api/hosts/local/${paths[0]}`)).status, 200);
-  });
+  await withPatched(
+    prisma!.containerMetricsHourly,
+    { findMany: async () => (waiting++, await database, []) },
+    async () => {
+      const url = await urlFor({ id: "metrics", role: "VIEWER" });
+      const paths = [
+        `containers/${WEB}/metrics/history?days=1`,
+        "metrics/export/csv?days=1",
+        `containers/${WEB}/metrics/export/csv?days=1`,
+      ];
+      let refused = 0;
+      const answers = Array.from({ length: 9 }, (_, i) =>
+        fetch(`${url}/api/hosts/local/${paths[i % 3]}`).then((r) => {
+          void r.arrayBuffer();
+          if (r.status === 429) refused++;
+          return r.status;
+        }),
+      );
+      await until(() => waiting >= 2 && refused === 7);
+      await pause(50);
+      assert.equal(waiting, 2);
+      end();
+      assert.deepEqual((await Promise.all(answers)).sort(), [200, 200, ...Array.from({ length: 7 }, () => 429)]);
+      await pause(20);
+      assert.equal((await fetch(`${url}/api/hosts/local/${paths[0]}`)).status, 200);
+    },
+  );
 });
 
 test("API-005: each way to write a container shares one stats call", async () => {

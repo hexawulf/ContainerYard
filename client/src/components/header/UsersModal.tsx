@@ -70,13 +70,7 @@ export function UsersModal() {
   });
 
   const changeRoleMutation = useMutation({
-    mutationFn: async ({
-      userId,
-      role,
-    }: {
-      userId: string;
-      role: "ADMIN" | "VIEWER";
-    }) => {
+    mutationFn: async ({ userId, role }: { userId: string; role: "ADMIN" | "VIEWER" }) => {
       const res = await apiRequest("PATCH", `/users/${userId}`, { role });
       return (await res.json()) as ManagedUser;
     },
@@ -124,16 +118,13 @@ export function UsersModal() {
           <TooltipContent>Manage users</TooltipContent>
         </Tooltip>
 
-        <DialogContent
-          data-testid="users-dialog"
-          className="max-h-[85vh] overflow-y-auto sm:max-w-3xl"
-        >
+        <DialogContent data-testid="users-dialog" className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader className="text-left">
             <DialogTitle>User Administration</DialogTitle>
             <DialogDescription>
-              Create accounts, change roles, reset passwords, or remove users. Role changes
-              and password resets immediately revoke the user&apos;s active sessions. Google
-              sign-in requires a ContainerYard user account with the matching email address.
+              Create accounts, change roles, reset passwords, or remove users. Role changes and password resets
+              immediately revoke the user&apos;s active sessions. Google sign-in requires a ContainerYard user account
+              with the matching email address.
             </DialogDescription>
           </DialogHeader>
 
@@ -165,11 +156,7 @@ export function UsersModal() {
         </DialogContent>
       </Dialog>
 
-      <ResetPasswordDialog
-        key={resetTarget?.id ?? "none"}
-        target={resetTarget}
-        onClose={() => setResetTarget(null)}
-      />
+      <ResetPasswordDialog key={resetTarget?.id ?? "none"} target={resetTarget} onClose={() => setResetTarget(null)} />
 
       <DeleteUserDialog
         target={deleteTarget}

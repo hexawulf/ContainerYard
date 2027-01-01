@@ -32,13 +32,10 @@ test("parseLogMomentParams returns null when container or timestamp is absent", 
   assert.equal(parseLogMomentParams("?timestamp=2026-12-01T14:00:00.000Z"), null);
 
   // Backwards-compatible link without host param still parses
-  assert.deepEqual(
-    parseLogMomentParams("?container=abc&timestamp=2026-12-01T14:00:00.000Z"),
-    {
-      hostId: null,
-      containerId: "abc",
-      timestamp: "2026-12-01T14:00:00.000Z",
-      filters: null,
-    },
-  );
+  assert.deepEqual(parseLogMomentParams("?container=abc&timestamp=2026-12-01T14:00:00.000Z"), {
+    hostId: null,
+    containerId: "abc",
+    timestamp: "2026-12-01T14:00:00.000Z",
+    filters: null,
+  });
 });

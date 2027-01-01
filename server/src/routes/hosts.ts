@@ -4,17 +4,17 @@ import { logReadSlot } from "../lib/readSlots";
 import { Router } from "express";
 import { getHost, getDozzleLink, listHosts } from "../config/hosts";
 import { dozzleContainerLink } from "../config/dozzle";
-import { 
+import {
   assertDockerContainerRef,
   assertMayReadLog,
-  listContainers as listDockerContainers, 
-  getContainerDetail as getDockerContainerDetail, 
+  listContainers as listDockerContainers,
+  getContainerDetail as getDockerContainerDetail,
   clampLogTail,
   MAX_LOG_TAIL,
   getContainerStats as getDockerContainerStats,
   readContainerLogs,
   streamContainerLogs,
-  type LogOptions 
+  type LogOptions,
 } from "../services/docker";
 import { getCadvisorService } from "../services/cadvisor";
 import { requireAuth } from "../middleware/auth";
@@ -112,56 +112,60 @@ router.get("/:hostId/containers/:containerId/stats", requireAuth, async (req, re
   }
 });
 
-router.get("/:hostId/containers/:containerId/logs", requireAuth, logReadSlot(async (req, res, next, signal) => {
-  try {
-    const host = getHost(String(req.params.hostId));
-    const containerId = String(req.params.containerId);
+router.get(
+  "/:hostId/containers/:containerId/logs",
+  requireAuth,
+  logReadSlot(async (req, res, next, signal) => {
+    try {
+      const host = getHost(String(req.params.hostId));
+      const containerId = String(req.params.containerId);
 
-    if (host.provider === "DOCKER") {
-      await assertMayReadLog(host, containerId, req.session.user?.role);
-      const since = req.query.since ? String(req.query.since) : undefined;
-      const grep = req.query.grep ? String(req.query.grep).slice(0, MAX_GREP_CHARS) : undefined;
-      const stdout = req.query.stdout !== 'false';
-      const stderr = req.query.stderr !== 'false';
+      if (host.provider === "DOCKER") {
+        await assertMayReadLog(host, containerId, req.session.user?.role);
+        const since = req.query.since ? String(req.query.since) : undefined;
+        const grep = req.query.grep ? String(req.query.grep).slice(0, MAX_GREP_CHARS) : undefined;
+        const stdout = req.query.stdout !== "false";
+        const stderr = req.query.stderr !== "false";
 
-      const options: LogOptions = {
-        tail: clampLogTail(req.query.tail),
-        since: since && !isNaN(Number(since)) ? Number(since) : since,
-        grep,
-        stdout,
-        stderr,
-        signal,
-      };
+        const options: LogOptions = {
+          tail: clampLogTail(req.query.tail),
+          since: since && !isNaN(Number(since)) ? Number(since) : since,
+          grep,
+          stdout,
+          stderr,
+          signal,
+        };
 
-      const { content, truncated } = await readContainerLogs(host, containerId, options);
-      return res.json({ 
-        mode: "docker",
-        content,
-        truncated: truncated || options.tail === MAX_LOG_TAIL,
-      });
+        const { content, truncated } = await readContainerLogs(host, containerId, options);
+        return res.json({
+          mode: "docker",
+          content,
+          truncated: truncated || options.tail === MAX_LOG_TAIL,
+        });
+      }
+
+      // Handle CADVISOR_ONLY hosts
+      const dozzleUrl = getDozzleLink(host.id);
+      if (dozzleUrl) {
+        // Hosts with Dozzle: deep link to the container in the Dozzle hub
+        const link = dozzleContainerLink(dozzleUrl, containerId);
+        return res.json({
+          mode: "dozzle",
+          message: "Open this container in Dozzle.",
+          dozzleUrl: link,
+        });
+      } else {
+        // Hosts without a Dozzle URL: return clear message
+        return res.json({
+          mode: "unsupported",
+          message: "Live logs are not available for this host yet.",
+        });
+      }
+    } catch (error) {
+      next(error);
     }
-
-    // Handle CADVISOR_ONLY hosts
-    const dozzleUrl = getDozzleLink(host.id);
-    if (dozzleUrl) {
-      // Hosts with Dozzle: deep link to the container in the Dozzle hub
-      const link = dozzleContainerLink(dozzleUrl, containerId);
-      return res.json({ 
-        mode: "dozzle",
-        message: "Open this container in Dozzle.",
-        dozzleUrl: link 
-      });
-    } else {
-      // Hosts without a Dozzle URL: return clear message
-      return res.json({ 
-        mode: "unsupported",
-        message: "Live logs are not available for this host yet."
-      });
-    }
-  } catch (error) {
-    next(error);
-  }
-}));
+  }),
+);
 
 router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (req, res, next) => {
   try {
@@ -181,15 +185,15 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
       return res.status(429).json({ message: "Too many concurrent log streams" });
     }
 
-    const stdout = req.query.stdout !== 'false';
-    const stderr = req.query.stderr !== 'false';
+    const stdout = req.query.stdout !== "false";
+    const stderr = req.query.stderr !== "false";
     const grep = req.query.grep ? String(req.query.grep).slice(0, MAX_GREP_CHARS) : undefined;
 
     res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive',
-      'X-Accel-Buffering': 'no',
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
     });
 
     let cleanup: (() => void) | null = null;
@@ -212,7 +216,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
           return;
         }
         if (!res.writableEnded) {
-          writeSse(res, ':heartbeat\n\n');
+          writeSse(res, ":heartbeat\n\n");
         }
       });
     }, 15000);

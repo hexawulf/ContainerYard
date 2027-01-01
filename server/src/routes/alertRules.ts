@@ -96,7 +96,10 @@ router.patch("/rules/:id", async (req, res, next) => {
         details: { name: "ZodError", issues: parsed.error.issues },
       });
     }
-    if (parsed.data.conditionType !== undefined && !alertConditionTypeSchema.safeParse(parsed.data.conditionType).success) {
+    if (
+      parsed.data.conditionType !== undefined &&
+      !alertConditionTypeSchema.safeParse(parsed.data.conditionType).success
+    ) {
       return res.status(400).json({ error: `Unknown condition type: ${parsed.data.conditionType}` });
     }
     if (parsed.data.channelId !== undefined && !(await channelExists(parsed.data.channelId))) {

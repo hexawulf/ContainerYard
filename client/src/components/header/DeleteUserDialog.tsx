@@ -34,12 +34,8 @@ export function DeleteUserDialog({ target, isPending, onClose, onConfirm }: Dele
         <AlertDialogHeader>
           <AlertDialogTitle>Delete user account?</AlertDialogTitle>
           <AlertDialogDescription>
-            Confirm deleting{" "}
-            <span className="font-mono font-semibold text-foreground">
-              {target?.email}
-            </span>
-            . Their saved searches, log bookmarks, and active sessions will be
-            permanently removed.
+            Confirm deleting <span className="font-mono font-semibold text-foreground">{target?.email}</span>. Their
+            saved searches, log bookmarks, and active sessions will be permanently removed.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

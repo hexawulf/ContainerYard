@@ -117,10 +117,13 @@ test.describe("container events (7.0)", () => {
     // still in flight and the late stop/start clobbers the next test's
     // container state.
     const readStartedAt = () =>
-      page.evaluate(async ({ hostId, id }) => {
-        const res = await fetch(`/api/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(id)}`);
-        return (await res.json()).startedAt as string;
-      }, { hostId: host.id, id: burner.id });
+      page.evaluate(
+        async ({ hostId, id }) => {
+          const res = await fetch(`/api/hosts/${encodeURIComponent(hostId)}/containers/${encodeURIComponent(id)}`);
+          return (await res.json()).startedAt as string;
+        },
+        { hostId: host.id, id: burner.id },
+      );
     const startedBefore = await readStartedAt();
     await page.getByTestId("button-confirm-restart").click();
     await expect.poll(readStartedAt, { timeout: 15_000 }).not.toBe(startedBefore);
@@ -135,7 +138,9 @@ test.describe("container events (7.0)", () => {
         const [start, end] = [Number(plot.getAttribute("data-start")), Number(plot.getAttribute("data-end"))];
         return Array.from(plot.querySelectorAll('[data-testid="timeline-mark"]'), (m) => ({
           time: Number(m.getAttribute("data-time")),
-          off: m.getBoundingClientRect().left - (box.left + ((Number(m.getAttribute("data-time")) - start) / (end - start)) * box.width),
+          off:
+            m.getBoundingClientRect().left -
+            (box.left + ((Number(m.getAttribute("data-time")) - start) / (end - start)) * box.width),
           inside: m.getBoundingClientRect().left >= box.left - 1 && m.getBoundingClientRect().left <= box.right + 1,
         }));
       }),
