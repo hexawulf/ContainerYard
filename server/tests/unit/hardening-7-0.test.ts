@@ -351,11 +351,11 @@ describe("docker-deploy.sh", () => {
     const docker = `#!/usr/bin/env bash
 echo "$*" >> "${dir}/calls"
 case "$*" in
-  # the backup step runs for real, with the two mounts as folders
+  # the backup step runs for real, with the volume as a folder
   "run "*)
     while [ "$1" != --entrypoint ]; do shift; done
     cmd="$2"; shift 3
-    args=("\${@//\\/data\\//${dir}/data/}"); args=("\${args[@]//\\/backup\\//${dir}/backups/containeryard/}")
+    args=("\${@//\\/data\\//${dir}/data/}"); args=("\${args[@]//\\/tmp\\/cy-backup/${dir}/cy-backup}")
     exec "$cmd" "\${args[@]}" ;;
   *" config") sed 's/^/      /; s/=/: /' "${dir}/.env" ;;
   *" ps "*) echo cid ;;

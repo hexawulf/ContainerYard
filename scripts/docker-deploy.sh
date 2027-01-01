@@ -13,8 +13,12 @@
 #                                    no GitHub artifact attestation
 #              --attestation-outage  deploy a newer release without the check, for
 #                                    the time that GitHub's service is down
+#              gh needs a token to read the attestation. On a server use one that
+#              can only read public repositories, in GH_TOKEN; never sign in there
+#              with the account that maintains a repository.
+#              CY_USE_HOSTLOGS_OVERRIDE=1 in the env file adds the host logs
 # Created: 2026-11-09
-# Modified: 2026-12-24
+# Modified: 2027-01-01
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -91,35 +95,39 @@ TS="$(date +%Y%m%d-%H%M%S)"
 LOG="$HOME/logs/containeryard-docker-deploy-${TS}.log"
 touch "$LOG"
 
+# A message can hold text from an image that is not checked yet. It loses its
+# control characters, so that it cannot change what the terminal or the log shows.
+say() {
+  local text
+  text="$(printf '%s' "$2" | tr -d '\000-\010\012-\037\177')"
+  printf '%b%s%b\n' "$1" "$text" "$C_RESET"
+  printf '%s\n' "$text" >>"$LOG"
+}
+
 log() {
   local msg="[$(date '+%Y-%m-%d %H:%M:%S')] $*"
-  echo -e "${C_INFO}${msg}${C_RESET}"
-  echo "$msg" >>"$LOG"
+  say "$C_INFO" "$msg"
 }
 
 ok() {
   local msg="[$(date '+%Y-%m-%d %H:%M:%S')] OK: $*"
-  echo -e "${C_OK}${msg}${C_RESET}"
-  echo "$msg" >>"$LOG"
+  say "$C_OK" "$msg"
 }
 
 warn() {
   local msg="[$(date '+%Y-%m-%d %H:%M:%S')] WARN: $*"
-  echo -e "${C_WARN}${msg}${C_RESET}"
-  echo "$msg" >>"$LOG"
+  say "$C_WARN" "$msg"
 }
 
 err() {
   local msg="[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: $*"
-  echo -e "${C_ERR}${msg}${C_RESET}" >&2
-  echo "$msg" >>"$LOG"
+  say "$C_ERR" "$msg" >&2
   exit 1
 }
 
 run() {
   if [ "$DRY_RUN" -eq 1 ]; then
-    echo -e "${C_WARN}[dry-run] $*${C_RESET}"
-    echo "[dry-run] $*" >>"$LOG"
+    say "$C_WARN" "[dry-run] $*"
   else
     log "Running: $*"
     "$@" >>"$LOG" 2>&1
@@ -132,14 +140,27 @@ SOURCE_REPO="hexawulf/ContainerYard"
 SIGNER_WORKFLOW="${SOURCE_REPO}/.github/workflows/release.yml"
 PROJECT="${CY_COMPOSE_PROJECT:-containeryard}"
 COMPOSE_FILES=(-f docker-compose.yml)
-if [ -f deploy/hostlogs/docker-compose.hostlogs.yml ] && [ "${CY_USE_HOSTLOGS_OVERRIDE:-1}" = "1" ]; then
+# One value of .env, as it is written there.
+env_file_value() {
+  if [ -f .env ]; then grep -E "^$1=" .env | tail -n 1 | cut -d= -f2- | tr -d "\"'\r" || true; fi
+}
+
+# The host logs are optional: only when asked for, or when the container that
+# runs now has them already.
+HOSTLOGS="${CY_USE_HOSTLOGS_OVERRIDE:-$(env_file_value CY_USE_HOSTLOGS_OVERRIDE)}"
+if [ -z "$HOSTLOGS" ]; then
+  OLD_CID="$(docker ps -a -q --filter "label=com.docker.compose.project=${PROJECT}" --filter label=com.docker.compose.service=app 2>/dev/null | head -n 1 || true)"
+  if [ -n "$OLD_CID" ] && docker inspect -f '{{range .Mounts}}{{println .Destination}}{{end}}' "$OLD_CID" 2>/dev/null | grep -qx /host/nginx; then
+    HOSTLOGS=1
+    log "The running container reads the host logs, so the new one does too. CY_USE_HOSTLOGS_OVERRIDE=1 in .env keeps it that way after 'docker compose down'."
+  fi
+fi
+if [ "$HOSTLOGS" = 1 ]; then
+  [ -f deploy/hostlogs/docker-compose.hostlogs.yml ] || err "The host logs are switched on, but deploy/hostlogs/docker-compose.hostlogs.yml is missing."
   COMPOSE_FILES+=(-f deploy/hostlogs/docker-compose.hostlogs.yml)
 fi
 
-FIREBASE_SA_PATH="${FIREBASE_SA_HOST_PATH:-}"
-if [ -z "$FIREBASE_SA_PATH" ] && [ -f .env ]; then
-  FIREBASE_SA_PATH="$(grep -E '^FIREBASE_SA_HOST_PATH=' .env | tail -n 1 | cut -d= -f2- | tr -d '\r' || true)"
-fi
+FIREBASE_SA_PATH="${FIREBASE_SA_HOST_PATH:-$(env_file_value FIREBASE_SA_HOST_PATH)}"
 if [ -n "$FIREBASE_SA_PATH" ]; then
   if [ ! -f "$FIREBASE_SA_PATH" ]; then
     err "FIREBASE_SA_HOST_PATH is set to '${FIREBASE_SA_PATH}', but that file does not exist."
@@ -180,6 +201,12 @@ SKIP_DB_PUSH="$(config_value CY_SKIP_DB_PUSH)"
 DB_URL="$(config_value DATABASE_URL)"
 PORT="$(config_value published)"
 PORT="${PORT:-5008}"
+BIND="$(config_value host_ip)"
+case "$BIND" in
+  "" | 0.0.0.0 | ::) BIND=127.0.0.1 ;;
+  *:*) BIND="[${BIND}]" ;;
+esac
+HEALTH_URL="http://${BIND}:${PORT}/health"
 
 RUNNING_CID="$(docker compose -p "$PROJECT" "${COMPOSE_FILES[@]}" ps -a -q app 2>/dev/null | head -n 1 || true)"
 RUNNING_VER=""
@@ -272,7 +299,7 @@ if [ "$ALLOW_UNATTESTED" -eq 1 ] && has_attestation; then
   err "--allow-unattested is only for releases before 6.2.4; ${TAG} must have an attestation. If GitHub's attestation service is down, use --attestation-outage. Nothing was changed."
 fi
 if [ "$ALLOW_UNATTESTED" -eq 0 ] && [ "$ATTESTATION_OUTAGE" -eq 0 ] && ! gh auth token >/dev/null 2>&1; then
-  err "The gh command is missing or not signed in; it is needed to verify the image (gh auth login). Nothing was changed."
+  err "The gh command is missing or not signed in; it is needed to verify the image. Put a token that can only read public repositories into GH_TOKEN. Nothing was changed."
 fi
 
 log "Verifying the GitHub artifact attestation of ${IMAGE} (${INDEX_DIGEST:-digest unknown})..."
@@ -310,11 +337,17 @@ if docker volume inspect "$DATA_VOL" >/dev/null 2>&1; then
   log "Backing up SQLite database from volume ${DATA_VOL} to ${BACKUP_FILE}..."
   # SQLite makes the copy, not cp: the app keeps writing during the backup. The
   # old container still runs at this point, so a failure here changes nothing.
-  if ! run docker run --rm -i --network none \
+  # The container writes the copy to its own disk and sends it here, so that the
+  # file belongs to the user of this script, whatever the user's number is.
+  if [ "$DRY_RUN" -eq 1 ]; then
+    run docker run --rm -i --network none -v "${DATA_VOL}:/data:ro" "$IMAGE_REF" "(SQLite copy of ${DB_PATH})"
+  elif ! (umask 077 && docker run --rm -i --network none \
     -v "${DATA_VOL}:/data:ro" \
-    -v "${BACKUP_DIR}:/backup" \
     --entrypoint node \
-    "$IMAGE_REF" --no-warnings --input-type=module - "$DB_PATH" "/backup/app.db.bak-${TS}" <scripts/sqlite-backup.mjs; then
+    "$IMAGE_REF" --no-warnings --input-type=module - "$DB_PATH" "/tmp/cy-backup-${TS}.db" --stdout \
+    <scripts/sqlite-backup.mjs >"$BACKUP_FILE" 2>>"$LOG") \
+    || ! grep -qF "sha256 $(sha256sum "$BACKUP_FILE" | cut -d' ' -f1)" "$LOG"; then
+    rm -f "$BACKUP_FILE"
     err "The database backup failed; ${PROJECT} was not changed. Details: ${LOG}"
   fi
 else
@@ -360,13 +393,17 @@ if [ "$DRY_RUN" -eq 0 ]; then
   mkdir -p "$(dirname "$LAST_VERSION_FILE")"
   printf '%s\n' "$TAG" >"$LAST_VERSION_FILE"
 
-  HEALTH_JSON="$(curl -fsS "http://127.0.0.1:${PORT}/health")"
-  ok "Health check passed on http://127.0.0.1:${PORT}/health -> ${HEALTH_JSON}"
+  HEALTH_JSON="$(curl -fsS --max-time 10 "$HEALTH_URL" 2>>"$LOG")" \
+    || err "The container is healthy, but ${HEALTH_URL} does not answer on this host; check CY_BIND and CY_PORT.$(way_back)"
+  ok "Health check passed on ${HEALTH_URL} -> ${HEALTH_JSON}"
 
   # A later `docker compose up` without this script takes the version from .env.
   SAVED_TAG="$(unset CY_TAG CY_IMAGE; config_value image)"
-  if [ "$SAVED_TAG" != "$IMAGE" ]; then
-    warn "A plain 'docker compose up' would start ${SAVED_TAG:-another image}. Set CY_TAG=${TAG} in ${ENV_FILE}."
+  if [ "$SAVED_TAG" != "$IMAGE_REF" ]; then
+    if [ "$SAVED_TAG" != "$IMAGE" ]; then
+      warn "A plain 'docker compose up' would start ${SAVED_TAG:-another image}. Set CY_TAG=${TAG} in ${ENV_FILE}."
+    fi
+    log "To start only the checked image, whatever happens to the tag, put this line into ${ENV_FILE}: CY_IMAGE=${IMAGE_REF}"
   fi
 else
   ok "Dry-run complete. No containers or volumes were modified."

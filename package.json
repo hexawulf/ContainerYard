@@ -25,7 +25,7 @@
     "test": "npm run test:unit",
     "db:push:prisma": "prisma db push --skip-generate",
     "lint": "eslint .",
-    "postinstall": "prisma generate"
+    "postinstall": "node scripts/check-engines.mjs && prisma generate"
   },
   "dependencies": {
     "@prisma/client": "^6.17.1",

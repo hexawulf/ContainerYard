@@ -65,13 +65,34 @@ Published multi-arch images (`linux/amd64` and `linux/arm64`) are available on D
 - A **TLS reverse proxy** (e.g. Nginx, Caddy, Traefik) forwarding `X-Forwarded-Proto: https` to `127.0.0.1:5008`. Session cookies are always `Secure`, so login requires HTTPS termination.
 - Know your host's `docker` group GID (`getent group docker | cut -d: -f3`, usually `113` or `999`) so the non-root container user (`uid 1000`) can access `/var/run/docker.sock`.
 
-### Quick Start (3 Commands)
+### Quick Start
+
+ContainerYard gets the Docker socket, so whoever decides what runs here has root on the host. Check the
+code and the image before the first start:
 
 ```bash
-cp .env.example .env && nano .env     # Set SESSION_SECRET, REDIS_PASSWORD, ADMIN_*, ALLOWED_ORIGINS, optional CY_REMOTE_HOSTS
-docker compose pull
-docker compose up -d
+git clone --branch v7.3.2 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
+# Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
+git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+  && cp .env.example .env && nano .env \
+  && read -rs GH_TOKEN && export GH_TOKEN \
+  && scripts/docker-deploy.sh 7.3.2
 ```
+
+- **`git verify-tag`** must print a `VALIDSIG` line with the key `B8BE507F702AE38055C7412EBF5861E572B765CA`. The key is on GitHub and on
+  [keys.openpgp.org](https://keys.openpgp.org/search?q=B8BE507F702AE38055C7412EBF5861E572B765CA); compare the two when you install for the
+  first time. Without that line nothing else runs.
+- **`.env`** needs `SESSION_SECRET`, `REDIS_PASSWORD`, `ALLOWED_ORIGINS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and
+  `DOCKER_GID`; the file explains each of them.
+- **`docker-deploy.sh`** pulls the image, checks that this repository's release workflow built it, and
+  then starts exactly that image. It also works for the first install, when there is no volume yet.
+- **The token:** `gh` needs one to read the attestation. Create a fine-grained token with access to
+  public repositories only (read-only) and no other permission, and give it an expiry date. Never sign
+  in on a server with an account that maintains a repository: whoever takes over the server could then
+  publish in its name.
+- **The line `CY_IMAGE=...@sha256:...`** that the script prints goes into `.env`. A plain
+  `docker compose up -d` then starts the checked image and nothing else.
 
 On first boot, `docker/entrypoint.mjs` automatically:
 1. Verifies all required environment variables (without echoing secrets).
@@ -87,19 +108,25 @@ curl -fsS http://127.0.0.1:5008/health
 
 ### Host Logs Overlay (Nginx & PM2 Logs)
 
-To expose host-level Nginx and PM2 logs on the ADMIN **Host Logs** page while keeping the container isolated, merge the `deploy/hostlogs/docker-compose.hostlogs.yml` override file:
+To expose host-level Nginx and PM2 logs on the ADMIN **Host Logs** page while keeping the container isolated, switch on the overlay `deploy/hostlogs/docker-compose.hostlogs.yml` in `.env` and deploy again:
 
 ```bash
-docker compose -f docker-compose.yml -f deploy/hostlogs/docker-compose.hostlogs.yml up -d
+echo "CY_USE_HOSTLOGS_OVERRIDE=1" >> .env
+scripts/docker-deploy.sh 7.3.2
 ```
+
+The deploy script adds these mounts only when you ask for them. It keeps them for a container that has
+them already; `CY_USE_HOSTLOGS_OVERRIDE=0` removes them.
 
 This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/host/pm2:ro`, and sets `HOSTLOG_NGINX_DIR=/host/nginx` and `PM2_LOG_DIR=/host/pm2`. Ensure `ADM_GID` (default `4` on Debian/Ubuntu) matches the group owner of `/var/log/nginx/*.log`.
 
 ### Upgrading
 
-Use `scripts/docker-deploy.sh` to pull a new version, back up the `cy-data` SQLite database volume, recreate the container, and verify `/health`:
+Get the new version and check its signature as for the first install. Then `scripts/docker-deploy.sh` pulls and checks the image, backs up the `cy-data` volume, recreates the container and asks `/health`:
 
 ```bash
+git fetch --tags origin
+git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" && git checkout v7.3.2
 scripts/docker-deploy.sh 7.3.2 --dry-run   # preview actions
 scripts/docker-deploy.sh 7.3.2             # deploy and verify
 ```
@@ -116,9 +143,9 @@ gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
 
 A new release is signed for its tag, the Monday rebuild and a manual republish for `refs/heads/main`; the script accepts these two and no other branch. It then starts exactly the digest it checked, and compares the running container with it.
 
-If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI, logged in, on the host. Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys. It refuses that option for later releases. If GitHub's attestation service is down, `--attestation-outage` deploys without the check.
+If the check fails, the script stops without changing anything. It also stops when the image's version label is not the version you asked for. A tag re-pushed with a leaked Docker Hub token therefore cannot be deployed. This needs the `gh` CLI with a read-only token on the host (see Quick Start). Releases before 6.2.4 have no attestation, so a rollback to one of them needs `--allow-unattested`; the script logs a warning and then deploys. It refuses that option for later releases. If GitHub's attestation service is down, `--attestation-outage` deploys without the check.
 
-After a deploy, put the version into `.env` as `CY_TAG`, so that a plain `docker compose up -d` starts the same one; the script reminds you. If the container is gone (`docker compose down`), the script takes the version that last used the database from its own note in `~/.local/state/containeryard`, or from `--from <X.Y.Z>`.
+After a deploy, put the `CY_IMAGE` line that the script prints into `.env`, so that a plain `docker compose up -d` starts the same image. `CY_TAG=<X.Y.Z>` does this too, but a tag can be moved and `CY_IMAGE` cannot; `CY_IMAGE` wins when both are there. If the container is gone (`docker compose down`), the script takes the version that last used the database from its own note in `~/.local/state/containeryard`, or from `--from <X.Y.Z>`.
 
 ### Upgrading from 6.2 to 7.0, and rolling back
 
@@ -127,13 +154,12 @@ nullable payload columns) and two new nullable columns on `AlertHistory`
 (`resolvedAt`, `hostId`). No existing table loses a column and no column
 changes type — the alert tables themselves already existed in 6.2.
 
-**Upgrade.** Back up `cy-data` (see Backup & Restore below), set `CY_TAG` to the
-new image and `docker compose up -d`. The entrypoint runs `prisma db push`,
+**Upgrade.** Run `scripts/docker-deploy.sh` with the new version; it backs up
+`cy-data` first. The entrypoint runs `prisma db push`,
 which adds the new table and columns in place; users, sessions, bookmarks,
 saved searches and metrics keep working. Verify `/health` and sign in.
 
-**Rollback.** Set **`CY_SKIP_DB_PUSH=1` in `.env`**, then point `CY_TAG` back at
-the 6.2 image and run `docker compose up -d`, or run
+**Rollback.** Set **`CY_SKIP_DB_PUSH=1` in `.env`**, then run
 `scripts/docker-deploy.sh 6.2.5`; the script refuses the rollback while the flag
 is missing. Without the flag the 6.2 entrypoint runs `prisma db push` with the
 *6.2* schema against the *7.0* database. Prisma refuses to drop a table that
@@ -171,29 +197,33 @@ the stored events of cAdvisor hosts but does not show them.
 ```bash
 # The copy holds password hashes: keep the folder and the file to yourself.
 mkdir -p ~/backups/containeryard && chmod 700 ~/backups/containeryard
-docker run --rm -i --network none \
+# The image that runs now, already checked at its deploy.
+IMAGE="$(docker inspect -f '{{.Image}}' "$(docker compose ps -a -q app)")"
+(umask 077 && docker run --rm -i --network none \
   -v containeryard_cy-data:/data:ro \
-  -v "$HOME/backups/containeryard:/backup" \
   --entrypoint node \
-  0xwulf/containeryard:latest --no-warnings --input-type=module - \
-  /data/app.db "/backup/app.db.bak-$(date +%Y%m%d-%H%M%S)" < scripts/sqlite-backup.mjs
+  "$IMAGE" --no-warnings --input-type=module - \
+  /data/app.db /tmp/app.db --stdout \
+  < scripts/sqlite-backup.mjs > ~/backups/containeryard/"app.db.bak-$(date +%Y%m%d-%H%M%S)")
 ```
 
-The app can keep running: SQLite makes the copy and then checks it. Do not use `cp` on a database
+The app can keep running: SQLite makes the copy and then checks it. The line `sha256 …` at the end is the checksum of the complete copy; `sha256sum` of your file must give the same. Do not use `cp` on a database
 that is in use; it can catch a write half way and give you a damaged file. `scripts/docker-deploy.sh`
 makes the same backup before every deploy and stops when it fails.
 
 **Restore SQLite database:**
 ```bash
+IMAGE="$(docker inspect -f '{{.Image}}' "$(docker compose ps -a -q app)")"
 docker compose stop app
-docker run --rm \
+docker run --rm -i --network none \
   -v containeryard_cy-data:/data \
-  -v "$HOME/backups/containeryard:/backup:ro" \
   --entrypoint node \
-  0xwulf/containeryard:latest -e '
+  "$IMAGE" -e '
     const fs = require("fs");
-    fs.copyFileSync("/backup/app.db.bak-YYYYMMDD-HHMMSS", "/data/app.db");
-    fs.rmSync("/data/app.db-journal", { force: true });'
+    fs.writeFileSync("/data/app.db.new", fs.readFileSync(0));
+    for (const end of ["-journal", "-wal", "-shm"]) fs.rmSync("/data/app.db" + end, { force: true });
+    fs.renameSync("/data/app.db.new", "/data/app.db");' \
+  < ~/backups/containeryard/app.db.bak-YYYYMMDD-HHMMSS
 docker compose start app
 ```
 
@@ -270,11 +300,40 @@ ContainerYard accesses the local Docker daemon via `/var/run/docker.sock`.
 Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.ts` and `server/src/config/hosts.ts`) use the `CADVISOR_ONLY` provider:
 - `CY_REMOTE_HOSTS` is a JSON array of objects: `[{"id":"edge-01","name":"Edge 01","cadvisorUrl":"http://cadvisor.example.internal:8080","dozzleUrl":"https://dozzle.example.internal"}]`.
 - **cAdvisor has no login:** anyone who can reach its port sees every container of that host. Bind it to a private or VPN address and allow only the ContainerYard host in the firewall.
+- **cAdvisor** on a remote host. It reads the Docker and containerd sockets, so it can do on that host what root can; take exactly this image, and a newer one only on purpose. Put the private address of the host in front of the port:
+
+  ```bash
+  docker run -d --name cadvisor --restart unless-stopped \
+    -p 10.0.0.10:8080:8080 --read-only --security-opt no-new-privileges \
+    --device /dev/kmsg:/dev/kmsg:r --cap-add SYSLOG \
+    -v /sys:/sys:ro -v /var/run/docker.sock:/var/run/docker.sock:ro \
+    -v /run/containerd/containerd.sock:/run/containerd/containerd.sock:ro \
+    ghcr.io/google/cadvisor:v0.62.0@sha256:9147ad910480c9e00cc47cd5519b9477de2e91c643faa9f85f1226cb3a23d8f3 --docker_only=true
+  ```
+- **Dozzle** (optional, for the log links) also reads the Docker socket and has no login of its own by default. Keep it behind a proxy with a login:
+
+  ```bash
+  docker run -d --name dozzle --restart unless-stopped \
+    -p 127.0.0.1:8081:8080 --read-only --security-opt no-new-privileges \
+    -v /var/run/docker.sock:/var/run/docker.sock:ro \
+    amir20/dozzle:v11.6.7@sha256:2bfe2e4a8616969a5a6e640a9c56919b11ac10257537d05ce4d250fede45a4b9 --no-analytics
+  ```
 - ContainerYard reads at most 32 MB and 1,000 containers per answer; wrong values in one container do not hide the others.
 - ContainerYard queries each remote host's `cadvisorUrl` for container lists and real-time CPU/memory/network telemetry.
 - It also keeps one connection per remote host open to cAdvisor's event stream (`/api/v1.3/events`), so containers that start, stop or run out of memory appear under Recent events. cAdvisor sends no usable exit codes and no health changes, and it can miss a container that runs for less than a second. Out-of-memory events need `/dev/kmsg` in the cAdvisor container and the right to read it (`--device /dev/kmsg --cap-add SYSLOG`). A proxy in front of cAdvisor must allow this path and must not close a quiet connection.
 - Lifecycle actions (start/stop/restart) are disabled on `CADVISOR_ONLY` hosts (`501`).
 - If `dozzleUrl` is set on a remote host entry, ContainerYard links out to Dozzle for remote container logs (`<dozzleUrl>/container/<short id>`). Every signed-in user sees this address, VIEWERs too, so it must not contain a password or a token. A user name and password in it are left out.
+
+### Log agent (PiDeck)
+
+The Host Logs page can also read logs of other hosts through a read-only [PiDeck](https://github.com/hexawulf/PiDeck) agent. Its installer uses `sudo`, so install a release whose tag you have checked, not the newest commit:
+
+```bash
+git clone --branch v4.2.0 https://github.com/hexawulf/PiDeck.git && cd PiDeck
+git verify-tag --raw v4.2.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" && ./scripts/install.sh --agent
+```
+
+For an update, fetch the new tag and check it in the same way before you run anything from it.
 
 ---
 
@@ -313,7 +372,9 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 | `PM2_LOG_DIR` | No | `~/.pm2/logs` | Directory containing PM2 log files |
 | `PM2_APP_NAME` | No | `containeryard-api` | PM2 process name prefix for log resolution |
 | `CY_SKIP_DB_PUSH` | No | `0` | Set to `1` to skip `prisma db push` and `seed.js` in `entrypoint.mjs` |
+| `CY_IMAGE` | No | — | Complete image with digest, as `scripts/docker-deploy.sh` prints it; wins over `CY_TAG` |
 | `CY_TAG` | No | `latest` | Docker image tag used by `docker-compose.yml` |
+| `CY_USE_HOSTLOGS_OVERRIDE` | No | — | `1` lets `scripts/docker-deploy.sh` mount the host logs, `0` never |
 | `CY_IMAGE` | No | | Full image name with digest, used instead of `CY_TAG`; the deploy script sets it for its own run |
 | `CY_BIND` | No | `127.0.0.1` | Host IP bound by `docker-compose.yml` |
 | `CY_PORT` | No | `5008` | Host port bound by `docker-compose.yml` |

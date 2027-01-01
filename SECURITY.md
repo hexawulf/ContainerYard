@@ -4,6 +4,10 @@
 
 If you discover a security issue in ContainerYard, please email **dev@0xwulf.dev** rather than opening a public GitHub issue. Include steps to reproduce and affected versions.
 
+## Checking a Release
+
+Release tags are signed with the OpenPGP key `B8BE507F702AE38055C7412EBF5861E572B765CA`, which is on [GitHub](https://github.com/hexawulf.gpg) and on keys.openpgp.org. Images carry a GitHub artifact attestation from the release workflow. [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start) shows both checks.
+
 ## Security Architecture
 
 ### Authentication & Sessions

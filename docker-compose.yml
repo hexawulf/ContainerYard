@@ -2,14 +2,12 @@
 #
 # Quick start:
 #   cp .env.example .env && nano .env
-#   docker compose up -d
+#   scripts/docker-deploy.sh <X.Y.Z>     (checks the image, then starts it)
 #
 # Security note:
 #   By default, /var/run/docker.sock is mounted directly so ContainerYard can
 #   inspect containers, stream logs, and execute ADMIN container/stack lifecycle
 #   actions. Access to the Docker socket is root-equivalent on the host.
-#   See the commented `socket-proxy` example below if you want to interpose a
-#   filtering proxy.
 
 services:
   app:
@@ -116,28 +114,6 @@ services:
         max-file: "3"
     labels:
       com.centurylinklabs.watchtower.enable: "false"
-
-  # Optional: Docker Socket Proxy (example only).
-  # Note: Dockerode uses unix sockets; to use a TCP socket proxy you would need a
-  # socat UNIX-to-TCP bridge or Dockerode TCP support. Kept as a documented
-  # reference for environments that restrict raw socket calls.
-  # socket-proxy:
-  #   image: tecnativa/docker-socket-proxy:latest
-  #   profiles: ["socket-proxy"]
-  #   environment:
-  #     CONTAINERS: 1
-  #     INFO: 1
-  #     IMAGES: 1     # System page: list and remove dangling images
-  #     SYSTEM: 1     # System page: disk usage
-  #     POST: 1       # set to 0 for strictly read-only monitoring (disables start/stop/restart)
-  #     EXEC: 0
-  #   volumes:
-  #     - /var/run/docker.sock:/var/run/docker.sock:ro
-  #   networks:
-  #     - cy-internal
-  #   restart: unless-stopped
-  #   labels:
-  #     com.centurylinklabs.watchtower.enable: "false"
 
 volumes:
   cy-data:

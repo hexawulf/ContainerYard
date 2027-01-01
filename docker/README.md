@@ -11,7 +11,7 @@
 
 ![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-light.png)
 
-ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and run `docker compose up -d`. Built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
+ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and run one script. Built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
 
 ## Features
 
@@ -82,12 +82,16 @@ Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub A
 ## Quick start (Docker Compose)
 
 ```bash
-git clone https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
-cp .env.example .env && nano .env
-docker compose pull
-docker compose up -d
+git clone --branch v7.3.2 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
+# Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
+git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+  && cp .env.example .env && nano .env \
+  && read -rs GH_TOKEN && export GH_TOKEN \
+  && scripts/docker-deploy.sh 7.3.2
 ```
 
+- The deploy script starts the image only when GitHub confirms that the repository built it. It needs the `gh` command and a token that can only read public repositories; the [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md#quick-start) explains both checks.
 - Listens on `127.0.0.1:5008` behind a TLS reverse proxy (Nginx / Caddy / Traefik).
 - First boot automatically runs `prisma db push` on `/data/app.db` and seeds the initial `ADMIN` account (remove `ADMIN_PASSWORD` from `.env` afterwards).
 - Live demo: **[containeryard.org/demo](https://containeryard.org/demo)** · docs: **[containeryard.org](https://containeryard.org)**
