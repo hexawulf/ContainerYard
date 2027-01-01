@@ -1,11 +1,12 @@
 import { publicErrorText } from "../lib/httpError";
 import { MAX_GREP_CHARS } from "../lib/grepFilter";
-import { logReadSlot } from "../lib/logReadSlots";
+import { logReadSlot } from "../lib/readSlots";
 import { Router } from "express";
 import { getHost, getDozzleLink, listHosts } from "../config/hosts";
 import { dozzleContainerLink } from "../config/dozzle";
 import { 
   assertDockerContainerRef,
+  assertMayReadLog,
   listContainers as listDockerContainers, 
   getContainerDetail as getDockerContainerDetail, 
   clampLogTail,
@@ -111,12 +112,13 @@ router.get("/:hostId/containers/:containerId/stats", requireAuth, async (req, re
   }
 });
 
-router.get("/:hostId/containers/:containerId/logs", requireAuth, logReadSlot, async (req, res, next) => {
+router.get("/:hostId/containers/:containerId/logs", requireAuth, logReadSlot(async (req, res, next, signal) => {
   try {
     const host = getHost(String(req.params.hostId));
     const containerId = String(req.params.containerId);
 
     if (host.provider === "DOCKER") {
+      await assertMayReadLog(host, containerId, req.session.user?.role);
       const since = req.query.since ? String(req.query.since) : undefined;
       const grep = req.query.grep ? String(req.query.grep).slice(0, MAX_GREP_CHARS) : undefined;
       const stdout = req.query.stdout !== 'false';
@@ -128,6 +130,7 @@ router.get("/:hostId/containers/:containerId/logs", requireAuth, logReadSlot, as
         grep,
         stdout,
         stderr,
+        signal,
       };
 
       const { content, truncated } = await readContainerLogs(host, containerId, options);
@@ -158,7 +161,7 @@ router.get("/:hostId/containers/:containerId/logs", requireAuth, logReadSlot, as
   } catch (error) {
     next(error);
   }
-});
+}));
 
 router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (req, res, next) => {
   try {
@@ -169,6 +172,7 @@ router.get("/:hostId/containers/:containerId/logs/stream", requireAuth, async (r
       return res.status(501).json({ message: "SSE streaming only supported for Docker hosts" });
     }
     assertDockerContainerRef(containerId);
+    await assertMayReadLog(host, containerId, req.session.user?.role);
 
     const userKey = req.session?.user?.id || req.ip || "anon";
     if (isClientGone(req, res)) return;

@@ -7,7 +7,7 @@ import { DockerLogDemuxer } from "../lib/dockerDemux";
 import { grepFilter } from "../lib/grepFilter";
 import { LineSplitter } from "../lib/lineSplitter";
 import { statsCache } from "../lib/ttlCache";
-import { ownPart } from "./ownContainers";
+import { isOwnId, ownPart } from "./ownContainers";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import type { ContainerAction } from "@shared/schema";
 import { log } from "../../vite";
@@ -296,7 +296,22 @@ export async function getContainerDetail(host: HostConfig, containerId: string):
 
 export async function getContainerStats(host: HostConfig, containerId: string): Promise<ContainerStats> {
   assertDockerContainerRef(containerId);
-  return statsCache.get(`ctr:${host.id}:${containerId}`, () => loadContainerStats(host, containerId));
+  const id = await fullContainerId(host, containerId);
+  return statsCache.get(`ctr:${host.id}:${id}`, () => loadContainerStats(host, id));
+}
+
+/**
+ * The full id of a container that is named by its name or the start of its id,
+ * as Docker would read it. A reference that fits no container, or several,
+ * comes back unchanged: Docker then gives the error.
+ */
+export async function fullContainerId(host: HostConfig, ref: string): Promise<string> {
+  assertDockerContainerRef(ref);
+  if (/^[a-f0-9]{64}$/.test(ref)) return ref;
+  const all = await getDockerClientForHost(host).listContainers({ all: true });
+  const named = all.find((c) => c.Id === ref || c.Names?.includes(`/${ref}`));
+  const started = all.filter((c) => c.Id.startsWith(ref));
+  return named?.Id ?? (started.length === 1 ? started[0].Id : ref);
 }
 
 async function loadContainerStats(host: HostConfig, containerId: string): Promise<ContainerStats> {
@@ -366,6 +381,8 @@ export interface LogOptions {
   grep?: string;
   /** Most text to return (default MAX_LOG_BYTES); the end of the log is kept. */
   maxBytes?: number;
+  /** Ends the read, also in the middle of an answer. */
+  signal?: AbortSignal;
 }
 
 export const MAX_LOG_TAIL = 5000;
@@ -395,7 +412,7 @@ export async function readContainerLogs(
 ): Promise<{ content: string; truncated: boolean }> {
   assertDockerContainerRef(containerId);
   try {
-    const { tail = 500, since, stdout = true, stderr = true, maxBytes = MAX_LOG_BYTES } = options;
+    const { tail = 500, since, stdout = true, stderr = true, maxBytes = MAX_LOG_BYTES, signal } = options;
     const stream = await openLogSnapshot(getDockerClientForHost(host), containerId, {
       stdout,
       stderr,
@@ -403,7 +420,7 @@ export async function readContainerLogs(
       timestamps: true,
       follow: false,
       since: parseSince(since),
-    });
+    }, signal);
 
     const demuxer = new DockerLogDemuxer();
     let pieces: string[] = [];
@@ -436,11 +453,22 @@ export async function readContainerLogs(
   }
 }
 
+/**
+ * The app's own log holds what an error answer keeps from a VIEWER, for example
+ * paths of the host. So it is for administrators, as it is on the host logs page.
+ */
+export async function assertMayReadLog(host: HostConfig, ref: string, role: string | undefined): Promise<void> {
+  if (role !== "ADMIN" && isOwnId(await fullContainerId(host, ref))) {
+    throw new HttpError("The log of ContainerYard itself is for administrators", 403, { expose: true });
+  }
+}
+
 /** container.logs() of dockerode collects the whole answer unless it follows the log; this asks for the stream. */
 function openLogSnapshot(
   client: DockerClient,
   containerId: string,
   options: Docker.ContainerLogsOptions,
+  signal?: AbortSignal,
 ): Promise<NodeJS.ReadableStream> {
   return new Promise((resolve, reject) => {
     client.modem.dial(
@@ -450,6 +478,7 @@ function openLogSnapshot(
         isStream: true,
         statusCodes: { 200: true, 404: "no such container", 500: "server error" },
         options,
+        abortSignal: signal,
       },
       (error: unknown, stream: unknown) => (error ? reject(error) : resolve(stream as NodeJS.ReadableStream)),
     );

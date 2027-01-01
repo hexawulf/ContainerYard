@@ -5,7 +5,7 @@ import { getContainerLogs } from "../services/docker";
 import { LOCAL_HOST_ID } from "../config/hostlogs";
 import { getProvider, HostLogSourceError } from "../services/hostLogs";
 import { recordAudit } from "../services/audit";
-import { logReadSlot } from "../lib/logReadSlots";
+import { logReadSlot } from "../lib/readSlots";
 import { requireRole } from "../middleware/auth";
 import { spawn } from "child_process";
 import * as fs from "fs";
@@ -68,7 +68,7 @@ function safeFilenameToken(s: string): string {
 const MAX_DOWNLOAD_BYTES = 32 * 1024 * 1024;
 
 // Download container or host logs
-router.get("/", requireRole("ADMIN"), logReadSlot, async (req, res, next) => {
+router.get("/", requireRole("ADMIN"), logReadSlot(async (req, res, next, signal) => {
   try {
     const options = parseDownloadQuery(req.query);
 
@@ -96,6 +96,7 @@ router.get("/", requireRole("ADMIN"), logReadSlot, async (req, res, next) => {
         stdout: true,
         stderr: true,
         maxBytes: MAX_DOWNLOAD_BYTES,
+        signal,
       });
 
       const isNdjson = options.format === "ndjson";
@@ -231,6 +232,6 @@ router.get("/", requireRole("ADMIN"), logReadSlot, async (req, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+}));
 
 export { router as logDownloadRouter };

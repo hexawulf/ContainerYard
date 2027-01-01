@@ -11,7 +11,7 @@ import express from "express";
 import session from "express-session";
 import { prisma } from "../../src/db/client";
 import { HoldTimer } from "../../src/lib/alertEval";
-import { logReadSlot } from "../../src/lib/logReadSlots";
+import { logReadSlot } from "../../src/lib/readSlots";
 import { parseCadvisorContainer, effectiveMemoryLimit } from "../../src/lib/cadvisorData";
 import { requireAuth } from "../../src/middleware/auth";
 import { getCadvisorService } from "../../src/services/cadvisor";
@@ -29,10 +29,10 @@ test("a log request that is cancelled during the session check keeps no slot", a
   let checked = 0;
   app.use((_req, _res, next) => (arrived++, next()));
   app.use((req, _res, next) => (Object.assign(req, { session: { user: { id: "u1" } } }), next()));
-  app.get("/logs", (_req, _res, next) => void setTimeout(() => (checked++, next()), 30), logReadSlot, async (_req, res) => {
+  app.get("/logs", (_req, _res, next) => void setTimeout(() => (checked++, next()), 30), logReadSlot(async (_req, res) => {
     await pause(5); // reads the log
     if (!res.destroyed) res.end("log");
-  });
+  }));
   const url = new URL(await listen(app));
   for (let i = 1; i <= 6; i++) {
     const socket = net.connect(Number(url.port), url.hostname, () => socket.write("GET /logs HTTP/1.1\r\nHost: x\r\n\r\n"));
