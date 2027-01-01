@@ -2,7 +2,7 @@
  * The values shipped in .env.example are public. Startup refuses them so a
  * copied-but-unedited .env cannot boot with a known ADMIN password, session
  * secret or Redis password. Every placeholder in .env.example starts with
- * "change-me"; keep docker/entrypoint.sh in step with this check.
+ * "change-me"; keep docker/entrypoint.mjs in step with this check.
  */
 const PLACEHOLDER_PREFIX = "change-me";
 

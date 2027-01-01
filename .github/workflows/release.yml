@@ -230,6 +230,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APT_REFRESH=${{ github.run_id }}
             SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
             CREATED=${{ steps.rev.outputs.created }}
           no-cache: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.no_cache) }}
@@ -247,6 +248,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APT_REFRESH=${{ github.run_id }}
             SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
             CREATED=${{ steps.rev.outputs.created }}
           no-cache: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.no_cache) }}
@@ -383,6 +385,7 @@ jobs:
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APT_REFRESH=${{ github.run_id }}
             SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
             CREATED=${{ steps.rev.outputs.created }}
           sbom: true

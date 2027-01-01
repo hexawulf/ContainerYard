@@ -38,7 +38,7 @@ Internet / LAN
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
 │  │ app (0xwulf/containeryard:7.3.2)                    │  │
-│  │  • uid 1000 (node), tini PID 1, read-only rootfs    │  │
+│  │  • uid 1000, no shell, tini PID 1, read-only rootfs │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
 │  │  • /host/nginx:ro, /host/pm2:ro (optional logs)     │  │
@@ -73,7 +73,7 @@ docker compose pull
 docker compose up -d
 ```
 
-On first boot, `docker/entrypoint.sh` automatically:
+On first boot, `docker/entrypoint.mjs` automatically:
 1. Verifies all required environment variables (without echoing secrets).
 2. Creates `/data` and runs `prisma db push --skip-generate` to initialize or migrate the SQLite database (`/data/app.db`).
 3. Runs `server/prisma/seed.js` to create the initial `ADMIN` account from `ADMIN_EMAIL` and `ADMIN_PASSWORD` (no-op if any user already exists).
@@ -189,8 +189,11 @@ docker compose stop app
 docker run --rm \
   -v containeryard_cy-data:/data \
   -v "$HOME/backups/containeryard:/backup:ro" \
-  --entrypoint /bin/sh \
-  0xwulf/containeryard:latest -c "cp -a /backup/app.db.bak-YYYYMMDD-HHMMSS /data/app.db && chown 1000:1000 /data/app.db"
+  --entrypoint node \
+  0xwulf/containeryard:latest -e '
+    const fs = require("fs");
+    fs.copyFileSync("/backup/app.db.bak-YYYYMMDD-HHMMSS", "/data/app.db");
+    fs.rmSync("/data/app.db-journal", { force: true });'
 docker compose start app
 ```
 
@@ -283,7 +286,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 | `REDIS_PASSWORD` | **Yes** (Compose) | — | Password for the bundled Redis container (`openssl rand -hex 24`) |
 | `REDIS_URL` | **Yes** | `redis://:${REDIS_PASSWORD}@redis:6379/0` | Redis connection URL (set automatically in `docker-compose.yml`) |
 | `ALLOWED_ORIGINS` | **Yes** | — | Comma-separated CORS origins (e.g. `https://containeryard.org`) |
-| `DATABASE_URL` | **Yes** | `file:/data/app.db` | Prisma database URL (`file:/data/app.db` in Compose, or `postgresql://...`) |
+| `DATABASE_URL` | **Yes** | `file:/data/app.db` | Prisma database URL (`file:/data/app.db` in Compose; SQLite only) |
 | `ADMIN_EMAIL` | **Yes** | — | Bootstrap ADMIN email (used when `User` table is empty) |
 | `ADMIN_PASSWORD` | First boot | — | Bootstrap ADMIN password (`>= 12` chars). Only read while the `User` table is empty; remove it from `.env` after the first sign-in and change the password in the UI |
 | `CY_LOCAL_HOST_ID` | No | `local` | Local Docker host ID (`/^[a-z0-9-]{1,32}$/`) |
@@ -309,7 +312,7 @@ Remote hosts configured in `CY_REMOTE_HOSTS` (parsed by `server/src/config/env.t
 | `HOSTLOG_NGINX_ERROR_FILE` | No | `error.log` | Nginx error log filename inside `HOSTLOG_NGINX_DIR` |
 | `PM2_LOG_DIR` | No | `~/.pm2/logs` | Directory containing PM2 log files |
 | `PM2_APP_NAME` | No | `containeryard-api` | PM2 process name prefix for log resolution |
-| `CY_SKIP_DB_PUSH` | No | `0` | Set to `1` to skip `prisma db push` and `seed.js` in `entrypoint.sh` |
+| `CY_SKIP_DB_PUSH` | No | `0` | Set to `1` to skip `prisma db push` and `seed.js` in `entrypoint.mjs` |
 | `CY_TAG` | No | `latest` | Docker image tag used by `docker-compose.yml` |
 | `CY_IMAGE` | No | | Full image name with digest, used instead of `CY_TAG`; the deploy script sets it for its own run |
 | `CY_BIND` | No | `127.0.0.1` | Host IP bound by `docker-compose.yml` |

@@ -41,7 +41,7 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
 - **Security** — `ADMIN`/`VIEWER` RBAC with strict VIEWER redaction, bcrypt
   cost 12, optional Firebase Google Sign-In, synchronizer CSRF tokens, strict
   CSP, `SameSite=Lax` `Secure` Redis sessions, full audit log.
-- **Hardened image** — non-root (`uid 1000`) under `tini`, read-only root
+- **Hardened image** — distroless (no shell), non-root (`uid 1000`) under `tini`, read-only root
   filesystem, `cap_drop: [ALL]`, multi-arch (`linux/amd64`, `linux/arm64`),
   Trivy-scanned, SBOM and SLSA provenance attestations.
 
