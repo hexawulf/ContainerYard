@@ -37,7 +37,7 @@ Internet / LAN
 │ Docker Compose network (cy-internal)                      │
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │ app (0xwulf/containeryard:7.3.2)                    │  │
+│  │ app (0xwulf/containeryard:7.4.0)                    │  │
 │  │  • uid 1000, no shell, tini PID 1, read-only rootfs │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
@@ -71,13 +71,13 @@ ContainerYard gets the Docker socket, so whoever decides what runs here has root
 code and the image before the first start:
 
 ```bash
-git clone --branch v7.3.2 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+git clone --branch v7.4.0 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
-git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+git verify-tag --raw v7.4.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.3.2
+  && scripts/docker-deploy.sh 7.4.0
 ```
 
 - **`git verify-tag`** must print a `VALIDSIG` line with the key `B8BE507F702AE38055C7412EBF5861E572B765CA`. The key is on GitHub and on
@@ -112,7 +112,7 @@ To expose host-level Nginx and PM2 logs on the ADMIN **Host Logs** page while ke
 
 ```bash
 echo "CY_USE_HOSTLOGS_OVERRIDE=1" >> .env
-scripts/docker-deploy.sh 7.3.2
+scripts/docker-deploy.sh 7.4.0
 ```
 
 The deploy script adds these mounts only when you ask for them. It keeps them for a container that has
@@ -126,9 +126,9 @@ Get the new version and check its signature as for the first install. Then `scri
 
 ```bash
 git fetch --tags origin
-git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" && git checkout v7.3.2
-scripts/docker-deploy.sh 7.3.2 --dry-run   # preview actions
-scripts/docker-deploy.sh 7.3.2             # deploy and verify
+git verify-tag --raw v7.4.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" && git checkout v7.4.0
+scripts/docker-deploy.sh 7.4.0 --dry-run   # preview actions
+scripts/docker-deploy.sh 7.4.0             # deploy and verify
 ```
 
 Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
@@ -137,7 +137,7 @@ Before it backs up or changes anything, the script verifies the image's **GitHub
 gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --repo hexawulf/ContainerYard \
   --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
-  --source-ref refs/tags/v7.3.2 \
+  --source-ref refs/tags/v7.4.0 \
   --deny-self-hosted-runners
 ```
 
@@ -186,6 +186,10 @@ to 7.1.
 
 **7.2 to 7.3.** No database change, and the same holds for a rollback to 7.2. That version keeps
 the stored events of cAdvisor hosts but does not show them.
+
+**7.3 to 7.4.** No database change. The image has no shell any more, so `docker exec ... sh` does not
+work; `docker exec ... node -e '...'` does. The user (uid 1000) and the volumes are the same, and a
+rollback to 7.3 works like the others.
 
 ### Backup & Restore
 
@@ -388,7 +392,7 @@ For an update, fetch the new tag and check it in the same way before you run any
 If you are currently running ContainerYard under PM2 on `:5008`:
 
 1. Ensure `REDIS_PASSWORD` is set in `.env` (`openssl rand -hex 24`).
-2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.3.2`.
+2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.4.0`.
 3. Once verified, remove the legacy PM2 process:
    ```bash
    pm2 delete containeryard-api && pm2 save

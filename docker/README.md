@@ -73,8 +73,8 @@ Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo da
 
 | Tag | Meaning |
 | --- | --- |
-| `7.3.2` | Exact release (recommended for production; pin it) |
-| `7.3` | Latest patch of the 7.3 line |
+| `7.4.0` | Exact release (recommended for production; pin it) |
+| `7.4` | Latest patch of the 7.4 line |
 | `latest` | Most recent stable release |
 
 Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub Actions from signed `vX.Y.Z` tags with Trivy scanning, SBOM, and SLSA provenance attestations. See the [changelog](https://github.com/hexawulf/ContainerYard/blob/main/CHANGELOG.md), [architecture guide](https://github.com/hexawulf/ContainerYard/blob/main/docs/ARCHITECTURE.md), and [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md).
@@ -82,13 +82,13 @@ Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub A
 ## Quick start (Docker Compose)
 
 ```bash
-git clone --branch v7.3.2 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+git clone --branch v7.4.0 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
-git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+git verify-tag --raw v7.4.0 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.3.2
+  && scripts/docker-deploy.sh 7.4.0
 ```
 
 - The deploy script starts the image only when GitHub confirms that the repository built it. It needs the `gh` command and a token that can only read public repositories; the [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md#quick-start) explains both checks.
