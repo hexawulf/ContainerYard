@@ -77,11 +77,12 @@ curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # Then: fill in .env, and paste a read-only token.
 SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | grep -qx 'tag v7.4.0' \
+  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
   && git checkout --detach refs/tags/v7.4.0 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.4.0
+  && scripts/docker-deploy.sh 7.4.0 \
+  || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
 - **The signature check** accepts only the tag of this name, signed with the key `B8BE507F702AE38055C7412EBF5861E572B765CA`. The key is on GitHub and on
@@ -130,11 +131,13 @@ Get the new version and check its signature as for the first install. Then `scri
 
 ```bash
 git fetch origin refs/tags/v7.4.0:refs/tags/v7.4.0
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
 SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | grep -qx 'tag v7.4.0' \
+  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
   && git checkout --detach refs/tags/v7.4.0 \
-  && scripts/docker-deploy.sh 7.4.0 --dry-run
+  && scripts/docker-deploy.sh 7.4.0 --dry-run \
+  || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
 When the dry run shows what you expect, deploy. If anything stopped before that, do not go on: the folder then still holds the old version.
@@ -346,11 +349,13 @@ The Host Logs page can also read logs of other hosts through a read-only [PiDeck
 
 ```bash
 git clone --no-checkout https://github.com/hexawulf/PiDeck.git && cd PiDeck
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
 SIG=$(git verify-tag --raw refs/tags/v4.2.0 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v4.2.0 | grep -qx 'tag v4.2.0' \
+  && git cat-file tag refs/tags/v4.2.0 | sed '/^$/q' | grep -qx 'tag v4.2.0' \
   && git checkout --detach refs/tags/v4.2.0 \
-  && ./scripts/install.sh --agent
+  && ./scripts/install.sh --agent \
+  || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
 For an update, fetch the new tag and check it in the same way before you run anything from it.

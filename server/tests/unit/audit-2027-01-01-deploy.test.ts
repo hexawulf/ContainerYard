@@ -174,10 +174,8 @@ describe("guides", () => {
       return r.stdout;
     };
     fs.mkdirSync(path.join(dir, "gpg"), { mode: 0o700 });
-    t.after(() => {
-      spawnSync("gpgconf", ["--kill", "gpg-agent"], { env });
-      fs.rmSync(dir, { recursive: true, force: true });
-    });
+    // gpg-agent ends by itself when its folder is gone.
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     fs.mkdirSync(path.join(dir, "bin"));
     for (const name of ["curl", "nano"]) {
       fs.writeFileSync(path.join(dir, "bin", name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -259,6 +257,13 @@ describe("guides", () => {
     );
     const renamed = outcomes((tag) => void git("update-ref", `refs/tags/${tag}`, "refs/tags/v0.0.1"));
     assert.deepEqual(renamed, all("nothing"), "an older signed tag under a new name");
+    // Text after the signature is not signed.
+    const longer = outcomes((tag) => {
+      const text = `${git("cat-file", "tag", "v0.0.1")}tag ${tag}\n`;
+      const id = run("git", ["hash-object", "-t", "tag", "-w", "--stdin"], origin, text).trim();
+      git("update-ref", `refs/tags/${tag}`, id);
+    });
+    assert.deepEqual(longer, all("nothing"), "an older signed tag with a name added at its end");
     const revocation = path.join(dir, "gpg", "openpgp-revocs.d", `${good}.rev`);
     const revoke = fs.readFileSync(revocation, "utf8").replace(":-----BEGIN", "-----BEGIN");
     // Signed before: a revoked key signs nothing more.

@@ -100,11 +100,12 @@ curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # Then: fill in .env, and paste a read-only token.
 SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | grep -qx 'tag v7.4.0' \
+  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
   && git checkout --detach refs/tags/v7.4.0 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.4.0
+  && scripts/docker-deploy.sh 7.4.0 \
+  || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
 - `.env` needs `SESSION_SECRET`, `REDIS_PASSWORD`, `ALLOWED_ORIGINS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `DOCKER_GID`.
