@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
-import { API_BASE, apiFetch } from '@/lib/api';
+import { useState, useEffect } from "react";
+import { API_BASE, apiFetch } from "@/lib/api";
 
-const AUTH_DISABLED = import.meta.env.VITE_AUTH_DISABLED === 'true';
+const AUTH_DISABLED = import.meta.env.VITE_AUTH_DISABLED === "true";
 
 /**
  * Hook to check API health status
@@ -27,8 +27,8 @@ export function useApiHealth(): { online: boolean; checking: boolean } {
 
         const res = await apiFetch(`${API_BASE}/health`, {
           signal: controller.signal,
-          credentials: 'include',
-          cache: 'no-store',
+          credentials: "include",
+          cache: "no-store",
         });
 
         clearTimeout(timeout);

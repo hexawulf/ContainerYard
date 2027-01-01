@@ -1,15 +1,22 @@
-import { useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { apiRequest, queryClient } from '@/lib/queryClient';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
-import { Search, Plus, Trash2, Clock } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
-import { useFocusReturn } from '@/lib/focusReturn';
-import type { SavedSearch } from '@shared/schema';
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Search, Plus, Trash2, Clock } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { useFocusReturn } from "@/lib/focusReturn";
+import type { SavedSearch } from "@shared/schema";
 
 interface SavedSearchesProps {
   isOpen: boolean;
@@ -22,29 +29,29 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
   const { toast } = useToast();
   const focusReturn = useFocusReturn();
   const [isCreating, setIsCreating] = useState(false);
-  const [newSearch, setNewSearch] = useState({ name: '', description: '', query: currentQuery || '' });
+  const [newSearch, setNewSearch] = useState({ name: "", description: "", query: currentQuery || "" });
 
   const { data: searches = [], isLoading } = useQuery<SavedSearch[]>({
-    queryKey: ['/api/saved-searches'],
+    queryKey: ["/api/saved-searches"],
   });
 
   const createMutation = useMutation({
     mutationFn: async (data: typeof newSearch) => {
-      return await apiRequest('POST', '/api/saved-searches', data);
+      return await apiRequest("POST", "/api/saved-searches", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/saved-searches'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/saved-searches"] });
       setIsCreating(false);
-      setNewSearch({ name: '', description: '', query: '' });
+      setNewSearch({ name: "", description: "", query: "" });
       toast({
-        title: 'Search saved',
-        description: 'Your search has been saved successfully',
+        title: "Search saved",
+        description: "Your search has been saved successfully",
       });
     },
     onError: (error: Error) => {
       toast({
-        variant: 'destructive',
-        title: 'Failed to save search',
+        variant: "destructive",
+        title: "Failed to save search",
         description: error.message,
       });
     },
@@ -52,13 +59,13 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      return await apiRequest('DELETE', `/api/saved-searches/${id}`);
+      return await apiRequest("DELETE", `/api/saved-searches/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/saved-searches'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/saved-searches"] });
       toast({
-        title: 'Search deleted',
-        description: 'Saved search has been removed',
+        title: "Search deleted",
+        description: "Saved search has been removed",
       });
     },
   });
@@ -66,9 +73,9 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
   const handleCreate = () => {
     if (!newSearch.name || !newSearch.query) {
       toast({
-        variant: 'destructive',
-        title: 'Missing fields',
-        description: 'Name and query are required',
+        variant: "destructive",
+        title: "Missing fields",
+        description: "Name and query are required",
       });
       return;
     }
@@ -77,12 +84,14 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col" data-testid="dialog-saved-searches" {...focusReturn.contentProps}>
+      <DialogContent
+        className="max-w-2xl max-h-[80vh] flex flex-col"
+        data-testid="dialog-saved-searches"
+        {...focusReturn.contentProps}
+      >
         <DialogHeader>
           <DialogTitle>Saved Searches</DialogTitle>
-          <DialogDescription>
-            Save and reuse your favorite log search queries
-          </DialogDescription>
+          <DialogDescription>Save and reuse your favorite log search queries</DialogDescription>
         </DialogHeader>
 
         <div className="flex-1 overflow-auto space-y-4 py-4">
@@ -118,7 +127,7 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
               </div>
               <div className="flex gap-2 pt-2">
                 <Button onClick={handleCreate} disabled={createMutation.isPending} data-testid="button-save-search">
-                  {createMutation.isPending ? 'Saving...' : 'Save Search'}
+                  {createMutation.isPending ? "Saving..." : "Save Search"}
                 </Button>
                 <Button variant="outline" onClick={() => setIsCreating(false)} data-testid="button-cancel-search">
                   Cancel
@@ -130,7 +139,7 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
               variant="outline"
               className="w-full"
               onClick={() => {
-                setNewSearch({ ...newSearch, query: currentQuery || '' });
+                setNewSearch({ ...newSearch, query: currentQuery || "" });
                 setIsCreating(true);
               }}
               data-testid="button-new-search"
@@ -164,9 +173,7 @@ export function SavedSearches({ isOpen, onClose, onApplySearch, currentQuery }: 
                         <Search className="h-4 w-4 text-primary flex-shrink-0" />
                         <h4 className="font-medium text-sm">{search.name}</h4>
                       </div>
-                      {search.description && (
-                        <p className="text-xs text-muted-foreground mb-2">{search.description}</p>
-                      )}
+                      {search.description && <p className="text-xs text-muted-foreground mb-2">{search.description}</p>}
                       <Badge variant="outline" className="font-mono text-xs">
                         {search.query}
                       </Badge>

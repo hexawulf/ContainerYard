@@ -101,7 +101,10 @@ export class LogReadCursor {
     const prev = this.newest;
     this.readTo = prev;
     const fresh: string[] = [];
-    for (const line of text.split("\n").filter((l) => l.trim().length > 0).slice(-LOG_PATTERN_MAX_LINES)) {
+    for (const line of text
+      .split("\n")
+      .filter((l) => l.trim().length > 0)
+      .slice(-LOG_PATTERN_MAX_LINES)) {
       const m = /^(\S+)\s/.exec(line);
       const t = m ? Date.parse(m[1]) : NaN;
       if (Number.isFinite(t)) {

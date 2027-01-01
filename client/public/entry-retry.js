@@ -30,10 +30,12 @@
     title.textContent = "ContainerYard could not be loaded";
     var text = document.createElement("p");
     text.className = "text-sm text-muted-foreground";
-    text.textContent = "The connection was interrupted or a new version was just installed. Reload the page to try again.";
+    text.textContent =
+      "The connection was interrupted or a new version was just installed. Reload the page to try again.";
     var button = document.createElement("button");
     button.type = "button";
-    button.className = "rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
+    button.className =
+      "rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     button.textContent = "Reload";
     button.addEventListener("click", function () {
       window.location.reload();

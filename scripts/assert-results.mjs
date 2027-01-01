@@ -10,14 +10,21 @@ import process from "node:process";
 function fromTap(text) {
   const count = (name) => Number(new RegExp(`^# ${name} (\\d+)$`, "m").exec(text)?.[1] ?? NaN);
   const names = Array.from(text.matchAll(/^\s*(?:not )?ok \d+ - (.*) # (?:SKIP|TODO)\b.*$/gm), (m) => m[1]);
-  return { passed: count("pass"), failed: count("fail") + count("cancelled"), skipped: count("skipped") + count("todo"), flaky: 0, names };
+  return {
+    passed: count("pass"),
+    failed: count("fail") + count("cancelled"),
+    skipped: count("skipped") + count("todo"),
+    flaky: 0,
+    names,
+  };
 }
 
 function fromPlaywright(text) {
   const report = JSON.parse(text);
   const names = [];
   const visit = (suite) => {
-    for (const spec of suite.specs ?? []) if (spec.tests.some((t) => t.status === "skipped")) names.push(`${spec.file}: ${spec.title}`);
+    for (const spec of suite.specs ?? [])
+      if (spec.tests.some((t) => t.status === "skipped")) names.push(`${spec.file}: ${spec.title}`);
     for (const inner of suite.suites ?? []) visit(inner);
   };
   for (const suite of report.suites) visit(suite);

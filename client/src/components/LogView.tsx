@@ -2,7 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { createLogReader, parseAnsiLine, prettyJson, severityClass, tryParseJsonLine, SEVERITY_RANK, type LogSeverity } from "@/lib/ansi";
+import {
+  createLogReader,
+  parseAnsiLine,
+  prettyJson,
+  severityClass,
+  tryParseJsonLine,
+  SEVERITY_RANK,
+  type LogSeverity,
+} from "@/lib/ansi";
 
 /**
  * The one log view (B3/F3): virtualized rendering of log lines with ANSI
@@ -106,9 +114,7 @@ export function LogView({
         tabIndex={0}
         className="h-full w-full overflow-auto font-mono text-xs p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <div
-          style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: "100%", position: "relative" }}
-        >
+        <div style={{ height: `${rowVirtualizer.getTotalSize()}px`, width: "100%", position: "relative" }}>
           {rowVirtualizer.getVirtualItems().map((virtualRow) => {
             const item = rendered[virtualRow.index];
             const segments = parseAnsiLine(item.raw);

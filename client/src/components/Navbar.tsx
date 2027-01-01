@@ -27,63 +27,34 @@ const Navbar: React.FC = () => {
           className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Logo size="sm" />
-          <span className="hidden text-sm font-semibold tracking-tight text-foreground sm:inline">
-            ContainerYard
-          </span>
+          <span className="hidden text-sm font-semibold tracking-tight text-foreground sm:inline">ContainerYard</span>
         </Link>
 
-        <div
-          data-testid="navbar-actions"
-          className="flex items-center gap-1.5 sm:gap-2"
-        >
+        <div data-testid="navbar-actions" className="flex items-center gap-1.5 sm:gap-2">
           {user && !isAlerts && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  asChild
-                  size="sm"
-                  variant="ghost"
-                  className="h-9 w-9 shrink-0 px-0 sm:w-auto sm:px-3"
-                >
-                  <Link
-                    href="/alerts"
-                    aria-label="Open Alerts"
-                    data-testid="button-open-alerts"
-                  >
+                <Button asChild size="sm" variant="ghost" className="h-9 w-9 shrink-0 px-0 sm:w-auto sm:px-3">
+                  <Link href="/alerts" aria-label="Open Alerts" data-testid="button-open-alerts">
                     <Bell className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
                     <span className="hidden sm:inline">Alerts</span>
                   </Link>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent className="sm:hidden">
-                Alerts
-              </TooltipContent>
+              <TooltipContent className="sm:hidden">Alerts</TooltipContent>
             </Tooltip>
           )}
           {!isDashboard && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  asChild
-                  size="sm"
-                  className="h-9 w-9 shrink-0 px-0 sm:w-auto sm:px-3"
-                >
-                  <Link
-                    href="/dashboard"
-                    aria-label="Open Dashboard"
-                    data-testid="button-open-dashboard"
-                  >
-                    <LayoutDashboard
-                      className="h-4 w-4 sm:mr-1.5"
-                      aria-hidden="true"
-                    />
+                <Button asChild size="sm" className="h-9 w-9 shrink-0 px-0 sm:w-auto sm:px-3">
+                  <Link href="/dashboard" aria-label="Open Dashboard" data-testid="button-open-dashboard">
+                    <LayoutDashboard className="h-4 w-4 sm:mr-1.5" aria-hidden="true" />
                     <span className="hidden sm:inline">Open Dashboard</span>
                   </Link>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent className="sm:hidden">
-                Open Dashboard
-              </TooltipContent>
+              <TooltipContent className="sm:hidden">Open Dashboard</TooltipContent>
             </Tooltip>
           )}
 

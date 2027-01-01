@@ -1,11 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  appendLogLines,
-  createLogBatcher,
-  createReplayFilter,
-  MAX_LOG_BUFFER_LINES,
-} from "../../src/lib/logBuffer";
+import { appendLogLines, createLogBatcher, createReplayFilter, MAX_LOG_BUFFER_LINES } from "../../src/lib/logBuffer";
 
 test("appendLogLines enforces bounded ring buffer cap without mutating input", () => {
   const initial = ["a", "b", "c"];

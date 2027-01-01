@@ -32,7 +32,9 @@ async function main() {
     // The same rules as in src/config/env.ts and src/lib/placeholderSecrets.ts, which
     // run later: by then the published example password would already be stored.
     if (adminPassword.length < 12 || adminPassword.trim().toLowerCase().startsWith("change-me")) {
-      throw new Error("ADMIN_PASSWORD must have at least 12 characters and must not be the example value from .env.example");
+      throw new Error(
+        "ADMIN_PASSWORD must have at least 12 characters and must not be the example value from .env.example",
+      );
     }
 
     const hashedPassword = await bcrypt.hash(adminPassword, 12);

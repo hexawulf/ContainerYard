@@ -63,14 +63,31 @@ test("demux: short raw output below header size is flushed on end()", () => {
 // ---------- SSRF ----------
 
 test("ssrf: blocks metadata, link-local and multicast even when private is allowed", () => {
-  for (const ip of ["169.254.169.254", "0.0.0.0", "224.0.0.1", "fe80::1", "::", "fd00:ec2::254", "::ffff:169.254.169.254"]) {
+  for (const ip of [
+    "169.254.169.254",
+    "0.0.0.0",
+    "224.0.0.1",
+    "fe80::1",
+    "::",
+    "fd00:ec2::254",
+    "::ffff:169.254.169.254",
+  ]) {
     assert.ok(blockedReason(ip, lan), `${ip} should be blocked`);
   }
 });
 
 test("ssrf: private ranges blocked by default, allowed with WEBHOOK_ALLOW_PRIVATE", () => {
   const rfc1918c = [192, 168].join("."); // 192.168/16, built so repo scans stay clean
-  for (const ip of ["127.0.0.1", "10.1.2.3", "172.20.0.5", `${rfc1918c}.0.10`, "100.100.1.1", "::1", "fd12::1", `::ffff:${rfc1918c}.1.1`]) {
+  for (const ip of [
+    "127.0.0.1",
+    "10.1.2.3",
+    "172.20.0.5",
+    `${rfc1918c}.0.10`,
+    "100.100.1.1",
+    "::1",
+    "fd12::1",
+    `::ffff:${rfc1918c}.1.1`,
+  ]) {
     assert.ok(blockedReason(ip, strict), `${ip} should be blocked by default`);
     assert.equal(blockedReason(ip, lan), null, `${ip} should be allowed with allowPrivate`);
   }
@@ -126,10 +143,16 @@ test("ssrf: redirects are not followed", async () => {
 // ---------- CSRF ----------
 
 function run(method: string, sessionToken?: string, header?: string) {
-  const req = asReq({ method, session: sessionToken ? { csrfToken: sessionToken } : {}, headers: header ? { "x-csrf-token": header } : {} });
+  const req = asReq({
+    method,
+    session: sessionToken ? { csrfToken: sessionToken } : {},
+    headers: header ? { "x-csrf-token": header } : {},
+  });
   const res = fakeRes();
   let nextCalled = false;
-  verifyCsrf(req, asRes(res), () => { nextCalled = true; });
+  verifyCsrf(req, asRes(res), () => {
+    nextCalled = true;
+  });
   return { nextCalled, status: res.statusCode };
 }
 
@@ -186,9 +209,10 @@ test("hosts & runtime-config: unauthenticated GET /api/hosts -> 401, /api/runtim
   const app = express();
   app.use((req, _res, next) => {
     Object.assign(req, {
-      session: req.headers["x-test-auth"] === "admin"
-        ? { user: { id: "u-admin", email: "admin@example.invalid", role: "ADMIN", sessionVersion: 0 } }
-        : {},
+      session:
+        req.headers["x-test-auth"] === "admin"
+          ? { user: { id: "u-admin", email: "admin@example.invalid", role: "ADMIN", sessionVersion: 0 } }
+          : {},
     });
     next();
   });
@@ -221,7 +245,10 @@ test("hosts & runtime-config: unauthenticated GET /api/hosts -> 401, /api/runtim
     assert.equal(authRes.status, 200);
     const hosts = (await authRes.json()) as Array<{ id: string; name: string }>;
     assert.ok(Array.isArray(hosts) && hosts.length > 0);
-    assert.deepEqual(hosts.map((h) => h.id), listHosts().map((h) => h.id));
+    assert.deepEqual(
+      hosts.map((h) => h.id),
+      listHosts().map((h) => h.id),
+    );
   } finally {
     if (dbMod.prisma && origFindUnique) {
       Object.assign(dbMod.prisma.user, { findUnique: origFindUnique });

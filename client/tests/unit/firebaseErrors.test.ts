@@ -10,10 +10,7 @@ describe("mapFirebaseLoginError", () => {
   });
 
   test("maps auth/popup-blocked to helpful guidance", () => {
-    assert.equal(
-      mapFirebaseLoginError({ code: "auth/popup-blocked" }),
-      "Allow pop-ups for containeryard.org",
-    );
+    assert.equal(mapFirebaseLoginError({ code: "auth/popup-blocked" }), "Allow pop-ups for containeryard.org");
   });
 
   test("shows server message on 403 API error", () => {

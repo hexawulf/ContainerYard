@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { endSession, getQueryFn } from "@/lib/queryClient";
 import type { SessionUser } from "@shared/monitoring";
 
-const AUTH_DISABLED = import.meta.env.VITE_AUTH_DISABLED === 'true';
+const AUTH_DISABLED = import.meta.env.VITE_AUTH_DISABLED === "true";
 
 export interface AuthContextValue {
   user: SessionUser | null;
@@ -55,7 +55,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return {
         user: null,
         loading: isLoading,
-        refresh: async () => { await refetch(); },
+        refresh: async () => {
+          await refetch();
+        },
         logout: async () => {
           setLocation("/login");
         },
@@ -95,9 +97,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   // Show loading while checking authentication
   if (!AUTH_DISABLED && !user) {
     return (
-      <div className="h-screen flex items-center justify-center text-muted-foreground">
-        Checking authentication…
-      </div>
+      <div className="h-screen flex items-center justify-center text-muted-foreground">Checking authentication…</div>
     );
   }
 

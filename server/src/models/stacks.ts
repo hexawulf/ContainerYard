@@ -48,10 +48,7 @@ export function groupContainersByStack(containers: ContainerSummary[]): {
         (p.state === "exited" && p.exitCode !== null && p.exitCode !== 0),
     );
     const anyDegraded = parsed.some(
-      (p) =>
-        p.state === "restarting" ||
-        p.state === "paused" ||
-        (p.state === "running" && p.health === "starting"),
+      (p) => p.state === "restarting" || p.state === "paused" || (p.state === "running" && p.health === "starting"),
     );
     const allRunningOrFinished = parsed.every(
       (p) => p.state === "running" || (p.state === "exited" && p.exitCode === 0),
@@ -85,10 +82,7 @@ export function groupContainersByStack(containers: ContainerSummary[]): {
   return { stacks, standaloneContainers };
 }
 
-export function getStackByName(
-  containers: ContainerSummary[],
-  stackName: string
-): StackSummary | undefined {
+export function getStackByName(containers: ContainerSummary[], stackName: string): StackSummary | undefined {
   const { stacks } = groupContainersByStack(containers);
   return stacks.find((stack) => stack.name === stackName);
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-/* eslint-disable no-control-regex -- test fixtures contain real ESC bytes */
+  /* eslint-disable no-control-regex -- test fixtures contain real ESC bytes */
   parseAnsiLine,
   stripAnsi,
   severityOf,
@@ -21,19 +21,13 @@ test("parseAnsiLine keeps plain text untouched", () => {
 
 test("parseAnsiLine converts SGR color codes to classes and removes the escapes", () => {
   const segments = parseAnsiLine("\x1b[31mERROR\x1b[0m something failed");
-  assert.deepEqual(segments, [
-    { text: "ERROR", className: "log-error" },
-    { text: " something failed" },
-  ]);
+  assert.deepEqual(segments, [{ text: "ERROR", className: "log-error" }, { text: " something failed" }]);
   assert.equal(stripAnsi("\x1b[31mERROR\x1b[0m something failed"), "ERROR something failed");
 });
 
 test("parseAnsiLine supports bold and reset", () => {
   const segments = parseAnsiLine("\x1b[1;33mWARN\x1b[0m plain");
-  assert.deepEqual(segments, [
-    { text: "WARN", className: "log-warn font-semibold" },
-    { text: " plain" },
-  ]);
+  assert.deepEqual(segments, [{ text: "WARN", className: "log-warn font-semibold" }, { text: " plain" }]);
 });
 
 test("parseAnsiLine drops unknown and unsupported codes without applying classes", () => {
@@ -80,7 +74,7 @@ test("tryParseJsonLine parses JSON bodies with and without docker timestamps", (
   assert.deepEqual(tryParseJsonLine('2026-12-18T10:00:00.123456789Z {"a":1}'), { a: 1 });
   assert.equal(tryParseJsonLine("not json at all"), null);
   assert.equal(tryParseJsonLine('{"broken": '), null);
-  assert.deepEqual(tryParseJsonLine("\x1b[32m{\"ok\":true}\x1b[0m"), { ok: true });
+  assert.deepEqual(tryParseJsonLine('\x1b[32m{"ok":true}\x1b[0m'), { ok: true });
 });
 
 test("every class the parser emits resolves to a real style (config color or index.css utility)", async () => {

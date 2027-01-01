@@ -1,10 +1,6 @@
 import type { ContainerDetail, ContainerSummary } from "@shared/monitoring";
 import { LazyPart } from "@/components/LazyPart";
-import {
-  loadHistoricalMetricsChart,
-  loadInspectModal,
-  loadLogsDrawer,
-} from "@/features/monitoring/dashboardLazy";
+import { loadHistoricalMetricsChart, loadInspectModal, loadLogsDrawer } from "@/features/monitoring/dashboardLazy";
 
 interface DashboardOverlaysProps {
   showHistoricalMetrics: boolean;

@@ -37,7 +37,12 @@ function group(title: string, detail: string, oldestFirst: HostEventItem[]): Eve
 }
 
 /** `history` has the events of all containers from the "create" on, oldest first. `mine` has those of the new container. */
-function recreated(create: HostEventItem, history: HostEventItem[], all: HostEventItem[], mine: HostEventItem[]): EventRow | null {
+function recreated(
+  create: HostEventItem,
+  history: HostEventItem[],
+  all: HostEventItem[],
+  mine: HostEventItem[],
+): EventRow | null {
   const [, shortId, name] = TEMPORARY_NAME.exec(create.containerName ?? "") ?? [];
   if (!shortId) return null;
   const oldIds = new Set(all.filter((e) => e.containerId.startsWith(shortId)).map((e) => e.containerId));
@@ -46,7 +51,15 @@ function recreated(create: HostEventItem, history: HostEventItem[], all: HostEve
   const [, start, next] = mine;
   // Every step once, in any order: it differs between Docker versions, and live events can overtake each other.
   const oldEndedWell =
-    oldIds.size === 1 && /^destroy die( stop)?$/.test(steps.map((e) => e.action).sort().join(" ")) && steps.some(cleanExit) && old.every((e) => e.containerName === name);
+    oldIds.size === 1 &&
+    /^destroy die( stop)?$/.test(
+      steps
+        .map((e) => e.action)
+        .sort()
+        .join(" "),
+    ) &&
+    steps.some(cleanExit) &&
+    old.every((e) => e.containerName === name);
   if (!oldEndedWell || start?.action !== "start" || start.containerName !== name) return null;
   if (history.indexOf(start) < history.indexOf(old[old.length - 1])) return null;
 
@@ -57,7 +70,11 @@ function recreated(create: HostEventItem, history: HostEventItem[], all: HostEve
   const ms = took(create, last);
   if (!(ms >= 0 && ms <= LONGEST_MS)) return null;
   const members = new Set([create, start, last, ...old]);
-  return group(`${name} recreated`, `${healthy ? "healthy, " : ""}${duration(ms)}`, history.filter((e) => members.has(e)));
+  return group(
+    `${name} recreated`,
+    `${healthy ? "healthy, " : ""}${duration(ms)}`,
+    history.filter((e) => members.has(e)),
+  );
 }
 
 function finished(mine: HostEventItem[]): EventRow | null {

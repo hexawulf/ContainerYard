@@ -23,8 +23,12 @@ type Mode = "unknown" | "multiplexed" | "raw";
 function looksLikeHeader(buf: Buffer, offset = 0): boolean {
   if (buf.length - offset < HEADER_SIZE) return false;
   const stream = buf[offset];
-  return (stream === 0 || stream === 1 || stream === 2) &&
-    buf[offset + 1] === 0 && buf[offset + 2] === 0 && buf[offset + 3] === 0;
+  return (
+    (stream === 0 || stream === 1 || stream === 2) &&
+    buf[offset + 1] === 0 &&
+    buf[offset + 2] === 0 &&
+    buf[offset + 3] === 0
+  );
 }
 
 export class DockerLogDemuxer {
@@ -91,7 +95,9 @@ export class DockerLogDemuxer {
     // A truncated trailing frame in multiplexed mode is dropped deliberately:
     // its header is not text.
     this.pending = Buffer.alloc(0);
-    this.decoders.forEach((d) => { out += d.end(); });
+    this.decoders.forEach((d) => {
+      out += d.end();
+    });
     return out;
   }
 }

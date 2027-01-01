@@ -13,8 +13,7 @@ test.describe("Theme system (light by default, persistent, no flash)", () => {
       document.addEventListener(
         "DOMContentLoaded",
         () => {
-          (window as unknown as { __htmlClassAtDCL: string }).__htmlClassAtDCL =
-            document.documentElement.className;
+          (window as unknown as { __htmlClassAtDCL: string }).__htmlClassAtDCL = document.documentElement.className;
         },
         { once: true },
       );
@@ -41,10 +40,7 @@ test.describe("Theme system (light by default, persistent, no flash)", () => {
     await expect(html).toHaveClass(/\bdark\b/);
     await expect(toggle).toHaveAttribute("aria-label", "Switch to light mode");
 
-    const storedAfterClick = await page.evaluate(
-      (key) => localStorage.getItem(key),
-      THEME_STORAGE_KEY,
-    );
+    const storedAfterClick = await page.evaluate((key) => localStorage.getItem(key), THEME_STORAGE_KEY);
     expect(storedAfterClick).toBe("dark");
 
     // Reload -> still dark at DOMContentLoaded with no flash

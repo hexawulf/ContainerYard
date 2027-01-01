@@ -3,12 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  THEME_STORAGE_KEY,
-  readStoredTheme,
-  resolveTheme,
-  writeStoredTheme,
-} from "../../../client/src/lib/theme";
+import { THEME_STORAGE_KEY, readStoredTheme, resolveTheme, writeStoredTheme } from "../../../client/src/lib/theme";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const indexHtmlPath = path.resolve(__dirname, "../../../client/index.html");
@@ -71,7 +66,11 @@ test("client/index.html has no inline script and loads /theme-init.js first", ()
     .map((m) => m[1])
     .filter((attrs) => !/\bsrc=/.test(attrs) && !/type="application\/ld\+json"/.test(attrs));
   assert.deepEqual(executable, [], "inline <script> tags are blocked by the CSP");
-  assert.equal(/\son[a-z]+=/i.test(indexHtml.replace(/<!--[\s\S]*?-->/g, "")), false, "inline event handlers are blocked by the CSP");
+  assert.equal(
+    /\son[a-z]+=/i.test(indexHtml.replace(/<!--[\s\S]*?-->/g, "")),
+    false,
+    "inline event handlers are blocked by the CSP",
+  );
   const themeTag = indexHtml.indexOf('<script src="/theme-init.js"></script>');
   assert.ok(themeTag > 0, "index.html must load /theme-init.js");
   assert.ok(themeTag < indexHtml.indexOf('src="/src/main.tsx"'), "theme-init.js must run before the app bundle");

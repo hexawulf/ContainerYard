@@ -59,7 +59,10 @@ test.describe("System page as ADMIN", () => {
   });
 
   test("the preview lists exactly the images that are sent; Cancel sends nothing", async ({ page }) => {
-    const state = await mockImages(page, IMAGES.map((i) => ({ id: i.id, outcome: "removed" })));
+    const state = await mockImages(
+      page,
+      IMAGES.map((i) => ({ id: i.id, outcome: "removed" })),
+    );
     await page.goto("/system");
     await expect(page.getByTestId("dangling-summary")).toContainText("2 images");
 
@@ -84,7 +87,9 @@ test.describe("System page as ADMIN", () => {
 
     // The server never saw a clean-up.
     const audit = await page.evaluate(async () => (await fetch("/api/audit?action=image.&limit=100")).json());
-    expect((audit as { entries: Array<{ outcome: string }> }).entries.filter((e) => e.outcome !== "denied")).toEqual([]);
+    expect((audit as { entries: Array<{ outcome: string }> }).entries.filter((e) => e.outcome !== "denied")).toEqual(
+      [],
+    );
   });
 
   test("an image that stays is shown with its reason", async ({ page }) => {
@@ -111,8 +116,15 @@ test.describe("System page as ADMIN", () => {
 
     // Paging, with a log of known length.
     const entry = (n: number) => ({
-      id: n, createdAt: day(1), userEmail: "someone@example.invalid", action: "container.stop", outcome: "success",
-      hostId: "local", target: `job-${n}`, detail: null, ip: "127.0.0.1",
+      id: n,
+      createdAt: day(1),
+      userEmail: "someone@example.invalid",
+      action: "container.stop",
+      outcome: "success",
+      hostId: "local",
+      target: `job-${n}`,
+      detail: null,
+      ip: "127.0.0.1",
     });
     await page.route(/\/api\/audit\?.*action=container\./, (route) => {
       const before = Number(new URL(route.request().url()).searchParams.get("before") ?? 61);
@@ -130,7 +142,9 @@ test.describe("System page as ADMIN", () => {
   });
 
   test("a Docker error is shown and the rest of the page works", async ({ page }) => {
-    await page.route(/\/api\/hosts\/[^/]+\/disk$/, (route) => route.fulfill({ status: 500, json: { error: "docker is away" } }));
+    await page.route(/\/api\/hosts\/[^/]+\/disk$/, (route) =>
+      route.fulfill({ status: 500, json: { error: "docker is away" } }),
+    );
     await page.goto("/system");
     await expect(page.getByTestId("disk-error")).toContainText("docker is away");
     await expect(page.getByTestId("activity-row").first()).toBeVisible();
@@ -142,7 +156,8 @@ test.describe("System page as ADMIN", () => {
     await page.goto("/system");
     await expect(page.getByTestId("activity-row").first()).toBeVisible();
     await expect(page.getByTestId("disk-row-images")).toContainText("in use", { timeout: 30_000 });
-    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const overflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(await overflow()).toBeLessThanOrEqual(0);
     await page.getByTestId("button-preview-cleanup").click();
     const box = await page.getByTestId("dialog-cleanup").boundingBox();

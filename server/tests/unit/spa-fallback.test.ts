@@ -56,7 +56,12 @@ describe("createSpaFallback", () => {
 
   async function get(p: string) {
     const res = await fetch(base + p);
-    return { status: res.status, type: res.headers.get("content-type"), robots: res.headers.get("x-robots-tag"), body: await res.text() };
+    return {
+      status: res.status,
+      type: res.headers.get("content-type"),
+      robots: res.headers.get("x-robots-tag"),
+      body: await res.text(),
+    };
   }
 
   test("every route of the client answers 200 when it is opened directly", async () => {
@@ -84,7 +89,12 @@ describe("createSpaFallback", () => {
     assert.match(r.body, ROBOTS_NOINDEX);
   });
 
-  for (const [p, status] of [["/", 200], ["/dashboard", 200], ["/hosts/local", 200], ["/nope", 404]] as const) {
+  for (const [p, status] of [
+    ["/", 200],
+    ["/dashboard", 200],
+    ["/hosts/local", 200],
+    ["/nope", 404],
+  ] as const) {
     test(`${p}: ${status}, the unchanged shell with its canonical and no noindex`, async () => {
       const r = await get(p);
       assert.equal(r.status, status);
@@ -167,10 +177,13 @@ describe("createSpaFallback demo routes", () => {
     // raw request: fetch() would normalize %2e%2e before sending
     const rawGet = (path: string) =>
       new Promise<number>((resolve, reject) => {
-        const req = http.request({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path, method: "GET" }, (res) => {
-          res.resume();
-          resolve(res.statusCode ?? 0);
-        });
+        const req = http.request(
+          { host: "127.0.0.1", port: (server.address() as AddressInfo).port, path, method: "GET" },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
         req.on("error", reject);
         req.end();
       });

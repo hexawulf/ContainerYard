@@ -12,10 +12,7 @@ interface DashboardErrorBoundaryProps {
 }
 
 /** Error boundary for the dashboard: a render error shows a refresh card. */
-export class DashboardErrorBoundary extends Component<
-  DashboardErrorBoundaryProps,
-  DashboardErrorBoundaryState
-> {
+export class DashboardErrorBoundary extends Component<DashboardErrorBoundaryProps, DashboardErrorBoundaryState> {
   constructor(props: DashboardErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false };
@@ -43,15 +40,9 @@ export class DashboardErrorBoundary extends Component<
           </p>
           <details className="text-xs text-muted-foreground">
             <summary>Error details</summary>
-            <pre className="mt-2 p-2 bg-muted rounded overflow-auto">
-              {this.state.error?.message}
-            </pre>
+            <pre className="mt-2 p-2 bg-muted rounded overflow-auto">{this.state.error?.message}</pre>
           </details>
-          <Button
-            onClick={() => window.location.reload()}
-            className="mt-4"
-            variant="outline"
-          >
+          <Button onClick={() => window.location.reload()} className="mt-4" variant="outline">
             Refresh Page
           </Button>
         </div>

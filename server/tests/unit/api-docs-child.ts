@@ -53,9 +53,7 @@ async function collectRoutes(mounts: Mount[], serverSrc: string): Promise<string
     const mod = (await import(pathToFileURL(file).href)) as Record<string, unknown>;
     const router = mod[m.exportedName] as { stack?: Layer[] } | undefined;
     if (!router || !Array.isArray(router.stack)) {
-      throw new Error(
-        `${m.modulePath} export ${m.exportedName} is not an express router (no layer stack)`,
-      );
+      throw new Error(`${m.modulePath} export ${m.exportedName} is not an express router (no layer stack)`);
     }
     walk(router, m.prefix, out);
   }

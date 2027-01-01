@@ -9,14 +9,7 @@
  *   break-glass password login keeps working). Never logs service-account contents.
  */
 import fs from "fs";
-import {
-  initializeApp,
-  getApps,
-  cert,
-  applicationDefault,
-  type App,
-  type Credential,
-} from "firebase-admin/app";
+import { initializeApp, getApps, cert, applicationDefault, type App, type Credential } from "firebase-admin/app";
 import { getAuth, type DecodedIdToken } from "firebase-admin/auth";
 import { HttpError } from "../lib/httpError";
 
@@ -115,10 +108,7 @@ export function validateFirebaseConfig(
   return result;
 }
 
-function computeFirebaseConfig(
-  env: NodeJS.ProcessEnv,
-  warn: (message: string) => void,
-): FirebaseConfigValidation {
+function computeFirebaseConfig(env: NodeJS.ProcessEnv, warn: (message: string) => void): FirebaseConfigValidation {
   const allowedCount = getFirebaseAllowedEmails(env).length;
   if (!isFlagEnabled(env)) {
     return { enabled: false, reason: "disabled", allowedCount };
@@ -151,9 +141,7 @@ function computeFirebaseConfig(
       const content = fs.readFileSync(keyPath, "utf8");
       const parsed = JSON.parse(content) as { project_id?: unknown };
       if (!parsed || typeof parsed !== "object" || parsed.project_id !== projectId) {
-        warn(
-          "[Firebase] Service account file project_id does not match FIREBASE_PROJECT_ID; Google sign-in disabled.",
-        );
+        warn("[Firebase] Service account file project_id does not match FIREBASE_PROJECT_ID; Google sign-in disabled.");
         return { enabled: false, reason: "project_id_mismatch", allowedCount };
       }
     } catch {

@@ -2,21 +2,8 @@ import { KeyRound, RefreshCw, Trash2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { extractApiErrorMessage } from "./headerUtils";
 import { formatDate, type ManagedUser } from "./userAdminShared";
 
@@ -66,9 +53,7 @@ export function UsersTable({
           onClick={onRefresh}
           disabled={isFetching}
         >
-          <RefreshCw
-            className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`}
-          />
+          <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
           Refresh
         </Button>
       </div>
@@ -82,9 +67,7 @@ export function UsersTable({
         </div>
       ) : isError ? (
         <Alert variant="destructive" data-testid="users-query-error">
-          <AlertDescription>
-            {extractApiErrorMessage(error, "Failed to load users.")}
-          </AlertDescription>
+          <AlertDescription>{extractApiErrorMessage(error, "Failed to load users.")}</AlertDescription>
         </Alert>
       ) : users.length === 0 ? (
         <div
@@ -133,10 +116,7 @@ export function UsersTable({
                             (you)
                           </Badge>
                         )}
-                        <Badge
-                          variant="outline"
-                          className="px-1.5 py-0 font-mono text-[10px] uppercase"
-                        >
+                        <Badge variant="outline" className="px-1.5 py-0 font-mono text-[10px] uppercase">
                           {u.role}
                         </Badge>
                       </div>
@@ -146,9 +126,7 @@ export function UsersTable({
                       <Select
                         value={u.role}
                         disabled={disableDemoteOrDelete || changeRolePending}
-                        onValueChange={(val) =>
-                          onChangeRole(u.id, val as "ADMIN" | "VIEWER")
-                        }
+                        onValueChange={(val) => onChangeRole(u.id, val as "ADMIN" | "VIEWER")}
                       >
                         <SelectTrigger
                           data-testid={`select-role-${u.email}`}

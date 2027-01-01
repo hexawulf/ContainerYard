@@ -121,8 +121,7 @@ export function stripAnsi(line: string): string {
 
 export type LogSeverity = "fatal" | "error" | "warn" | "info" | "debug" | "trace";
 
-const SEVERITY_PATTERN =
-  /\b(FATAL|ERROR|ERR|WARN|WARNING|INFO|INFORMATION|DEBUG|TRACE)\b/i;
+const SEVERITY_PATTERN = /\b(FATAL|ERROR|ERR|WARN|WARNING|INFO|INFORMATION|DEBUG|TRACE)\b/i;
 
 const SEVERITY_CLASS: Record<LogSeverity, string> = {
   fatal: "log-fatal",

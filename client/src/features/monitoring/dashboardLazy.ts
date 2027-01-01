@@ -11,11 +11,9 @@ export const loadContainerTable = () =>
     default: m.ContainerTable,
   }));
 
-export const loadStackView = () =>
-  import("@/features/monitoring/StackView").then((m) => ({ default: m.StackView }));
+export const loadStackView = () => import("@/features/monitoring/StackView").then((m) => ({ default: m.StackView }));
 
-export const loadLogsDrawer = () =>
-  import("@/features/monitoring/LogsDrawer").then((m) => ({ default: m.LogsDrawer }));
+export const loadLogsDrawer = () => import("@/features/monitoring/LogsDrawer").then((m) => ({ default: m.LogsDrawer }));
 
 export const loadInspectModal = () =>
   import("@/features/monitoring/InspectModal").then((m) => ({ default: m.InspectModal }));

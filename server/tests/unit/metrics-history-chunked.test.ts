@@ -56,7 +56,11 @@ before(async () => {
   const { prisma } = await import("../../src/db/client");
   assert.ok(prisma);
   Object.assign(prisma.containerMetricsHourly, {
-    findMany: async ({ where }: { where: { hostId: string; containerId: string; aggregatedAt: { gte: Date; lt?: Date } } }) => {
+    findMany: async ({
+      where,
+    }: {
+      where: { hostId: string; containerId: string; aggregatedAt: { gte: Date; lt?: Date } };
+    }) => {
       const gte = where.aggregatedAt.gte.getTime();
       const lt = where.aggregatedAt.lt ? where.aggregatedAt.lt.getTime() : null;
       calls.push({ gte, lt });
@@ -87,7 +91,8 @@ test("GET metrics/history answers 90 days day by day, with the identical answer"
   assert.ok(calls.length > 30, `history is read in day-sized chunks, saw ${calls.length} query/queries`);
   for (const c of calls) {
     assert.ok(c.gte >= 0);
-    if (c.lt !== null) assert.ok(c.lt - c.gte <= DAY_MS, `each query spans at most one day (saw ${(c.lt - c.gte) / HOUR_MS}h)`);
+    if (c.lt !== null)
+      assert.ok(c.lt - c.gte <= DAY_MS, `each query spans at most one day (saw ${(c.lt - c.gte) / HOUR_MS}h)`);
   }
 
   // The answer is identical to reading the window in one go: same rows, same

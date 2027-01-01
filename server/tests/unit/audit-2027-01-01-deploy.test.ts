@@ -24,7 +24,11 @@ describe("docker-deploy.sh", () => {
   });
 
   test("INFRA-002: the health check asks the address of the stack, and a failure has a message", () => {
-    for (const [bind, host] of [["10.9.8.7", "10.9.8.7"], ["0.0.0.0", "127.0.0.1"], ["::1", "[::1]"]]) {
+    for (const [bind, host] of [
+      ["10.9.8.7", "10.9.8.7"],
+      ["0.0.0.0", "127.0.0.1"],
+      ["::1", "[::1]"],
+    ]) {
       const { calls } = deploy(["7.4.0"], { running: "7.3.2", env: `CY_BIND=${bind}` });
       assert.ok(calls.includes(`http://${host}:5008/health`), `${bind}: ${calls}`);
     }
@@ -79,7 +83,10 @@ describe("docker-deploy.sh", () => {
 
 describe("Prisma engines", () => {
   const check = (modules: string) =>
-    spawnSync(process.execPath, [path.join(root, "scripts/check-engines.mjs"), "--strict"], { cwd: modules, encoding: "utf8" });
+    spawnSync(process.execPath, [path.join(root, "scripts/check-engines.mjs"), "--strict"], {
+      cwd: modules,
+      encoding: "utf8",
+    });
 
   test("DEPS-002: the checksums belong to the Prisma version of the lockfile", () => {
     const lock = JSON.parse(read("package-lock.json")) as { packages: Record<string, { version: string }> };
@@ -87,7 +94,11 @@ describe("Prisma engines", () => {
     assert.ok(read("scripts/check-engines.mjs").includes(`VERSION = "${commit}"`), commit);
     const stages = read("Dockerfile").split(/^FROM /m);
     for (const stage of stages.slice(1, 3)) {
-      const [load, verify, use] = ["engines/scripts/postinstall.js", "check-engines.mjs --strict", "prisma generate"].map((t) => stage.indexOf(t));
+      const [load, verify, use] = [
+        "engines/scripts/postinstall.js",
+        "check-engines.mjs --strict",
+        "prisma generate",
+      ].map((t) => stage.indexOf(t));
       assert.ok(load > 0 && load < verify && verify < use, "downloaded, checked, used");
       assert.match(stage, /npm ci (--omit=dev )?--ignore-scripts/);
     }
@@ -97,7 +108,11 @@ describe("Prisma engines", () => {
     const dir = temp();
     const engines = path.join(dir, "node_modules/@prisma/engines");
     fs.mkdirSync(engines, { recursive: true });
-    fs.cpSync(path.join(root, "node_modules/@prisma/engines-version"), path.join(dir, "node_modules/@prisma/engines-version"), { recursive: true });
+    fs.cpSync(
+      path.join(root, "node_modules/@prisma/engines-version"),
+      path.join(dir, "node_modules/@prisma/engines-version"),
+      { recursive: true },
+    );
     assert.match(check(dir).stderr, /found only 0 of 2/);
     fs.writeFileSync(path.join(engines, "schema-engine-debian-openssl-3.0.x"), "other program");
     const changed = check(dir);
@@ -131,7 +146,11 @@ describe("guides", () => {
       const install = blocks(file).find((b) => b.includes("git clone"));
       assert.ok(install, file);
       const lines = install.split("\n").filter((l) => l && !l.startsWith("#"));
-      assert.match(lines[0], new RegExp(`git clone --branch v${version.replaceAll(".", "\\.")} https://github\\.com/hexawulf/ContainerYard`), file);
+      assert.match(
+        lines[0],
+        new RegExp(`git clone --branch v${version.replaceAll(".", "\\.")} https://github\\.com/hexawulf/ContainerYard`),
+        file,
+      );
       const verify = lines.findIndex((l) => l.includes("git verify-tag --raw") && l.includes(`VALIDSIG ${key}`));
       const run = lines.findIndex((l) => /scripts\/|docker /.test(l));
       assert.ok(verify > 0 && verify < run, file);
@@ -140,7 +159,12 @@ describe("guides", () => {
 
   test("DEPS-004: images for other hosts have a version and a digest, and Dependabot watches them", () => {
     const watched = read("docker/tool-images/Dockerfile");
-    const named = Array.from((read("DEPLOYMENT.md") + read("docker-compose.yml")).matchAll(/\b((?:ghcr\.io|gcr\.io|docker\.io|tecnativa|amir20)\/[\w./-]+[:@][^\s`]+)/g), (m) => m[1]);
+    const named = Array.from(
+      (read("DEPLOYMENT.md") + read("docker-compose.yml")).matchAll(
+        /\b((?:ghcr\.io|gcr\.io|docker\.io|tecnativa|amir20)\/[\w./-]+[:@][^\s`]+)/g,
+      ),
+      (m) => m[1],
+    );
     const images = named.filter((n) => !n.includes("0xwulf/"));
     assert.ok(images.some((n) => n.includes("cadvisor")) && images.some((n) => n.includes("dozzle")));
     for (const image of images) {

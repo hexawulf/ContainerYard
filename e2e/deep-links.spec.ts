@@ -33,9 +33,7 @@ test.describe("Log moment deep links", () => {
     await expect(drawer.getByText("Jumped to moment:")).toBeVisible();
     await expect(drawer.getByTestId("log-line").first()).toBeVisible({ timeout: 15000 });
     // The link's grep filter is applied to the snapshot.
-    await expect(
-      drawer.getByText(/request served/).first(),
-    ).toBeVisible({ timeout: 15000 });
+    await expect(drawer.getByText(/request served/).first()).toBeVisible({ timeout: 15000 });
     // The deep-link params are cleaned from the URL once resolved.
     await expect
       .poll(async () => new URL(page.url()).searchParams.has("container"), {

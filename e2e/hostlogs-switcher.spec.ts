@@ -43,13 +43,9 @@ async function mockApi(page: Page) {
     route.fulfill(json({ apiBase: "", appName: "ContainerYard", features: {} })),
   );
   await page.route("**/api/health", (route) => route.fulfill(json({ ok: true })));
-  await page.route("**/api/auth/csrf", (route) =>
-    route.fulfill(json({ csrfToken: "test-csrf" })),
-  );
+  await page.route("**/api/auth/csrf", (route) => route.fulfill(json({ csrfToken: "test-csrf" })));
   await page.route("**/api/auth/me", (route) =>
-    route.fulfill(
-      json({ user: { id: "u1", email: "admin@example.invalid", role: "ADMIN" } }),
-    ),
+    route.fulfill(json({ user: { id: "u1", email: "admin@example.invalid", role: "ADMIN" } })),
   );
   await page.route("**/api/hosts", (route) => route.fulfill(json(HOSTS)));
   await page.route("**/api/hosts/*/logs", (route) => {
@@ -62,9 +58,7 @@ async function mockApi(page: Page) {
 }
 
 test.describe("Host Logs host switcher", () => {
-  test("switching host changes the URL, keeps the filter, stores the host, and Back returns", async ({
-    browser,
-  }) => {
+  test("switching host changes the URL, keeps the filter, stores the host, and Back returns", async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await mockApi(page);
@@ -107,7 +101,9 @@ test.describe("Host Logs host switcher", () => {
     await context.close();
   });
 
-  test("the live tail shows every line, also equal ones and those that arrive just before a cut", async ({ browser }) => {
+  test("the live tail shows every line, also equal ones and those that arrive just before a cut", async ({
+    browser,
+  }) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await mockApi(page);

@@ -121,9 +121,7 @@ async function dockerHostWithDemo(page: Page): Promise<DockerHost> {
     const hosts = (await (await fetch("/api/hosts")).json()) as HostRow[];
     const host = hosts.find((h) => h.provider === "DOCKER");
     if (!host) throw new Error("no DOCKER provider host");
-    const list = (await (
-      await fetch(`/api/hosts/${encodeURIComponent(host.id)}/containers`)
-    ).json()) as ContainerRow[];
+    const list = (await (await fetch(`/api/hosts/${encodeURIComponent(host.id)}/containers`)).json()) as ContainerRow[];
     const demo = list
       .filter((c) => c.labels?.[label] === "containeryard-demo")
       .map((c) => ({
@@ -160,9 +158,7 @@ export async function allContainerNames(page: Page): Promise<string[]> {
     const hosts = (await (await fetch("/api/hosts")).json()) as HostRow[];
     const host = hosts.find((h) => h.provider === "DOCKER");
     if (!host) throw new Error("no DOCKER provider host");
-    const list = (await (
-      await fetch(`/api/hosts/${encodeURIComponent(host.id)}/containers`)
-    ).json()) as ContainerRow[];
+    const list = (await (await fetch(`/api/hosts/${encodeURIComponent(host.id)}/containers`)).json()) as ContainerRow[];
     return list.map((c) => c.name);
   });
 }

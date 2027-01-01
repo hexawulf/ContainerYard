@@ -58,9 +58,11 @@ export function HostLogView({ endpoint, downloadName }: HostLogViewProps) {
         if (!data.available) {
           const reason = data.reason as string | undefined;
           if (reason === "not_found") throw new Error(`Log file not found: ${data.details?.path || "unknown path"}`);
-          if (reason === "permission") throw new Error(`Permission denied to read log file: ${data.details?.path || "unknown path"}`);
+          if (reason === "permission")
+            throw new Error(`Permission denied to read log file: ${data.details?.path || "unknown path"}`);
           if (reason === "empty") throw new Error(`Log file is empty: ${data.details?.path || "unknown path"}`);
-          if (reason === "container_missing") throw new Error(`Container not found: ${data.details?.containerName || "unknown"}`);
+          if (reason === "container_missing")
+            throw new Error(`Container not found: ${data.details?.containerName || "unknown"}`);
           if (reason === "exec_error") throw new Error(`Execution error: ${data.details?.stderr || "unknown error"}`);
           throw new Error(hostLogReasonMessage(reason, data.message));
         }
@@ -177,9 +179,15 @@ export function HostLogView({ endpoint, downloadName }: HostLogViewProps) {
         </div>
       </div>
 
-      {truncated && <Badge variant="destructive" className="self-start m-2 shrink-0">Truncated</Badge>}
+      {truncated && (
+        <Badge variant="destructive" className="self-start m-2 shrink-0">
+          Truncated
+        </Badge>
+      )}
       {redactedCount > 0 && (
-        <Badge variant="secondary" className="self-start m-2 shrink-0">{redactedCount} lines redacted</Badge>
+        <Badge variant="secondary" className="self-start m-2 shrink-0">
+          {redactedCount} lines redacted
+        </Badge>
       )}
 
       <div className="flex-1 min-h-0">

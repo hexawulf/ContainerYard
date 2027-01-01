@@ -7,10 +7,7 @@ import { FlaskConical } from "lucide-react";
 
 export function DemoBanner() {
   return (
-    <div
-      data-testid="demo-banner"
-      className="border-b border-border/80 bg-muted/50 px-3 py-1.5 sm:px-6"
-    >
+    <div data-testid="demo-banner" className="border-b border-border/80 bg-muted/50 px-3 py-1.5 sm:px-6">
       <p className="mx-auto max-w-container text-center text-xs leading-5 text-muted-foreground">
         <FlaskConical className="mr-1 inline h-3.5 w-3.5 text-primary" aria-hidden="true" />
         Demo with made-up data. Changes stay in this tab and reset on reload.{" "}

@@ -75,17 +75,18 @@ function RouteSeo() {
 }
 
 function Router() {
-
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-background flex items-center justify-center p-6">
-        <div className="space-y-4 w-full max-w-md">
-          <Skeleton className="h-12 w-[250px] mx-auto" />
-          <Skeleton className="h-4 w-[300px] mx-auto" />
-          <Skeleton className="h-4 w-[200px] mx-auto" />
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background flex items-center justify-center p-6">
+          <div className="space-y-4 w-full max-w-md">
+            <Skeleton className="h-12 w-[250px] mx-auto" />
+            <Skeleton className="h-4 w-[300px] mx-auto" />
+            <Skeleton className="h-4 w-[200px] mx-auto" />
+          </div>
         </div>
-      </div>
-    }>
+      }
+    >
       <RouteSeo />
       <Switch>
         <Route path="/">
@@ -121,10 +122,7 @@ function App() {
     // Bootstrap runtime config and perform health check in parallel
     (async () => {
       try {
-        const [, healthy] = await Promise.all([
-          bootstrapRuntimeConfig(),
-          checkApiHealthSafe(),
-        ]);
+        const [, healthy] = await Promise.all([bootstrapRuntimeConfig(), checkApiHealthSafe()]);
 
         if (!healthy) {
           setBootError("API health check failed - server may be offline");
@@ -144,40 +142,41 @@ function App() {
   return (
     <ThemeProvider>
       <QueryClientProvider client={queryClient}>
-          <TooltipProvider>
-            <Toaster />
-            {bootError ? (
-              <div className="min-h-screen bg-background flex items-center justify-center p-6">
-                <div className="max-w-md w-full space-y-4 text-center">
-                  <div className="text-destructive text-5xl mb-4">⚠️</div>
-                  <h1 className="text-2xl font-semibold text-foreground">Startup Error</h1>
-                  <p className="text-muted-foreground">{bootError}</p>
-                  <p className="text-sm text-muted-foreground/75">
-                    Check server logs and verify <code className="px-1 py-0.5 bg-muted rounded">/api/health</code> is accessible.
-                  </p>
-                  <button
-                    onClick={() => window.location.reload()}
-                    className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
-                  >
-                    Retry
-                  </button>
-                </div>
+        <TooltipProvider>
+          <Toaster />
+          {bootError ? (
+            <div className="min-h-screen bg-background flex items-center justify-center p-6">
+              <div className="max-w-md w-full space-y-4 text-center">
+                <div className="text-destructive text-5xl mb-4">⚠️</div>
+                <h1 className="text-2xl font-semibold text-foreground">Startup Error</h1>
+                <p className="text-muted-foreground">{bootError}</p>
+                <p className="text-sm text-muted-foreground/75">
+                  Check server logs and verify <code className="px-1 py-0.5 bg-muted rounded">/api/health</code> is
+                  accessible.
+                </p>
+                <button
+                  onClick={() => window.location.reload()}
+                  className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90"
+                >
+                  Retry
+                </button>
               </div>
-            ) : bootChecking ? (
-              <div className="min-h-screen bg-background flex items-center justify-center p-6">
-                <div className="space-y-4 w-full max-w-md">
-                  <Skeleton className="h-12 w-[250px] mx-auto" />
-                  <Skeleton className="h-4 w-[300px] mx-auto" />
-                  <Skeleton className="h-4 w-[200px] mx-auto" />
-                </div>
+            </div>
+          ) : bootChecking ? (
+            <div className="min-h-screen bg-background flex items-center justify-center p-6">
+              <div className="space-y-4 w-full max-w-md">
+                <Skeleton className="h-12 w-[250px] mx-auto" />
+                <Skeleton className="h-4 w-[300px] mx-auto" />
+                <Skeleton className="h-4 w-[200px] mx-auto" />
               </div>
-            ) : (
-              <AuthProvider>
-                <Router />
-              </AuthProvider>
-            )}
-          </TooltipProvider>
-        </QueryClientProvider>
+            </div>
+          ) : (
+            <AuthProvider>
+              <Router />
+            </AuthProvider>
+          )}
+        </TooltipProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

@@ -9,12 +9,21 @@ import { verifyFirebaseLogin } from "../../src/services/firebaseAuth";
 
 test("WEB-001: only a fresh Google sign-in counts, not a token that was renewed later", async () => {
   const env = {
-    FIREBASE_ENABLED: "true", FIREBASE_PROJECT_ID: "p", FIREBASE_CLIENT_API_KEY: "public", FIREBASE_CLIENT_AUTH_DOMAIN: "p.firebaseapp.com",
-    FIREBASE_CLIENT_APP_ID: "1:1:web:1", FIREBASE_ALLOWED_EMAILS: "admin@example.invalid",
+    FIREBASE_ENABLED: "true",
+    FIREBASE_PROJECT_ID: "p",
+    FIREBASE_CLIENT_API_KEY: "public",
+    FIREBASE_CLIENT_AUTH_DOMAIN: "p.firebaseapp.com",
+    FIREBASE_CLIENT_APP_ID: "1:1:web:1",
+    FIREBASE_ALLOWED_EMAILS: "admin@example.invalid",
   } as unknown as NodeJS.ProcessEnv;
   const signIn = (auth_time: unknown) =>
     verifyFirebaseLogin("token", env, (async () => ({
-      email: "admin@example.invalid", email_verified: true, uid: "u", iat: Date.now() / 1000, auth_time, firebase: { sign_in_provider: "google.com" },
+      email: "admin@example.invalid",
+      email_verified: true,
+      uid: "u",
+      iat: Date.now() / 1000,
+      auth_time,
+      firebase: { sign_in_provider: "google.com" },
     })) as never);
   const now = Date.now() / 1000;
   for (const stale of [now - 301, now - 90 * 86_400, undefined, "now"]) {
@@ -26,7 +35,14 @@ test("WEB-001: only a fresh Google sign-in counts, not a token that was renewed 
 test("AUTHZ-001: credentials in the address of a remote host are left out, with a warning that does not repeat them", () => {
   const warnings: string[] = [];
   const [host] = parseRemoteHostsEnv(
-    JSON.stringify([{ id: "a", name: "A", cadvisorUrl: "http://us3r:pa55@cadvisor.example:8080/x", dozzleUrl: "https://us3r:pa55@dozzle.example/base" }]),
+    JSON.stringify([
+      {
+        id: "a",
+        name: "A",
+        cadvisorUrl: "http://us3r:pa55@cadvisor.example:8080/x",
+        dozzleUrl: "https://us3r:pa55@dozzle.example/base",
+      },
+    ]),
     "local",
     (m) => warnings.push(m),
   );
@@ -34,13 +50,27 @@ test("AUTHZ-001: credentials in the address of a remote host are left out, with 
   assert.equal(host.dozzleUrl, "https://dozzle.example/base");
   assert.equal(warnings.length, 2);
   assert.doesNotMatch(warnings.join(), /us3r|pa55|example/);
-  const [plain] = parseRemoteHostsEnv('[{"id":"a","name":"A","cadvisorUrl":"http://cadvisor.example:8080"}]', "local", (m) => warnings.push(m));
-  assert.deepEqual([plain.cadvisorUrl, plain.dozzleUrl, warnings.length], ["http://cadvisor.example:8080", undefined, 2], "others stay as they are");
+  const [plain] = parseRemoteHostsEnv(
+    '[{"id":"a","name":"A","cadvisorUrl":"http://cadvisor.example:8080"}]',
+    "local",
+    (m) => warnings.push(m),
+  );
+  assert.deepEqual(
+    [plain.cadvisorUrl, plain.dozzleUrl, warnings.length],
+    ["http://cadvisor.example:8080", undefined, 2],
+    "others stay as they are",
+  );
 });
 
 test("SECRETS-001: a password with @ leaves nothing in the log", () => {
-  assert.equal(scrubUrlCredentials("at http://u:one@two@three@c.example:8080/x failed"), "at http://c.example:8080/x failed");
-  assert.equal(scrubUrlCredentials("see https://h.example/@scope/pkg and a@b.example"), "see https://h.example/@scope/pkg and a@b.example");
+  assert.equal(
+    scrubUrlCredentials("at http://u:one@two@three@c.example:8080/x failed"),
+    "at http://c.example:8080/x failed",
+  );
+  assert.equal(
+    scrubUrlCredentials("see https://h.example/@scope/pkg and a@b.example"),
+    "see https://h.example/@scope/pkg and a@b.example",
+  );
   const start = performance.now();
   scrubUrlCredentials("a://".repeat(50_000));
   scrubUrlCredentials(`a://${"@".repeat(200_000)}`);

@@ -44,9 +44,9 @@ const StyleGuidePage: React.FC = () => {
           <div>
             <h1 className="text-display">Style Guide</h1>
             <p className="text-muted-foreground mt-1 text-sm">
-              The ContainerYard design system as built: tokens, buttons, status pills, cards, the table pattern and
-              the empty, loading and error states. Use the theme buttons to see every sample in light and dark;
-              light stays the default.
+              The ContainerYard design system as built: tokens, buttons, status pills, cards, the table pattern and the
+              empty, loading and error states. Use the theme buttons to see every sample in light and dark; light stays
+              the default.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -78,17 +78,17 @@ const StyleGuidePage: React.FC = () => {
           <h2 className="text-heading">Semantic Tokens</h2>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {TOKEN_SWATCHES.map((swatch) => (
-              <div
-                key={swatch.name}
-                className={`rounded-lg p-4 text-xs font-mono font-medium ${swatch.className}`}
-              >
+              <div key={swatch.name} className={`rounded-lg p-4 text-xs font-mono font-medium ${swatch.className}`}>
                 --{swatch.name}
               </div>
             ))}
           </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             {STATUS_TOKENS.map((swatch) => (
-              <div key={swatch.name} className="flex items-center gap-2 rounded-lg border border-border/80 p-3 text-xs font-mono">
+              <div
+                key={swatch.name}
+                className="flex items-center gap-2 rounded-lg border border-border/80 p-3 text-xs font-mono"
+              >
                 <span className={`h-3 w-3 rounded-full ${swatch.className}`} aria-hidden="true" />
                 --{swatch.name}
               </div>
@@ -100,8 +100,8 @@ const StyleGuidePage: React.FC = () => {
         <section className="space-y-4">
           <h2 className="text-heading">Status Pills &amp; Log Levels</h2>
           <p className="text-sm text-muted-foreground max-w-3xl">
-            Container and stack states render as outline pills — a dot plus the word in the status colour, no tint
-            fill. Log severity uses the --log-* text colours.
+            Container and stack states render as outline pills — a dot plus the word in the status colour, no tint fill.
+            Log severity uses the --log-* text colours.
           </p>
           <div className="flex flex-wrap gap-3 items-center">
             <StatusPill tone="running" label="running" />
@@ -141,8 +141,12 @@ const StyleGuidePage: React.FC = () => {
             <Button variant="destructive">Destructive</Button>
             <Button variant="outline">Outline</Button>
             <Button variant="ghost">Ghost</Button>
-            <Button size="sm" variant="outline">Small outline</Button>
-            <Button size="sm" disabled>Disabled</Button>
+            <Button size="sm" variant="outline">
+              Small outline
+            </Button>
+            <Button size="sm" disabled>
+              Disabled
+            </Button>
           </div>
         </section>
 
@@ -222,9 +226,7 @@ const StyleGuidePage: React.FC = () => {
                 <CardTitle className="text-base">Empty</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  No containers match the current filters.
-                </p>
+                <p className="text-sm text-muted-foreground">No containers match the current filters.</p>
                 <p className="mt-2 text-xs text-muted-foreground">
                   An empty state says why it is empty and what to do next.
                 </p>
@@ -248,7 +250,9 @@ const StyleGuidePage: React.FC = () => {
                 <p className="text-sm text-muted-foreground">
                   Could not load historical metrics. Check the server log, then try again.
                 </p>
-                <Button size="sm" variant="outline">Try again</Button>
+                <Button size="sm" variant="outline">
+                  Try again
+                </Button>
               </CardContent>
             </Card>
           </div>

@@ -26,7 +26,12 @@ test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
 const SERVICES = ["web", "api", "worker", "flaky", "migrate", "burner"];
 /** The rows are on the page, not only in the API: "Loading containers…" is a table row too. */
 const waitForRows = (page: Page) =>
-  expect(page.getByTestId("container-list-scroll").locator("tbody tr").nth(SERVICES.length - 1)).toBeVisible({ timeout: 15_000 });
+  expect(
+    page
+      .getByTestId("container-list-scroll")
+      .locator("tbody tr")
+      .nth(SERVICES.length - 1),
+  ).toBeVisible({ timeout: 15_000 });
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 test.describe("dashboard layout contract (7.0)", () => {
@@ -193,7 +198,11 @@ test.describe("dashboard layout contract (7.0)", () => {
     let release = () => {};
     const released = new Promise<void>((resolve) => (release = resolve));
     const held = new Set<string>();
-    for (const part of ["**/assets/TimelineStrip-*.js", "**/api/hosts/*/containers/*/stats", "**/api/hosts/*/summary"]) {
+    for (const part of [
+      "**/assets/TimelineStrip-*.js",
+      "**/api/hosts/*/containers/*/stats",
+      "**/api/hosts/*/summary",
+    ]) {
       await page.route(part, async (route) => {
         held.add(part);
         await released;
@@ -209,7 +218,10 @@ test.describe("dashboard layout contract (7.0)", () => {
     const firstRow = page.getByTestId("container-list-scroll").locator("tbody tr").first();
     const box = await firstRow.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.y + box!.height, `first row must sit inside the first 844px, ends at ${box!.y + box!.height}`).toBeLessThanOrEqual(844);
+    expect(
+      box!.y + box!.height,
+      `first row must sit inside the first 844px, ends at ${box!.y + box!.height}`,
+    ).toBeLessThanOrEqual(844);
 
     // The dashboard selects the newest container, and the demo services start at
     // the same time, so that is a different one on each run. Measure the tallest:
@@ -265,7 +277,9 @@ test.describe("dashboard layout contract (7.0)", () => {
     }
   });
 
-  test("row actions menu: keyboard open, arrow navigation, escape; destructive keeps confirmation", async ({ page }) => {
+  test("row actions menu: keyboard open, arrow navigation, escape; destructive keeps confirmation", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard");
     const host = await waitForDemo(page, SERVICES);
@@ -310,7 +324,9 @@ test.describe("dashboard layout contract (7.0)", () => {
     await expect(page.getByRole("row", { name: new RegExp(esc(web.name)) })).toBeVisible();
   });
 
-  test("C5: a blocked lazy chunk shows its own error state with Try again and never blanks the page", async ({ page }) => {
+  test("C5: a blocked lazy chunk shows its own error state with Try again and never blanks the page", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // Block the container-list chunk and prove the block took effect.
@@ -351,7 +367,9 @@ test.describe("dashboard layout contract (7.0)", () => {
 test.describe("B7 list hint and history empty state", () => {
   test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
 
-  test("the list hints how many rows are shown; the hint goes away at the end and when all rows fit", async ({ page }) => {
+  test("the list hints how many rows are shown; the hint goes away at the end and when all rows fit", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard");
     await waitForDemo(page, SERVICES);
@@ -419,7 +437,8 @@ test.describe("B7 list hint and history empty state", () => {
     );
     await page.route(
       (url) => /\/metrics\/history\/first$/.test(url.pathname),
-      (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "planted" }) }),
+      (route) =>
+        route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "planted" }) }),
     );
     await page.goto("/dashboard");
     await waitForDemo(page, SERVICES);
@@ -460,16 +479,26 @@ test.describe("B7 list hint and history empty state", () => {
         route.fulfill({
           json: Array.from({ length: 12 }, (_, i) => ({
             aggregatedAt: new Date(hour - (11 - i) * 3_600_000).toISOString(),
-            avgCpuPercent: "5", maxCpuPercent: "9", avgMemoryPercent: "20", maxMemoryPercent: "22",
-            avgMemoryBytes: "1000", maxMemoryBytes: "2000",
-            totalNetworkRx: "1", totalNetworkTx: "1", totalBlockRead: "1", totalBlockWrite: "1",
+            avgCpuPercent: "5",
+            maxCpuPercent: "9",
+            avgMemoryPercent: "20",
+            maxMemoryPercent: "22",
+            avgMemoryBytes: "1000",
+            maxMemoryBytes: "2000",
+            totalNetworkRx: "1",
+            totalNetworkTx: "1",
+            totalBlockRead: "1",
+            totalBlockWrite: "1",
           })),
         }),
     );
     await page.goto("/dashboard");
     await waitForDemo(page, SERVICES);
     await page.getByRole("button", { name: /Historical Metrics/i }).click();
-    for (const [format, start] of [["CSV", /^Timestamp,Avg CPU %/], ["JSON", /^\[/]] as const) {
+    for (const [format, start] of [
+      ["CSV", /^Timestamp,Avg CPU %/],
+      ["JSON", /^\[/],
+    ] as const) {
       const download = page.waitForEvent("download");
       await page.getByRole("button", { name: format, exact: true }).click();
       const file = await download;
@@ -490,7 +519,12 @@ test.describe("B7 list hint and history empty state", () => {
     );
     await page.route(
       (url) => /\/metrics\/history\/first$/.test(url.pathname),
-      (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ firstAggregatedAt: null }) }),
+      (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ firstAggregatedAt: null }),
+        }),
     );
     await page.goto("/dashboard");
     await waitForDemo(page, SERVICES);

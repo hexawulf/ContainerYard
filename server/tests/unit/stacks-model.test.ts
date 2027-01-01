@@ -36,9 +36,15 @@ const ALL = [
 
 test("containers are grouped by compose project; others are standalone", () => {
   const { stacks, standaloneContainers } = groupContainersByStack(ALL);
-  assert.deepEqual(stacks.map((s) => s.name), ["shop", "blog", "old"]);
+  assert.deepEqual(
+    stacks.map((s) => s.name),
+    ["shop", "blog", "old"],
+  );
   // An empty project label is treated as "no project".
-  assert.deepEqual(standaloneContainers.map((x) => x.name), ["lonely", "empty-project"]);
+  assert.deepEqual(
+    standaloneContainers.map((x) => x.name),
+    ["lonely", "empty-project"],
+  );
 });
 
 test("per-state counts and health", () => {

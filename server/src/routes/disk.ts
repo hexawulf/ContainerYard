@@ -87,7 +87,12 @@ router.post("/:hostId/images/cleanup", cleanupLimiter, requireAdminAudited, asyn
   }
   try {
     const results = await removeDanglingImages(host, parsed.data.ids, async (id) => {
-      const finishAudit = await startAudit(req, { action: "image.remove", hostId: host.id, target: id, detail: "dangling image" });
+      const finishAudit = await startAudit(req, {
+        action: "image.remove",
+        hostId: host.id,
+        target: id,
+        detail: "dangling image",
+      });
       return ({ outcome, reason }) =>
         outcome === "removed" ? finishAudit("success") : finishAudit("failure", { detail: `${outcome}: ${reason}` });
     });

@@ -30,7 +30,12 @@ test("cgroup v1: memory is usage minus page cache; blkio sums Read/Write ops", (
 test("older engines: `network` (singular) and capitalised `Op`", () => {
   const p = parseContainerInstant({
     network: { eth0: { rx_bytes: 7, tx_bytes: 3 } },
-    blkio_stats: { io_service_bytes_recursive: [{ Op: "Read", value: 4 }, { Op: "Write", value: 6 }] },
+    blkio_stats: {
+      io_service_bytes_recursive: [
+        { Op: "Read", value: 4 },
+        { Op: "Write", value: 6 },
+      ],
+    },
   });
   assert.equal(p.netRx, 7);
   assert.equal(p.netTx, 3);
@@ -50,7 +55,10 @@ test("an empty precpu gives the since-start average (Docker fills precpu for str
   // Same formula as `docker stats`: with nothing to diff against, the deltas
   // are the lifetime totals. ContainerYard requests stream=false without
   // one-shot, so the daemon samples twice and precpu is normally present.
-  assert.equal(parseContainerInstant({ cpu_stats: { cpu_usage: { total_usage: 5 }, system_cpu_usage: 10 } }).cpuPct, 50);
+  assert.equal(
+    parseContainerInstant({ cpu_stats: { cpu_usage: { total_usage: 5 }, system_cpu_usage: 10 } }).cpuPct,
+    50,
+  );
 });
 
 test("an idle container reports 0 % CPU", () => {

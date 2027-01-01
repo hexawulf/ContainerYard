@@ -19,10 +19,7 @@ interface BoundaryState {
   failed: boolean;
 }
 
-class ChunkErrorBoundary extends Component<
-  { children: ReactNode; onRetry: () => void; label: string },
-  BoundaryState
-> {
+class ChunkErrorBoundary extends Component<{ children: ReactNode; onRetry: () => void; label: string }, BoundaryState> {
   state: BoundaryState = { failed: false };
 
   static getDerivedStateFromError(): BoundaryState {

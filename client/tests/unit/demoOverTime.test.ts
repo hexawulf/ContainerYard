@@ -30,7 +30,9 @@ function follow(t: TestContext, w: World, path: string) {
   const errors: string[] = [];
   es.addEventListener("line", (e) => lines.push((e as MessageEvent<string>).data));
   es.addEventListener("error", (e) => errors.push(String((e as MessageEvent<string>).data)));
-  const run = (ms: number) => { for (let i = 0; i < ms; i += 100) t.mock.timers.tick(100); };
+  const run = (ms: number) => {
+    for (let i = 0; i < ms; i += 100) t.mock.timers.tick(100);
+  };
   return { es, lines, errors, run };
 }
 const streamPath = (w: World, name: string, query = "stdout=true&stderr=true") =>
@@ -45,7 +47,10 @@ test("no log line comes from the future, in any container", () => {
   }
   const migrate = logs(w, NOW, "shop-migrate-1");
   assert.equal(migrate.length, 42);
-  assert.ok(at(migrate.at(-1)!) <= Date.parse(container(w, "shop-migrate-1").exitedAt!), "a finished job logged nothing after its end");
+  assert.ok(
+    at(migrate.at(-1)!) <= Date.parse(container(w, "shop-migrate-1").exitedAt!),
+    "a finished job logged nothing after its end",
+  );
 });
 
 test("a stop ends the log where it was; a start begins a new one", () => {
@@ -63,7 +68,12 @@ test("a paused container is silent and its counters stand still; unpause goes on
   const w = world();
   act(w, NOW, "shop-db-1", "pause");
   const before = logs(w, NOW, "shop-db-1", "tail=5");
-  const net = (now: number) => (answer(w, now, "GET", `/api/hosts/local/containers/${container(w, "shop-db-1").id}/stats`).json as { netRx: number }).netRx;
+  const net = (now: number) =>
+    (
+      answer(w, now, "GET", `/api/hosts/local/containers/${container(w, "shop-db-1").id}/stats`).json as {
+        netRx: number;
+      }
+    ).netRx;
   const rx = net(NOW);
   assert.deepEqual(logs(w, NOW + 300_000, "shop-db-1", "tail=5"), before);
   assert.equal(net(NOW + 300_000), rx);
@@ -145,18 +155,25 @@ test("host logs carry the real month, and the app log survives the removal of it
 
 test("alert rules are sampled every 30 s like the worker: an hour of polling does not flood the history", () => {
   const w = world();
-  const history = (now: number) => answer(w, now, "GET", "/api/alerts/history?limit=500").json as Array<{ ruleId: number; resolvedAt: string | null }>;
+  const history = (now: number) =>
+    answer(w, now, "GET", "/api/alerts/history?limit=500").json as Array<{ ruleId: number; resolvedAt: string | null }>;
   const before = history(NOW).length;
   for (let s = 0; s <= 3600; s += 3) history(NOW + s * 1000);
   const after = history(NOW + 3_600_000);
   assert.ok(after.length - before <= 2, `${after.length - before} new alerts in an hour`);
-  assert.equal(after.filter((a) => a.ruleId === 2 && a.resolvedAt === null).length, 1, "the errors go on, so the alert stays open");
+  assert.equal(
+    after.filter((a) => a.ruleId === 2 && a.resolvedAt === null).length,
+    1,
+    "the errors go on, so the alert stays open",
+  );
 });
 
 test("a rule that no longer covers a container closes its alert (worker closeUnchecked)", () => {
   const w = world();
   answer(w, NOW, "PATCH", "/api/alerts/rules/1", { containerFilter: JSON.stringify({ names: ["shop-web-1"] }) });
-  const open = (answer(w, NOW, "GET", "/api/alerts/history").json as Array<{ ruleId: number; resolvedAt: string | null }>).filter((a) => a.ruleId === 1 && a.resolvedAt === null);
+  const open = (
+    answer(w, NOW, "GET", "/api/alerts/history").json as Array<{ ruleId: number; resolvedAt: string | null }>
+  ).filter((a) => a.ruleId === 1 && a.resolvedAt === null);
   assert.equal(open.length, 0);
 });
 
@@ -180,15 +197,27 @@ test("errors keep their status: unknown stack 404, NAS without Docker 501", () =
 test("disk usage counts things, and a clean-up removes exactly the images it was given", () => {
   const w = world();
   type Entry = { total: number; active: number | null; size: number; reclaimable: number };
-  const disk = () => answer(w, NOW, "GET", "/api/hosts/local/disk").json as Record<"images" | "containers" | "volumes" | "buildCache", Entry>;
+  const disk = () =>
+    answer(w, NOW, "GET", "/api/hosts/local/disk").json as Record<
+      "images" | "containers" | "volumes" | "buildCache",
+      Entry
+    >;
   const before = disk();
   assert.deepEqual([before.containers.total, before.containers.active], [8, 7]);
   for (const e of Object.values(before)) assert.ok(e.total < 1000, `a count, not bytes: ${e.total}`);
-  const dangling = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as { total: number; images: Array<{ id: string; uniqueSize: number }> };
+  const dangling = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as {
+    total: number;
+    images: Array<{ id: string; uniqueSize: number }>;
+  };
   assert.equal(dangling.images.length, dangling.total);
   const ids = dangling.images.slice(0, 3).map((i) => i.id);
-  const r = answer(w, NOW, "POST", "/api/hosts/local/images/cleanup", { ids }).json as { results: Array<{ id: string; outcome: string }> };
-  assert.deepEqual(r.results.map((x) => x.id), ids);
+  const r = answer(w, NOW, "POST", "/api/hosts/local/images/cleanup", { ids }).json as {
+    results: Array<{ id: string; outcome: string }>;
+  };
+  assert.deepEqual(
+    r.results.map((x) => x.id),
+    ids,
+  );
   assert.equal(disk().images.total, before.images.total - 3);
   assert.ok(disk().images.size < before.images.size);
   const audit = answer(w, NOW, "GET", "/api/audit?action=image.remove").json as { entries: unknown[] };

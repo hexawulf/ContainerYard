@@ -65,7 +65,9 @@ function RawEvent({ event, wide }: { event: HostEventItem; wide: boolean }) {
           </Badge>
         }
       >
-        <span className="truncate" title={eventLabel(event)}>{event.containerName ?? event.containerId.slice(0, 12)}</span>
+        <span className="truncate" title={eventLabel(event)}>
+          {event.containerName ?? event.containerId.slice(0, 12)}
+        </span>
         {event.action === "die" && exitCode && exitCode !== "0" ? (
           <span className="shrink-0 text-status-danger">exit {exitCode}</span>
         ) : null}
@@ -96,14 +98,20 @@ function EventGroup({ row, wide }: { row: Extract<EventRow, { type: "group" }>; 
             </Badge>
           }
         >
-          <span className="truncate group-hover:underline" title={row.title}>{row.title}</span>
+          <span className="truncate group-hover:underline" title={row.title}>
+            {row.title}
+          </span>
           {/* On phone there is no room for both: the raw events have it. */}
-          <span className="hidden truncate text-muted-foreground sm:inline" title={row.detail}>{row.detail}</span>
+          <span className="hidden truncate text-muted-foreground sm:inline" title={row.detail}>
+            {row.detail}
+          </span>
         </Row>
       </button>
       {open && (
         <ul id={listId} className="mt-1.5 space-y-1.5 border-l pl-3">
-          {row.events.map((event, i) => <RawEvent key={i} event={event} wide={wide} />)}
+          {row.events.map((event, i) => (
+            <RawEvent key={i} event={event} wide={wide} />
+          ))}
         </ul>
       )}
     </li>
@@ -132,12 +140,23 @@ export function EventsCard({ events, state, limited }: EventsCardProps) {
       <div className="flex flex-wrap items-baseline gap-x-4">
         <h2 className="text-base font-semibold leading-6 tracking-tight sm:text-lg sm:leading-6">Recent events</h2>
         {empty && (
-          <p className="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto" data-testid="events-empty">
-            {unsupported ? "This host does not report container events." : state === "idle" ? "\u00a0" : "No container events yet."}
+          <p
+            className="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto"
+            data-testid="events-empty"
+          >
+            {unsupported
+              ? "This host does not report container events."
+              : state === "idle"
+                ? "\u00a0"
+                : "No container events yet."}
           </p>
         )}
         {streamText && (
-          <span className="ml-auto flex items-center gap-1.5 self-center" data-testid="events-stream-state" title={streamText}>
+          <span
+            className="ml-auto flex items-center gap-1.5 self-center"
+            data-testid="events-stream-state"
+            title={streamText}
+          >
             {/* B4: a fixed-size dot on phone — a text label here changes the header
                 height at 390px when the stream state changes, which breaks the
                 page-height stability rule. */}
@@ -158,14 +177,23 @@ export function EventsCard({ events, state, limited }: EventsCardProps) {
       {/* B4: fixed height on phone so live events prepending rows cannot change
           the page height (390px scrollHeight stability rule). An open group scrolls. */}
       {empty ? (
-        unsupported ? null : <div className="h-[4.75rem] sm:hidden" />
+        unsupported ? null : (
+          <div className="h-[4.75rem] sm:hidden" />
+        )
       ) : (
-        <ul className="mt-2 h-[5.25rem] space-y-1.5 overflow-y-auto sm:h-auto sm:overflow-visible" data-testid="events-list">
+        <ul
+          className="mt-2 h-[5.25rem] space-y-1.5 overflow-y-auto sm:h-auto sm:overflow-visible"
+          data-testid="events-list"
+        >
           {rows.map((row, i) =>
             row.type === "group" ? (
               <EventGroup key={row.key} row={row} wide={wide} />
             ) : (
-              <RawEvent key={row.event.id !== 0 ? row.event.id : `${row.event.createdAt}-${i}`} event={row.event} wide={wide} />
+              <RawEvent
+                key={row.event.id !== 0 ? row.event.id : `${row.event.createdAt}-${i}`}
+                event={row.event}
+                wide={wide}
+              />
             ),
           )}
         </ul>

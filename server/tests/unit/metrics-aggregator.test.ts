@@ -160,9 +160,7 @@ test("MetricsAggregatorService polls Docker containers with bounded concurrency"
     nodeLabel: "local",
     docker: { socketPath: "/var/run/docker.sock" },
   };
-  const containers = Array.from({ length: 12 }, (_, i) =>
-    makeSummary({ id: `ctr-${i}`, name: `svc-${i}` }),
-  );
+  const containers = Array.from({ length: 12 }, (_, i) => makeSummary({ id: `ctr-${i}`, name: `svc-${i}` }));
 
   let inFlight = 0;
   let maxInFlight = 0;
@@ -244,7 +242,13 @@ test("MetricsAggregatorService uses single bulk listContainerStats call on cAdvi
 
 test("a sample without a known memory limit does not lower the average percent", async () => {
   const saved: HourlyMetricsRow[] = [];
-  const host: HostConfig = { id: "local", name: "Local", provider: "DOCKER", nodeLabel: "local", docker: { socketPath: "/var/run/docker.sock" } };
+  const host: HostConfig = {
+    id: "local",
+    name: "Local",
+    provider: "DOCKER",
+    nodeLabel: "local",
+    docker: { socketPath: "/var/run/docker.sock" },
+  };
   const samples = [{ memoryLimit: 0, memoryPercent: 0 }, { memoryPercent: 40 }];
   const service = new MetricsAggregatorService({
     listHosts: () => [{ id: host.id, name: host.name, provider: host.provider, nodeLabel: host.nodeLabel }],

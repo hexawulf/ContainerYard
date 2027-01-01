@@ -15,7 +15,12 @@ test("CY_REMOTE_HOSTS: valid entries parse, dozzleUrl optional", () => {
   const hosts = parseRemoteHostsEnv(
     JSON.stringify([
       { id: "edge-01", name: "Edge 01", cadvisorUrl: "http://cadvisor.example.internal:8080" },
-      { id: "nas-01", name: "NAS 01", cadvisorUrl: "http://nas.example.internal:9818", dozzleUrl: "https://dozzle.example.internal" },
+      {
+        id: "nas-01",
+        name: "NAS 01",
+        cadvisorUrl: "http://nas.example.internal:9818",
+        dozzleUrl: "https://dozzle.example.internal",
+      },
     ]),
   );
   assert.equal(hosts.length, 2);

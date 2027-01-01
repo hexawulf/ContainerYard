@@ -55,7 +55,10 @@ export interface HourlyMetricsRow {
 }
 
 /** Row shape as read back from the database: the counter totals are nullable. */
-type StoredHourlyRow = Omit<HourlyMetricsRow, "totalNetworkRx" | "totalNetworkTx" | "totalBlockRead" | "totalBlockWrite"> & {
+type StoredHourlyRow = Omit<
+  HourlyMetricsRow,
+  "totalNetworkRx" | "totalNetworkTx" | "totalBlockRead" | "totalBlockWrite"
+> & {
   totalNetworkRx: string | null;
   totalNetworkTx: string | null;
   totalBlockRead: string | null;
@@ -136,7 +139,10 @@ type MetricsTable = {
  * for the same host, container and hour (the restart-inside-an-hour case).
  * Exported so tests can drive it against a stubbed table.
  */
-export async function upsertHourlyRow(client: { containerMetricsHourly: MetricsTable }, row: HourlyMetricsRow): Promise<void> {
+export async function upsertHourlyRow(
+  client: { containerMetricsHourly: MetricsTable },
+  row: HourlyMetricsRow,
+): Promise<void> {
   const existing = await client.containerMetricsHourly.findFirst({
     where: { hostId: row.hostId, containerId: row.containerId, aggregatedAt: row.aggregatedAt },
   });
@@ -304,20 +310,16 @@ export class MetricsAggregatorService {
               const containers = await this.deps.listDockerContainers(host);
               const runningContainers = containers.filter((c) => c.state === "running");
 
-              await mapWithConcurrency(
-                runningContainers,
-                this.dockerConcurrency,
-                async (container) => {
-                  try {
-                    const stats = await this.deps.getDockerContainerStats(host, container.id);
-                    if (stats) {
-                      this.accumulateMetrics(container, stats);
-                    }
-                  } catch (error) {
-                    log(`Error collecting stats for container ${container.id}`, "error", error);
+              await mapWithConcurrency(runningContainers, this.dockerConcurrency, async (container) => {
+                try {
+                  const stats = await this.deps.getDockerContainerStats(host, container.id);
+                  if (stats) {
+                    this.accumulateMetrics(container, stats);
                   }
-                },
-              );
+                } catch (error) {
+                  log(`Error collecting stats for container ${container.id}`, "error", error);
+                }
+              });
               return;
             }
 
@@ -408,7 +410,10 @@ export class MetricsAggregatorService {
     let opened = this.openedWindows.get(hostId);
     if (opened?.hour !== hour) this.openedWindows.set(hostId, (opened = { hour, count: 0 }));
     if (++opened.count === MAX_WINDOWS_PER_HOUR + 1) {
-      log(`Host ${hostId} has more than ${MAX_WINDOWS_PER_HOUR} containers in this hour; no metrics are kept for the others`, "warn");
+      log(
+        `Host ${hostId} has more than ${MAX_WINDOWS_PER_HOUR} containers in this hour; no metrics are kept for the others`,
+        "warn",
+      );
     }
     return opened.count <= MAX_WINDOWS_PER_HOUR;
   }

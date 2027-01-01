@@ -264,7 +264,9 @@ describe("POST /api/auth/firebase-login and session re-check", () => {
     return {
       session: { user: sessions.get(sid)?.user },
       sessionID: sid,
-      sessionStore: { get: (id: string, cb: (err: unknown, data: unknown) => void) => cb(null, sessions.get(id) ?? null) },
+      sessionStore: {
+        get: (id: string, cb: (err: unknown, data: unknown) => void) => cb(null, sessions.get(id) ?? null),
+      },
     } as unknown as express.Request;
   }
 

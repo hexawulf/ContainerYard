@@ -5,9 +5,7 @@ import { isFirebaseEnabled } from "../services/firebaseAuth";
 export function registerRuntimeConfigRoute(app: import("express").Express) {
   app.get("/api/runtime-config", (req: Request, res: Response) => {
     const protocol = req.protocol || "https";
-    const apiBase =
-      process.env.PUBLIC_API_BASE ??
-      `${protocol}://${req.headers.host ?? "localhost"}`;
+    const apiBase = process.env.PUBLIC_API_BASE ?? `${protocol}://${req.headers.host ?? "localhost"}`;
     const dbConfigured = Boolean(prisma);
 
     res.json({

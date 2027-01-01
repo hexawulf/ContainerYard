@@ -50,7 +50,9 @@ function fakeRes() {
 }
 
 function fakeReq(token?: string): Request {
-  return { get: (name: string) => (name.toLowerCase() === "x-metrics-token" ? token : undefined) } as unknown as Request;
+  return {
+    get: (name: string) => (name.toLowerCase() === "x-metrics-token" ? token : undefined),
+  } as unknown as Request;
 }
 
 test("metrics: without METRICS_TOKEN the endpoint answers 404", async () => {

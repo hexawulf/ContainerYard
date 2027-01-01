@@ -88,19 +88,31 @@ export function ContainerActions({ container, host }: ContainerActionsProps) {
   const { toast } = useToast();
   const [pending, setPending] = useState<ContainerAction | null>(null);
   const [open, setOpen] = useState(false);
-  const [menuStyle, setMenuStyle] = useState<{ top: number; right: number; flip: boolean }>({ top: 0, right: 0, flip: false });
+  const [menuStyle, setMenuStyle] = useState<{ top: number; right: number; flip: boolean }>({
+    top: 0,
+    right: 0,
+    flip: false,
+  });
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const mutation = useMutation({
     mutationFn: async (action: ContainerAction) => {
-      const res = await apiRequest("POST", `/api/hosts/${host!.id}/containers/${encodeURIComponent(container.id)}/actions`, { action });
+      const res = await apiRequest(
+        "POST",
+        `/api/hosts/${host!.id}/containers/${encodeURIComponent(container.id)}/actions`,
+        { action },
+      );
       return (await res.json()) as { state?: string; noop?: boolean };
     },
     onSuccess: (data, action) => {
       toast({
         title: `${container.name} ${PAST_TENSE[action]}`,
-        description: data.noop ? `Already ${data.state}; nothing to do.` : data.state ? `State: ${data.state}` : undefined,
+        description: data.noop
+          ? `Already ${data.state}; nothing to do.`
+          : data.state
+            ? `State: ${data.state}`
+            : undefined,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/hosts", host!.id, "containers"] });
       queryClient.invalidateQueries({ queryKey: ["/api/hosts", host!.id, "stacks"] });

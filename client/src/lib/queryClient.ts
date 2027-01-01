@@ -3,7 +3,7 @@ import { apiFetch, ApiError } from "./api";
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // `env?.`: import.meta.env only exists under Vite (not in node unit tests).
-const AUTH_DISABLED = import.meta.env?.VITE_AUTH_DISABLED === 'true';
+const AUTH_DISABLED = import.meta.env?.VITE_AUTH_DISABLED === "true";
 
 let csrfTokenCache: string | null = null;
 
@@ -45,8 +45,8 @@ export async function apiRequest(
   },
 ): Promise<Response> {
   // Defensive programming: ensure method is defined
-  if (!method || typeof method !== 'string') {
-    throw new Error('apiRequest: method parameter is required and must be a string');
+  if (!method || typeof method !== "string") {
+    throw new Error("apiRequest: method parameter is required and must be a string");
   }
   const upperMethod = method.toUpperCase();
   const headers: Record<string, string> = {
@@ -75,8 +75,7 @@ export async function apiRequest(
   } catch (error) {
     // A cached token goes stale when the server session is replaced.
     // Fetch a fresh one and retry exactly once.
-    const isCsrfError =
-      error instanceof ApiError && error.status === 403 && /csrf/i.test(error.body ?? "");
+    const isCsrfError = error instanceof ApiError && error.status === 403 && /csrf/i.test(error.body ?? "");
     if (!isCsrfError || options?.skipCsrf || !MUTATING_METHODS.has(upperMethod) || options?.headers?.["x-csrf-token"]) {
       throw error;
     }
@@ -87,21 +86,19 @@ export async function apiRequest(
 }
 
 type UnauthorizedBehavior = "returnNull" | "throw";
-export const getQueryFn: <T>(options: {
-  on401: UnauthorizedBehavior;
-}) => QueryFunction<T> =
+export const getQueryFn: <T>(options: { on401: UnauthorizedBehavior }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
     // Build path from query key, encoding container IDs that contain slashes
     const pathSegments: string[] = [];
-    
+
     for (const segment of queryKey) {
-      if (typeof segment === 'string') {
+      if (typeof segment === "string") {
         pathSegments.push(segment);
       }
       // Skip non-string segments (like query params objects)
     }
-    
+
     // Join segments with `/`, properly encoding any special characters
     // For paths like: ["/api/hosts", "edge-01", "containers", "/system.slice/docker-xxx.scope"]
     // We need to encode the container ID part but not the path structure
@@ -110,12 +107,12 @@ export const getQueryFn: <T>(options: {
         // First segment is usually "/api/hosts" - keep as-is
         if (idx === 0) return seg;
         // For container IDs that start with /, encode them
-        if (seg.startsWith('/') && idx > 0) {
+        if (seg.startsWith("/") && idx > 0) {
           return encodeURIComponent(seg);
         }
         return seg;
       })
-      .join('/');
+      .join("/");
 
     try {
       const res = await apiFetch(fullPath);

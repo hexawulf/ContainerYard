@@ -355,7 +355,10 @@ export class DockerEventsHub {
     } catch (error) {
       // Once per outage: a host can be off for days.
       if (!entry.failing) {
-        log(`Events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`, "warn");
+        log(
+          `Events stream for host ${hostId} failed to open: ${error instanceof Error ? error.message : String(error)}`,
+          "warn",
+        );
       }
       entry.failing = true;
       entry.refusals = error instanceof EventsUnsupported && entry.openedAt === 0 ? entry.refusals + 1 : 0;
@@ -405,7 +408,12 @@ export class DockerEventsHub {
       });
   }
 
-  private async handleEvent(hostId: string, entry: HostStream, { action, containerId, attributes }: TrackedEvent, at: Date): Promise<void> {
+  private async handleEvent(
+    hostId: string,
+    entry: HostStream,
+    { action, containerId, attributes }: TrackedEvent,
+    at: Date,
+  ): Promise<void> {
     const row: ContainerEventRow = {
       hostId,
       containerId,
@@ -420,7 +428,10 @@ export class DockerEventsHub {
     try {
       if (this.mayStore(hostId, entry, row.createdAt)) id = await this.deps.saveEvent(row);
     } catch (error) {
-      log(`Failed to save container event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
+      log(
+        `Failed to save container event ${action} for ${containerId}: ${error instanceof Error ? error.message : String(error)}`,
+        "error",
+      );
     }
     if (isRestart) {
       try {
@@ -430,7 +441,10 @@ export class DockerEventsHub {
           containerName: row.containerName ?? containerId,
         });
       } catch (error) {
-        log(`Failed to mirror restart for ${containerId}: ${error instanceof Error ? error.message : String(error)}`, "error");
+        log(
+          `Failed to mirror restart for ${containerId}: ${error instanceof Error ? error.message : String(error)}`,
+          "error",
+        );
       }
     }
     this.broadcast(entry, { type: "event", event: { ...row, id } });
@@ -441,7 +455,10 @@ export class DockerEventsHub {
     const hour = Math.floor(at.getTime() / 3_600_000);
     if (entry.stored.hour !== hour) entry.stored = { hour, count: 0 };
     if (++entry.stored.count === MAX_EVENTS_PER_HOUR + 1) {
-      log(`Host ${hostId} sent more than ${MAX_EVENTS_PER_HOUR} container events in this hour; the others are not stored`, "warn");
+      log(
+        `Host ${hostId} sent more than ${MAX_EVENTS_PER_HOUR} container events in this hour; the others are not stored`,
+        "warn",
+      );
     }
     return entry.stored.count <= MAX_EVENTS_PER_HOUR;
   }

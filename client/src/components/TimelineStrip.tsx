@@ -108,7 +108,19 @@ function buildGraphs(samples: TimelineSample[]): Graph[] {
 }
 
 /** Lines as plain SVG (no chart library): the strip renders when the dashboard opens. */
-function Lines({ graph, samples, times, maxStepMs, x }: { graph: Graph; samples: TimelineSample[]; times: number[]; maxStepMs: number; x: (ts: number) => number }) {
+function Lines({
+  graph,
+  samples,
+  times,
+  maxStepMs,
+  x,
+}: {
+  graph: Graph;
+  samples: TimelineSample[];
+  times: number[];
+  maxStepMs: number;
+  x: (ts: number) => number;
+}) {
   const segments = lineSegments(
     times.map((ts, i) => ({ ts, value: graph.values[i], afterFailure: afterFailure(samples, i) })),
     maxStepMs,
@@ -156,7 +168,12 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
   const marks = events.map((event) => ({ ...event, time: Date.parse(event.ts) }));
   // One sample is no line yet: its values are shown, and the place of the graphs says why it is empty.
   const collecting = usable.filter((s) => !s.stopped).length < 2;
-  const { start, end } = collecting ? { start: 0, end: 1 } : timelineSpan(times, marks.map((m) => m.time));
+  const { start, end } = collecting
+    ? { start: 0, end: 1 }
+    : timelineSpan(
+        times,
+        marks.map((m) => m.time),
+      );
   const x = (ts: number) => ((ts - start) / (end - start)) * 100;
   const last = times.length - 1;
   const found = activeTime === null ? -1 : times.indexOf(activeTime);
@@ -233,11 +250,16 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
                   {graph.icon}
                   {graph.title}
                 </div>
-                <div className="truncate font-mono text-sm font-medium leading-5 tabular-nums" data-testid={`timeline-value-${graph.metric}`}>
+                <div
+                  className="truncate font-mono text-sm font-medium leading-5 tabular-nums"
+                  data-testid={`timeline-value-${graph.metric}`}
+                >
                   {text(graph, index)}
                 </div>
               </div>
-              {collecting ? <div /> : onPick ? (
+              {collecting ? (
+                <div />
+              ) : onPick ? (
                 <button
                   type="button"
                   {...shared}
@@ -271,7 +293,9 @@ export function TimelineStrip({ samples, events = [], sampledByHost, onPick }: T
           Collecting samples
         </p>
       )}
-      <span className="sr-only" aria-live="polite">{spoken}</span>
+      <span className="sr-only" aria-live="polite">
+        {spoken}
+      </span>
     </div>
   );
 }

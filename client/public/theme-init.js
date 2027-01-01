@@ -19,4 +19,3 @@
     meta.setAttribute("content", resolved === "dark" ? "#0b0f17" : "#f8fafc");
   }
 })();
-    

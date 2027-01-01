@@ -1,12 +1,12 @@
-import { clsx, type ClassValue } from "clsx"
-import { twMerge } from "tailwind-merge"
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs))
+  return twMerge(clsx(inputs));
 }
 
 export function ensureArray<T>(v: unknown): T[] {
-  return Array.isArray(v) ? v as T[] : []
+  return Array.isArray(v) ? (v as T[]) : [];
 }
 
 /** Lightweight relative time formatter (replaces date-fns formatDistanceToNow). */
@@ -49,17 +49,12 @@ export function formatPorts(
 ): string {
   if (!ports || ports.length === 0) return "—";
   return ports
-    .map((p) =>
-      p.publicPort ? `${p.publicPort} → ${p.privatePort}/${p.protocol}` : `${p.privatePort}/${p.protocol}`,
-    )
+    .map((p) => (p.publicPort ? `${p.publicPort} → ${p.privatePort}/${p.protocol}` : `${p.privatePort}/${p.protocol}`))
     .join(", ");
 }
 
 /** "Started" label: when the container actually started, not when it was created (D4). */
-export function startedLabel(detail: {
-  createdAt?: string | null;
-  startedAt?: string | null;
-}): string {
+export function startedLabel(detail: { createdAt?: string | null; startedAt?: string | null }): string {
   const start = detail.startedAt ?? detail.createdAt;
   if (!start) return "unknown";
   // Short on purpose: the longer wordings wrap on phone, and the page jumps when the text changes.
@@ -82,7 +77,10 @@ export function formatMemory(stats: { memPct: number; memBytes: number; memLimit
 }
 
 /** Memory in the container list: bytes first, because limits differ, and the share of the limit apart from it. */
-export function memoryCell(stats: { memPct: number; memBytes: number; memLimitBytes?: number }): { value: string; share: string | null } {
+export function memoryCell(stats: { memPct: number; memBytes: number; memLimitBytes?: number }): {
+  value: string;
+  share: string | null;
+} {
   if (!stats.memBytes && !stats.memLimitBytes) return { value: formatMemory(stats), share: null };
   return {
     value: formatBytes(stats.memBytes),

@@ -24,7 +24,10 @@ test("queries at the same time share one connection", async () => {
 
 test("the limit is added to SQLite addresses only, and a limit that is set stays", () => {
   assert.equal(db.withOneConnection("file:/data/app.db"), "file:/data/app.db?connection_limit=1");
-  assert.equal(db.withOneConnection("file:/data/app.db?socket_timeout=9"), "file:/data/app.db?socket_timeout=9&connection_limit=1");
+  assert.equal(
+    db.withOneConnection("file:/data/app.db?socket_timeout=9"),
+    "file:/data/app.db?socket_timeout=9&connection_limit=1",
+  );
   assert.equal(db.withOneConnection("file:/data/app.db?connection_limit=4"), "file:/data/app.db?connection_limit=4");
   assert.equal(db.withOneConnection("postgresql://db/app"), "postgresql://db/app");
 });

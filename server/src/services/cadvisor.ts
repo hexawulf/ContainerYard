@@ -14,11 +14,7 @@ import { statsCache } from "../lib/ttlCache";
 import { scrubUrlCredentials } from "../lib/scrubUrl";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import { log } from "../../vite";
-import type {
-  ContainerDetail,
-  ContainerStats,
-  ContainerSummary,
-} from "../models/containers";
+import type { ContainerDetail, ContainerStats, ContainerSummary } from "../models/containers";
 
 /**
  * Most containers read from one host. Every id becomes rows in the metrics
@@ -54,7 +50,8 @@ async function hostMemory(baseUrl: string): Promise<number | undefined> {
       current.bytes = bytes;
       current.askAt = Date.now() + HOST_MEMORY_TTL_MS;
     });
-    if (isFirst) current.first = Promise.race([asked, new Promise<void>((r) => setTimeout(r, HOST_MEMORY_WAIT_MS).unref())]);
+    if (isFirst)
+      current.first = Promise.race([asked, new Promise<void>((r) => setTimeout(r, HOST_MEMORY_WAIT_MS).unref())]);
   }
   await entry.first;
   return entry.bytes;
@@ -100,7 +97,7 @@ function dockerContainersOf(data: unknown, hostLabel: string): CadvisorContainer
 // Possible cAdvisor API endpoints to try, in order of preference
 const CADVISOR_ENDPOINTS = [
   "/api/v1.3/subcontainers",
-  "/api/v1.0/subcontainers", 
+  "/api/v1.0/subcontainers",
   "/api/v2.0/subcontainers",
   "/subcontainers",
 ];
@@ -123,7 +120,10 @@ function gateFor(gates: Map<string, Gate>, url: string, atOnce: number): Gate {
 }
 
 /** One answer about containers, as JSON. The time limit includes the wait for a free place. */
-async function readContainers(url: string, { single = false, signal }: { single?: boolean; signal?: AbortSignal } = {}): Promise<unknown> {
+async function readContainers(
+  url: string,
+  { single = false, signal }: { single?: boolean; signal?: AbortSignal } = {},
+): Promise<unknown> {
   const limit = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   const ends = signal ? AbortSignal.any([limit, signal]) : limit;
   const gate = single ? gateFor(containerGates, url, 5) : gateFor(listGates, url, 2);
@@ -173,14 +173,14 @@ const MAX_ERRORS_PER_WINDOW = 3; // Max 3 errors per window
 function shouldLogError(hostId: string): boolean {
   const now = Date.now();
   const timestamps = errorLogTimestamps.get(hostId) || [];
-  
+
   // Remove old timestamps outside the window
-  const recentTimestamps = timestamps.filter(ts => now - ts < ERROR_LOG_WINDOW_MS);
-  
+  const recentTimestamps = timestamps.filter((ts) => now - ts < ERROR_LOG_WINDOW_MS);
+
   if (recentTimestamps.length >= MAX_ERRORS_PER_WINDOW) {
     return false; // Rate limit exceeded
   }
-  
+
   recentTimestamps.push(now);
   errorLogTimestamps.set(hostId, recentTimestamps);
   return true;
@@ -221,15 +221,15 @@ function extractContainerId(name: string): string {
   // Format 1: /system.slice/docker-{containerId}.scope
   // Format 2: /docker/{containerId}
   // Format 3: {containerId}
-  
-  if (name.includes('/system.slice/docker-') && name.endsWith('.scope')) {
-    return name.replace(/^\/system\.slice\/docker-|\.scope$/g, '');
+
+  if (name.includes("/system.slice/docker-") && name.endsWith(".scope")) {
+    return name.replace(/^\/system\.slice\/docker-|\.scope$/g, "");
   }
-  
-  if (name.startsWith('/docker/')) {
-    return name.replace(/^\/docker\//, '');
+
+  if (name.startsWith("/docker/")) {
+    return name.replace(/^\/docker\//, "");
   }
-  
+
   return name.replace(/^\/?docker\/?/, "");
 }
 
@@ -266,8 +266,7 @@ export function cpuPercentFromSamples(
   const prevTotal = previous?.cpu?.usage?.total;
   const latestTotal = latest?.cpu?.usage?.total;
   if (!previous || !latest || prevTotal === undefined || latestTotal === undefined) return 0;
-  const elapsedNs =
-    (new Date(latest.timestamp).getTime() - new Date(previous.timestamp).getTime()) * 1e6;
+  const elapsedNs = (new Date(latest.timestamp).getTime() - new Date(previous.timestamp).getTime()) * 1e6;
   const usedNs = latestTotal - prevTotal;
   if (!(elapsedNs > 0) || !(usedNs > 0)) return 0;
   return (usedNs / elapsedNs) * 100;
@@ -380,7 +379,7 @@ class CadvisorService {
       return await readContainers(this.buildUrl(path), options);
     } catch (error: unknown) {
       const { name } = errorInfo(error);
-      if (name === 'AbortError' || name === 'TimeoutError') {
+      if (name === "AbortError" || name === "TimeoutError") {
         throw new HttpError("cAdvisor request timed out", 504);
       }
       throw error;
@@ -388,7 +387,9 @@ class CadvisorService {
   }
 
   private async fetchContainer(containerId: string, signal?: AbortSignal): Promise<CadvisorContainer> {
-    const container = parseCadvisorContainer(await this.fetchJson(`/api/v1.3/containers${containerId}`, { single: true, signal }));
+    const container = parseCadvisorContainer(
+      await this.fetchJson(`/api/v1.3/containers${containerId}`, { single: true, signal }),
+    );
     if (!container) throw new HttpError("cAdvisor sent an unusable answer", 502);
     return container;
   }
@@ -407,16 +408,16 @@ class CadvisorService {
 
     this.endpointProbePromise = (async () => {
       const errors: string[] = [];
-      
+
       for (const endpoint of CADVISOR_ENDPOINTS) {
         try {
           const url = this.buildUrl(endpoint);
-          const response = await fetch(url, { 
-            method: 'HEAD',
+          const response = await fetch(url, {
+            method: "HEAD",
             redirect: "error",
-            signal: AbortSignal.timeout(5000)
+            signal: AbortSignal.timeout(5000),
           });
-          
+
           if (response.ok) {
             this.workingEndpoint = endpoint;
             log(`[cAdvisor] Found working endpoint: ${endpoint} for host ${this.hostId}`);
@@ -428,7 +429,7 @@ class CadvisorService {
       }
 
       // If none worked, default to the first one and let it fail with proper error
-      log(`[cAdvisor] No working endpoint found for host ${this.hostId}. Tried: ${errors.join(', ')}`, "warn");
+      log(`[cAdvisor] No working endpoint found for host ${this.hostId}. Tried: ${errors.join(", ")}`, "warn");
       this.workingEndpoint = CADVISOR_ENDPOINTS[0];
       return this.workingEndpoint;
     })();
@@ -441,9 +442,7 @@ class CadvisorService {
     return entries.map((entry) => entry.container);
   }
 
-  async listContainerStats(
-    host: HostConfig,
-  ): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
+  async listContainerStats(host: HostConfig): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
     try {
       const endpoint = await this.probeEndpoint();
       const [answer, machineMemory] = await Promise.all([this.fetchJson(endpoint), hostMemory(this.baseUrl)]);
@@ -456,25 +455,25 @@ class CadvisorService {
       if (shouldLogError(host.id)) {
         log(`[cAdvisor] Failed to list containers for host ${host.id}: ${message}`, "error");
       }
-      
+
       // Create appropriate error based on the failure (never echo internal baseUrl to clients)
       if (status === 404) {
         throw new HttpError(`cAdvisor endpoint not found (404) for host ${host.id}`, 502, {
-          code: 'CADVISOR_ENDPOINT_NOT_FOUND',
+          code: "CADVISOR_ENDPOINT_NOT_FOUND",
           hostId: host.id,
         });
       }
-      
-      if (status === 504 || message.includes('timed out')) {
+
+      if (status === 504 || message.includes("timed out")) {
         throw new HttpError(`cAdvisor request timed out for host ${host.id}`, 504, {
-          code: 'CADVISOR_TIMEOUT',
+          code: "CADVISOR_TIMEOUT",
           hostId: host.id,
         });
       }
-      
+
       // Generic cAdvisor error
       throw new HttpError(`cAdvisor service error for host ${host.id}: ${message}`, 502, {
-        code: 'CADVISOR_ERROR',
+        code: "CADVISOR_ERROR",
         hostId: host.id,
         originalError: message,
       });
@@ -581,16 +580,19 @@ async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
     const prev = c.stats[c.stats.length - 2];
     const mem = last?.memory?.working_set ?? last?.memory?.usage ?? 0;
     const lim = effectiveMemoryLimit(c.spec?.memory?.limit, machineMemory);
-    
+
     out.push({
-      name, id, cgroupPath: c.name, image: c.spec?.image,
+      name,
+      id,
+      cgroupPath: c.name,
+      image: c.spec?.image,
       state: "running",
       cpuPct: cpuPercentFromSamples(prev, last),
       memBytes: mem,
-      memLimitBytes: lim
+      memLimitBytes: lim,
     });
   }
-  
+
   return out;
 }
 

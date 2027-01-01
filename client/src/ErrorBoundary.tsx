@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, ErrorInfo, ReactNode } from "react";
 
 interface ErrorBoundaryState {
   err?: string;
@@ -17,44 +17,53 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   state: ErrorBoundaryState = { err: undefined, componentStack: undefined };
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[ErrorBoundary] Caught error:', error);
-    console.error('[ErrorBoundary] Component stack:', info.componentStack);
-    
+    console.error("[ErrorBoundary] Caught error:", error);
+    console.error("[ErrorBoundary] Component stack:", info.componentStack);
+
     // Extract the specific value that's undefined from the error message
-    let undefinedValue = 'unknown';
+    let undefinedValue = "unknown";
     if (error.message.includes("reading 'map'")) {
       const match = error.message.match(/Cannot read properties of (\w+) \(reading 'map'\)/);
       if (match) {
         undefinedValue = match[1];
       }
     }
-    
-    this.setState({ 
+
+    this.setState({
       err: error.message,
-      componentStack: info.componentStack 
+      componentStack: info.componentStack,
     });
-    
+
     // Log additional context for debugging
-    console.error('[ErrorBoundary] Undefined value:', undefinedValue);
-    console.error('[ErrorBoundary] Window CY variables:', {
+    console.error("[ErrorBoundary] Undefined value:", undefinedValue);
+    console.error("[ErrorBoundary] Window CY variables:", {
       __CY_API_BASE__: window.__CY_API_BASE__,
       __CY_APP_NAME__: window.__CY_APP_NAME__,
-      __CY_FEATURES__: window.__CY_FEATURES__
+      __CY_FEATURES__: window.__CY_FEATURES__,
     });
   }
 
   render() {
     if (this.state.err) {
       const api = window.__CY_API_BASE__ || import.meta.env?.VITE_API_BASE;
-      
+
       return (
-        <pre style={{ padding: 24, color: '#ff8', background: '#222', margin: 0, minHeight: '100vh', whiteSpace: 'pre-wrap' }}>
+        <pre
+          style={{
+            padding: 24,
+            color: "#ff8",
+            background: "#222",
+            margin: 0,
+            minHeight: "100vh",
+            whiteSpace: "pre-wrap",
+          }}
+        >
           {`UI crashed: ${this.state.err}
 
-API_BASE=${api || 'undefined'}
+API_BASE=${api || "undefined"}
 
 Component stack:
-${this.state.componentStack || 'Not available'}
+${this.state.componentStack || "Not available"}
 
 Check browser console for detailed logs.`}
         </pre>

@@ -12,15 +12,8 @@ import { Router } from "express";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { prisma } from "../db/client";
-import {
-  createUserSchema,
-  resetUserPasswordSchema,
-  updateUserRoleSchema,
-} from "../types/zod";
-import {
-  evaluateUserMutationGuard,
-  validateNewPassword,
-} from "../lib/userPolicy";
+import { createUserSchema, resetUserPasswordSchema, updateUserRoleSchema } from "../types/zod";
+import { evaluateUserMutationGuard, validateNewPassword } from "../lib/userPolicy";
 import { recordAudit } from "../services/audit";
 import { invalidateUserSessionCache } from "../middleware/auth";
 
@@ -144,78 +137,80 @@ router.post("/", async (req, res, next) => {
   }
 });
 
-router.patch("/:id", (req, res, next) => oneAtATime(async () => {
-  try {
-    const { id } = req.params;
-    const target = await prisma!.user.findUnique({
-      where: { id },
-      select: USER_PUBLIC_SELECT,
-    });
-    if (!target) {
-      return res.status(404).json({ message: "User not found" });
-    }
+router.patch("/:id", (req, res, next) =>
+  oneAtATime(async () => {
+    try {
+      const { id } = req.params;
+      const target = await prisma!.user.findUnique({
+        where: { id },
+        select: USER_PUBLIC_SELECT,
+      });
+      if (!target) {
+        return res.status(404).json({ message: "User not found" });
+      }
 
-    const parsed = updateUserRoleSchema.safeParse(req.body);
-    if (!parsed.success) {
-      const firstIssue = parsed.error.issues[0]?.message ?? "Invalid role payload";
+      const parsed = updateUserRoleSchema.safeParse(req.body);
+      if (!parsed.success) {
+        const firstIssue = parsed.error.issues[0]?.message ?? "Invalid role payload";
+        await recordAudit(req, {
+          action: "user.role_change",
+          outcome: "failure",
+          target: target.email,
+          detail: firstIssue,
+        });
+        return res.status(400).json({
+          message: firstIssue,
+          issues: z.flattenError(parsed.error),
+        });
+      }
+
+      const newRole = parsed.data.role;
+      const adminCount = await prisma!.user.count({ where: { role: "ADMIN" } });
+      const guard = evaluateUserMutationGuard({
+        actorId: req.session.user!.id,
+        targetId: target.id,
+        targetCurrentRole: target.role,
+        action: "role_change",
+        newRole,
+        adminCount,
+      });
+
+      if (!guard.allowed) {
+        await recordAudit(req, {
+          action: "user.role_change",
+          outcome: "denied",
+          target: target.email,
+          detail: guard.message,
+        });
+        return res.status(guard.status).json({ message: guard.message });
+      }
+
+      const roleChanged = target.role !== newRole;
+      const updated = roleChanged
+        ? await prisma!.user.update({
+            where: { id: target.id },
+            data: {
+              role: newRole,
+              sessionVersion: { increment: 1 },
+            },
+            select: USER_PUBLIC_SELECT,
+          })
+        : target;
+      if (roleChanged) invalidateUserSessionCache(target.id);
+
       await recordAudit(req, {
         action: "user.role_change",
-        outcome: "failure",
-        target: target.email,
-        detail: firstIssue,
+        outcome: "success",
+        target: updated.email,
+        detail: `${target.role} -> ${updated.role}`,
       });
-      return res.status(400).json({
-        message: firstIssue,
-        issues: z.flattenError(parsed.error),
-      });
+
+      return res.json(updated);
+    } catch (error) {
+      return next(error);
     }
-
-    const newRole = parsed.data.role;
-    const adminCount = await prisma!.user.count({ where: { role: "ADMIN" } });
-    const guard = evaluateUserMutationGuard({
-      actorId: req.session.user!.id,
-      targetId: target.id,
-      targetCurrentRole: target.role,
-      action: "role_change",
-      newRole,
-      adminCount,
-    });
-
-    if (!guard.allowed) {
-      await recordAudit(req, {
-        action: "user.role_change",
-        outcome: "denied",
-        target: target.email,
-        detail: guard.message,
-      });
-      return res.status(guard.status).json({ message: guard.message });
-    }
-
-    const roleChanged = target.role !== newRole;
-    const updated = roleChanged
-      ? await prisma!.user.update({
-          where: { id: target.id },
-          data: {
-            role: newRole,
-            sessionVersion: { increment: 1 },
-          },
-          select: USER_PUBLIC_SELECT,
-        })
-      : target;
-    if (roleChanged) invalidateUserSessionCache(target.id);
-
-    await recordAudit(req, {
-      action: "user.role_change",
-      outcome: "success",
-      target: updated.email,
-      detail: `${target.role} -> ${updated.role}`,
-    });
-
-    return res.json(updated);
-  } catch (error) {
-    return next(error);
-  }
-}));
+  }),
+);
 
 router.post("/:id/reset-password", async (req, res, next) => {
   try {
@@ -280,53 +275,55 @@ router.post("/:id/reset-password", async (req, res, next) => {
   }
 });
 
-router.delete("/:id", (req, res, next) => oneAtATime(async () => {
-  try {
-    const { id } = req.params;
-    const target = await prisma!.user.findUnique({
-      where: { id },
-      select: USER_PUBLIC_SELECT,
-    });
-    if (!target) {
-      return res.status(404).json({ message: "User not found" });
-    }
+router.delete("/:id", (req, res, next) =>
+  oneAtATime(async () => {
+    try {
+      const { id } = req.params;
+      const target = await prisma!.user.findUnique({
+        where: { id },
+        select: USER_PUBLIC_SELECT,
+      });
+      if (!target) {
+        return res.status(404).json({ message: "User not found" });
+      }
 
-    const adminCount = await prisma!.user.count({ where: { role: "ADMIN" } });
-    const guard = evaluateUserMutationGuard({
-      actorId: req.session.user!.id,
-      targetId: target.id,
-      targetCurrentRole: target.role,
-      action: "delete",
-      adminCount,
-    });
+      const adminCount = await prisma!.user.count({ where: { role: "ADMIN" } });
+      const guard = evaluateUserMutationGuard({
+        actorId: req.session.user!.id,
+        targetId: target.id,
+        targetCurrentRole: target.role,
+        action: "delete",
+        adminCount,
+      });
 
-    if (!guard.allowed) {
+      if (!guard.allowed) {
+        await recordAudit(req, {
+          action: "user.delete",
+          outcome: "denied",
+          target: target.email,
+          detail: guard.message,
+        });
+        return res.status(guard.status).json({ message: guard.message });
+      }
+
+      await prisma!.$transaction([
+        prisma!.logBookmark.deleteMany({ where: { userId: target.id } }),
+        prisma!.savedSearch.deleteMany({ where: { userId: target.id } }),
+        prisma!.user.delete({ where: { id: target.id } }),
+      ]);
+      invalidateUserSessionCache(target.id);
+
       await recordAudit(req, {
         action: "user.delete",
-        outcome: "denied",
+        outcome: "success",
         target: target.email,
-        detail: guard.message,
       });
-      return res.status(guard.status).json({ message: guard.message });
+
+      return res.json({ success: true });
+    } catch (error) {
+      return next(error);
     }
-
-    await prisma!.$transaction([
-      prisma!.logBookmark.deleteMany({ where: { userId: target.id } }),
-      prisma!.savedSearch.deleteMany({ where: { userId: target.id } }),
-      prisma!.user.delete({ where: { id: target.id } }),
-    ]);
-    invalidateUserSessionCache(target.id);
-
-    await recordAudit(req, {
-      action: "user.delete",
-      outcome: "success",
-      target: target.email,
-    });
-
-    return res.json({ success: true });
-  } catch (error) {
-    return next(error);
-  }
-}));
+  }),
+);
 
 export { router as usersRouter };

@@ -84,7 +84,10 @@ test("email and browser channels are rejected (7.0: no longer accepted)", async 
   // test proved they did not throw; the new one proves they fail loudly so
   // the worker can skip old rows without crashing. Documented in
   // evidence/b5-assertions.md.
-  await assert.rejects(sendNotification(channel("email", { to: "ops@example.invalid" }), "m"), /Unsupported notification type: email/);
+  await assert.rejects(
+    sendNotification(channel("email", { to: "ops@example.invalid" }), "m"),
+    /Unsupported notification type: email/,
+  );
   await assert.rejects(sendNotification(channel("browser", {}), "m"), /Unsupported notification type: browser/);
 });
 

@@ -74,7 +74,10 @@ export function normalizeDiskUsage(raw: RawDiskUsage): DiskUsage {
           total: containers.length,
           active: running,
           size: sum(containers, (c) => known(c.SizeRw)),
-          reclaimable: sum(containers.filter((c) => !isRunning(c)), (c) => known(c.SizeRw)),
+          reclaimable: sum(
+            containers.filter((c) => !isRunning(c)),
+            (c) => known(c.SizeRw),
+          ),
         },
     volumes: raw.VolumeUsage
       ? fromTotals(raw.VolumeUsage, raw.VolumeUsage.ActiveCount ?? 0)
@@ -82,15 +85,24 @@ export function normalizeDiskUsage(raw: RawDiskUsage): DiskUsage {
           total: volumes.length,
           active: usedVolumes.length,
           size: sum(volumes, (v) => known(v.UsageData?.Size)),
-          reclaimable: sum(volumes.filter((v) => !usedVolumes.includes(v)), (v) => known(v.UsageData?.Size)),
+          reclaimable: sum(
+            volumes.filter((v) => !usedVolumes.includes(v)),
+            (v) => known(v.UsageData?.Size),
+          ),
         },
     buildCache: raw.BuildCacheUsage
       ? fromTotals(raw.BuildCacheUsage, raw.BuildCacheUsage.ActiveCount ?? null)
       : {
           total: cache.length,
           active: cache.filter((c) => c.InUse).length,
-          size: sum(cache.filter((c) => !c.Shared), (c) => known(c.Size)),
-          reclaimable: sum(cache.filter((c) => !c.Shared && !c.InUse), (c) => known(c.Size)),
+          size: sum(
+            cache.filter((c) => !c.Shared),
+            (c) => known(c.Size),
+          ),
+          reclaimable: sum(
+            cache.filter((c) => !c.Shared && !c.InUse),
+            (c) => known(c.Size),
+          ),
         },
   };
 }

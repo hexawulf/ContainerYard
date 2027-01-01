@@ -47,7 +47,9 @@ router.use((req, res, next) => {
         action,
         outcome,
         target: req.path.slice(0, 200),
-        detail: [`status ${res.statusCode}`, res.locals.auditChange as string | undefined, query.slice(0, 50)].filter(Boolean).join("; "),
+        detail: [`status ${res.statusCode}`, res.locals.auditChange as string | undefined, query.slice(0, 50)]
+          .filter(Boolean)
+          .join("; "),
       });
     });
   }

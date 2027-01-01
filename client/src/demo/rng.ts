@@ -38,4 +38,3 @@ export function stableId(name: string): string {
 export function randAt(seed: number, index: number): number {
   return mulberry32((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0)();
 }
-

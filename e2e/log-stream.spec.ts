@@ -31,7 +31,10 @@ async function startProxy(target: URL) {
       return;
     }
     const upstream = net.connect(Number(target.port), target.hostname);
-    for (const [a, b] of [[client, upstream], [upstream, client]]) {
+    for (const [a, b] of [
+      [client, upstream],
+      [upstream, client],
+    ]) {
       open.add(a);
       a.pipe(b);
       a.on("error", () => b.destroy());
@@ -102,7 +105,9 @@ test.describe("log viewer (7.0)", () => {
 
   test("severity filter narrows the lines client-side", async ({ page }) => {
     const { drawer } = await openApiLogs(page);
-    await expect(drawer.getByTestId("log-line").filter({ hasText: "cache miss" }).first()).toBeVisible({ timeout: 20000 });
+    await expect(drawer.getByTestId("log-line").filter({ hasText: "cache miss" }).first()).toBeVisible({
+      timeout: 20000,
+    });
 
     await drawer.getByLabel("Filter by severity").click();
     await page.getByRole("option", { name: "Error+" }).click();
@@ -115,13 +120,17 @@ test.describe("log viewer (7.0)", () => {
     // Back to All restores the WARN lines.
     await drawer.getByLabel("Filter by severity").click();
     await page.getByRole("option", { name: "All" }).click();
-    await expect(drawer.getByTestId("log-line").filter({ hasText: "cache miss" }).first()).toBeVisible({ timeout: 20000 });
+    await expect(drawer.getByTestId("log-line").filter({ hasText: "cache miss" }).first()).toBeVisible({
+      timeout: 20000,
+    });
 
     // Info+ sees the lowercase level=info lines (logrus format): proof that
     // severity detection is case-insensitive, not just uppercase keywords.
     await drawer.getByLabel("Filter by severity").click();
     await page.getByRole("option", { name: "Info+" }).click();
-    await expect(drawer.getByTestId("log-line").filter({ hasText: "request served" }).first()).toBeVisible({ timeout: 20000 });
+    await expect(drawer.getByTestId("log-line").filter({ hasText: "request served" }).first()).toBeVisible({
+      timeout: 20000,
+    });
   });
 
   test("JSON lines open into a pretty view", async ({ page }) => {
@@ -140,11 +149,17 @@ test.describe("log viewer (7.0)", () => {
     await expect(jsonLine.locator("pre")).toHaveCount(0);
   });
 
-  test("a cut connection shows its state, then the tail resumes without doubled lines", async ({ browser, baseURL }) => {
+  test("a cut connection shows its state, then the tail resumes without doubled lines", async ({
+    browser,
+    baseURL,
+  }) => {
     // The page runs behind a proxy of this test. Cutting it drops the open
     // stream and refuses every request, like a restart of the server does.
     const proxy = await startProxy(new URL(baseURL!));
-    const context = await browser.newContext({ baseURL: proxy.url, storageState: path.join(__dirname, ".auth", "admin.json") });
+    const context = await browser.newContext({
+      baseURL: proxy.url,
+      storageState: path.join(__dirname, ".auth", "admin.json"),
+    });
     try {
       const page = await context.newPage();
       const { drawer } = await openApiLogs(page);

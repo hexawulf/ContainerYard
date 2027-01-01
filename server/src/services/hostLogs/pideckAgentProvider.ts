@@ -163,11 +163,7 @@ export function createPideckAgentProvider(opts: PideckAgentProviderOptions): Hos
       if (context === "list") {
         throw new AgentFetchError("agent_logs_off", 200);
       }
-      throw new HostLogSourceError(
-        404,
-        "not_found",
-        `Unknown log name: ${sourceId ?? ""} for host ${opts.hostId}.`,
-      );
+      throw new HostLogSourceError(404, "not_found", `Unknown log name: ${sourceId ?? ""} for host ${opts.hostId}.`);
     }
     if (res.status === 409 && context === "tail") {
       await res.body?.cancel().catch(() => undefined);

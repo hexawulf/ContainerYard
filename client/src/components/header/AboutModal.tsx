@@ -51,10 +51,7 @@ const TECH_SPECS = [
   },
   {
     group: "Tooling",
-    items: [
-      "Playwright E2E & node:test unit/integration",
-      "esbuild, ESLint, Madge",
-    ],
+    items: ["Playwright E2E & node:test unit/integration", "esbuild, ESLint, Madge"],
   },
 ];
 
@@ -118,23 +115,14 @@ export function AboutModal() {
         <TooltipContent>About ContainerYard</TooltipContent>
       </Tooltip>
 
-      <DialogContent
-        data-testid="about-dialog"
-        className="max-h-[85vh] overflow-y-auto sm:max-w-xl"
-      >
+      <DialogContent data-testid="about-dialog" className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader className="text-left">
           <div className="flex items-center gap-3">
             <Logo size="sm" />
             <div>
-              <DialogTitle className="text-lg font-semibold">
-                About ContainerYard
-              </DialogTitle>
+              <DialogTitle className="text-lg font-semibold">About ContainerYard</DialogTitle>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                <Badge
-                  variant="outline"
-                  className="font-mono text-xs"
-                  data-testid="about-version"
-                >
+                <Badge variant="outline" className="font-mono text-xs" data-testid="about-version">
                   v{APP_VERSION}
                 </Badge>
                 <span aria-hidden="true">·</span>
@@ -144,9 +132,7 @@ export function AboutModal() {
               </div>
             </div>
           </div>
-          <DialogDescription className="pt-2 text-sm text-muted-foreground">
-            {TAGLINE}
-          </DialogDescription>
+          <DialogDescription className="pt-2 text-sm text-muted-foreground">{TAGLINE}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 text-sm">
@@ -156,8 +142,7 @@ export function AboutModal() {
               className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border/80 bg-muted/40 px-3 py-2 text-xs"
             >
               <span className="text-muted-foreground">
-                Signed in as{" "}
-                <span className="font-medium text-foreground">{user.email}</span>
+                Signed in as <span className="font-medium text-foreground">{user.email}</span>
               </span>
               <div className="flex items-center gap-1.5">
                 <Badge variant="outline" className="text-[11px]" data-testid="about-auth-method">
@@ -171,18 +156,11 @@ export function AboutModal() {
           )}
 
           <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Tech Stack
-            </h3>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tech Stack</h3>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {TECH_SPECS.map((section) => (
-                <div
-                  key={section.group}
-                  className="rounded-md border border-border/80 bg-card p-3"
-                >
-                  <div className="mb-1.5 text-xs font-semibold text-foreground">
-                    {section.group}
-                  </div>
+                <div key={section.group} className="rounded-md border border-border/80 bg-card p-3">
+                  <div className="mb-1.5 text-xs font-semibold text-foreground">{section.group}</div>
                   <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
                     {section.items.map((item) => (
                       <li key={item}>{item}</li>
@@ -195,13 +173,10 @@ export function AboutModal() {
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-md border border-border/80 bg-card p-3">
-              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Developer
-              </h3>
+              <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Developer</h3>
               <div className="space-y-1 text-xs">
                 <p>
-                  <span className="font-medium text-foreground">Erling Wulf Weinreich (0xWulf)</span>{" "}
-                  ·{" "}
+                  <span className="font-medium text-foreground">Erling Wulf Weinreich (0xWulf)</span> ·{" "}
                   <a
                     href="mailto:dev@0xwulf.dev"
                     className="font-medium text-primary underline underline-offset-4 hover:text-primary/80"
@@ -289,9 +264,7 @@ export function AboutModal() {
           </div>
 
           <div>
-            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Diagnostics
-            </h3>
+            <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Diagnostics</h3>
             <div className="flex items-start gap-2">
               <code
                 data-testid="diagnostics-line"

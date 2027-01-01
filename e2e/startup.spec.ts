@@ -12,9 +12,24 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 test.use({ storageState: path.join(__dirname, ".auth", "admin.json") });
 
 const PAGES = [
-  { name: "entry script", url: "/dashboard", chunk: /\/assets\/index-[^/]*\.js$/, ready: (p: Page) => p.getByTestId("container-list-scroll") },
-  { name: "page", url: "/", chunk: /\/assets\/Landing-[^/]*\.js$/, ready: (p: Page) => p.getByRole("heading", { name: /self-hosted container management/i }).first() },
-  { name: "app", url: "/dashboard", chunk: /\/assets\/App-[^/]*\.js$/, ready: (p: Page) => p.getByTestId("container-list-scroll") },
+  {
+    name: "entry script",
+    url: "/dashboard",
+    chunk: /\/assets\/index-[^/]*\.js$/,
+    ready: (p: Page) => p.getByTestId("container-list-scroll"),
+  },
+  {
+    name: "page",
+    url: "/",
+    chunk: /\/assets\/Landing-[^/]*\.js$/,
+    ready: (p: Page) => p.getByRole("heading", { name: /self-hosted container management/i }).first(),
+  },
+  {
+    name: "app",
+    url: "/dashboard",
+    chunk: /\/assets\/App-[^/]*\.js$/,
+    ready: (p: Page) => p.getByTestId("container-list-scroll"),
+  },
   { name: "demo", url: "/demo", chunk: /\/assets\/demo-[^/]*\.js$/, ready: (p: Page) => p.getByTestId("demo-banner") },
 ];
 
