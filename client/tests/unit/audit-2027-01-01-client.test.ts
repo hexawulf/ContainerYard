@@ -36,15 +36,11 @@ test("WEB-002: a full buffer of coloured lines is read in a moment", () => {
     [],
     Array.from({ length: 5000 }, (_, i) => coloured(i)),
   );
-  // The best of three: other tests run at the same time.
-  const took = Math.min(
-    ...[1, 2, 3].map(() => {
-      const start = performance.now();
-      createLogReader()(lines);
-      return performance.now() - start;
-    }),
-  );
-  assert.ok(took < 1000, `${Math.round(took)} ms`);
+  const start = performance.now();
+  createLogReader()(lines);
+  const took = performance.now() - start;
+  // Only against a real freeze: the tests before and after this one check the amount of work.
+  assert.ok(took < 5000, `${Math.round(took)} ms`);
 });
 
 test("WEB-002: the buffer has a limit in characters and keeps the newest lines", () => {

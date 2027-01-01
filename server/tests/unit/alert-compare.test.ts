@@ -7,8 +7,7 @@ const OPS = [">", "<", ">=", "<="] as const;
 /** What the old untyped `actual OP expected` returned. */
 function jsCompare(a: unknown, b: unknown, op: (typeof OPS)[number]): boolean {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- reference implementation of the old untyped code
-  const x = a as any,
-    y = b as any;
+  const [x, y] = [a, b] as any[];
   switch (op) {
     case ">":
       return x > y;

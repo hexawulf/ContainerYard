@@ -127,10 +127,15 @@ test("API-004: one user has at most two metrics reads at a time, and the slots c
         "metrics/export/csv?days=1",
         `containers/${WEB}/metrics/export/csv?days=1`,
       ];
+      let refused = 0;
       const answers = Array.from({ length: 9 }, (_, i) =>
-        fetch(`${url}/api/hosts/local/${paths[i % 3]}`).then((r) => (void r.arrayBuffer(), r.status)),
+        fetch(`${url}/api/hosts/local/${paths[i % 3]}`).then((r) => {
+          void r.arrayBuffer();
+          if (r.status === 429) refused++;
+          return r.status;
+        }),
       );
-      await until(() => waiting >= 2);
+      await until(() => waiting >= 2 && refused === 7);
       await pause(50);
       assert.equal(waiting, 2);
       end();
