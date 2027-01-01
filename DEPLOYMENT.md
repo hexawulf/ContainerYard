@@ -37,7 +37,7 @@ Internet / LAN
 │ Docker Compose network (cy-internal)                      │
 │                                                           │
 │  ┌─────────────────────────────────────────────────────┐  │
-│  │ app (0xwulf/containeryard:7.4.0)                    │  │
+│  │ app (0xwulf/containeryard:7.4.1)                    │  │
 │  │  • uid 1000, no shell, tini PID 1, read-only rootfs │  │
 │  │  •cy-data:/data (SQLite app.db)                     │  │
 │  │  • /var/run/docker.sock (local Docker API)          │  │
@@ -75,13 +75,13 @@ git clone --no-checkout https://github.com/hexawulf/ContainerYard.git && cd Cont
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # No file is checked out and nothing runs unless the tag is signed with this key.
 # Then: fill in .env, and paste a read-only token.
-SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+SIG=$(git verify-tag --raw refs/tags/v7.4.1 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
-  && git checkout --detach refs/tags/v7.4.0 \
+  && git cat-file tag refs/tags/v7.4.1 | sed '/^$/q' | grep -qx 'tag v7.4.1' \
+  && git checkout --detach refs/tags/v7.4.1 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.4.0 \
+  && scripts/docker-deploy.sh 7.4.1 \
   || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
@@ -117,7 +117,7 @@ To expose host-level Nginx and PM2 logs on the ADMIN **Host Logs** page while ke
 
 ```bash
 echo "CY_USE_HOSTLOGS_OVERRIDE=1" >> .env
-scripts/docker-deploy.sh 7.4.0
+scripts/docker-deploy.sh 7.4.1
 ```
 
 The deploy script adds these mounts only when you ask for them. It keeps them for a container that has
@@ -130,20 +130,20 @@ This bind-mounts `/var/log/nginx` to `/host/nginx:ro` and `~/.pm2/logs` to `/hos
 Get the new version and check its signature as for the first install. Then `scripts/docker-deploy.sh` pulls and checks the image, backs up the `cy-data` volume, recreates the container and asks `/health`:
 
 ```bash
-git fetch origin refs/tags/v7.4.0:refs/tags/v7.4.0
+git fetch origin refs/tags/v7.4.1:refs/tags/v7.4.1
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
-SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+SIG=$(git verify-tag --raw refs/tags/v7.4.1 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
-  && git checkout --detach refs/tags/v7.4.0 \
-  && scripts/docker-deploy.sh 7.4.0 --dry-run \
+  && git cat-file tag refs/tags/v7.4.1 | sed '/^$/q' | grep -qx 'tag v7.4.1' \
+  && git checkout --detach refs/tags/v7.4.1 \
+  && scripts/docker-deploy.sh 7.4.1 --dry-run \
   || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
 When the dry run shows what you expect, deploy. If anything stopped before that, do not go on: the folder then still holds the old version.
 
 ```bash
-scripts/docker-deploy.sh 7.4.0
+scripts/docker-deploy.sh 7.4.1
 ```
 
 Before it backs up or changes anything, the script verifies the image's **GitHub artifact attestation**. It checks the exact digest it pulled (in `--dry-run`, the digest the tag points at on Docker Hub), and the attestation must be signed by this repository's `release.yml`:
@@ -152,7 +152,7 @@ Before it backs up or changes anything, the script verifies the image's **GitHub
 gh attestation verify oci://index.docker.io/0xwulf/containeryard@<digest> \
   --repo hexawulf/ContainerYard \
   --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml \
-  --source-ref refs/tags/v7.4.0 \
+  --source-ref refs/tags/v7.4.1 \
   --deny-self-hosted-runners
 ```
 
@@ -350,15 +350,15 @@ The Host Logs page can also read logs of other hosts through a read-only [PiDeck
 ```bash
 git clone --no-checkout https://github.com/hexawulf/PiDeck.git && cd PiDeck
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
-SIG=$(git verify-tag --raw refs/tags/v4.2.0 2>&1) \
+SIG=$(git verify-tag --raw refs/tags/v4.2.1 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v4.2.0 | sed '/^$/q' | grep -qx 'tag v4.2.0' \
-  && git checkout --detach refs/tags/v4.2.0 \
+  && git cat-file tag refs/tags/v4.2.1 | sed '/^$/q' | grep -qx 'tag v4.2.1' \
+  && git checkout --detach refs/tags/v4.2.1 \
   && ./scripts/install.sh --agent \
   || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
-For an update, fetch the new tag and check it in the same way before you run anything from it.
+From 4.2.1 on, `./scripts/install.sh --update` makes this check itself and installs signed releases only. For the first update of an older agent, follow [PiDeck's guide](https://github.com/hexawulf/PiDeck/blob/main/docs/INSTALL.md#update-rollback-uninstall): the old updater checks nothing.
 
 ---
 
@@ -413,7 +413,7 @@ For an update, fetch the new tag and check it in the same way before you run any
 If you are currently running ContainerYard under PM2 on `:5008`:
 
 1. Ensure `REDIS_PASSWORD` is set in `.env` (`openssl rand -hex 24`).
-2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.4.0`.
+2. Back up `server/prisma/app.db` and `.env`, stop `pm2 containeryard-api`, copy `app.db` into the `containeryard_cy-data` Docker volume, and start the Compose stack with `scripts/docker-deploy.sh 7.4.1`.
 3. Once verified, remove the legacy PM2 process:
    ```bash
    pm2 delete containeryard-api && pm2 save

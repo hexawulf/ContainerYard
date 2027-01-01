@@ -73,7 +73,7 @@ Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo da
 
 | Tag | Meaning |
 | --- | --- |
-| `7.4.0` | Exact release (recommended for production; pin it) |
+| `7.4.1` | Exact release (recommended for production; pin it) |
 | `7.4` | Latest patch of the 7.4 line |
 | `latest` | Most recent stable release |
 
@@ -86,13 +86,13 @@ git clone --no-checkout https://github.com/hexawulf/ContainerYard.git && cd Cont
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # No file is checked out and nothing runs unless the tag is signed with this key.
 # Then: fill in .env, and paste a read-only token.
-SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+SIG=$(git verify-tag --raw refs/tags/v7.4.1 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
-  && git checkout --detach refs/tags/v7.4.0 \
+  && git cat-file tag refs/tags/v7.4.1 | sed '/^$/q' | grep -qx 'tag v7.4.1' \
+  && git checkout --detach refs/tags/v7.4.1 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.4.0 \
+  && scripts/docker-deploy.sh 7.4.1 \
   || echo "STOPPED. Result of the signature check: $SIG"
 ```
 

@@ -5,7 +5,9 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [7.4.0] - 2027-01-01
+## [7.4.1] - 2027-01-01
+
+The first release of the 7.4 line: 7.4.0 was never published.
 
 ### Before you update
 - **The database does not change,** and the user (uid 1000) and the volumes are the same.
@@ -15,8 +17,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **Alert history:** at most 50,000 closed alerts are kept per host.
 
 ### Security
-- A full audit found 45 points; 42 are fixed here and one in part. See the [report](docs/security/SECURITY_AUDIT_2027-01-01.md).
+- A full audit found 46 points; 44 are fixed and one in part. See the [report](docs/security/SECURITY_AUDIT_2027-01-01.md).
 - **The install steps now check what they start.** They check out nothing until the signature of the release tag is right, and start the image only when GitHub confirms that this repository built it. The script prints a `CY_IMAGE` line that keeps exactly this image.
+- **Requests to other hosts always end on time.** A cAdvisor or log agent that stopped in the middle of an answer could leave a request open for good, and container events of that host waited behind it. Earlier versions have this problem too.
+- **The PiDeck log agent** has to be 4.2.1 or newer for safe updates: its updater installs signed releases only. See the [deployment guide](DEPLOYMENT.md#log-agent-pideck) for the first update.
 - **Google sign-in** leaves no token in the browser, and the server accepts only a sign-in of the last five minutes.
 - **One monitored host or one user can no longer use up the memory** with container lists, event floods or abandoned log reads.
 
@@ -35,6 +39,10 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 - **A flood of coloured log lines** no longer freezes the tab.
 - **"Log out"** works when the session has already ended, and says so when the server does not answer.
 - The deploy script makes its backup for every user of the host, asks the address in `CY_BIND` for the health check, and says so when a version does not exist.
+
+## [7.4.0] - 2027-01-01 [NOT PUBLISHED]
+
+The tests of the release run found a request without an end, so no image was published. Everything in it is in 7.4.1.
 
 ## [7.3.2] - 2026-12-25
 
