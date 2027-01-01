@@ -3,6 +3,7 @@ import https from "node:https";
 import { PassThrough } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { HostConfig } from "../config/hosts";
+import { withTimeLimit } from "../lib/timeLimit";
 import { getCadvisorService, isDockerContainerPath } from "./cadvisor";
 
 /**
@@ -147,17 +148,17 @@ async function translate(
     }
     isReading = false;
   };
-  const identify = async (id: string) => {
-    // When the time is over the request ends too: nobody would use the answer.
-    const signal = AbortSignal.timeout(NAME_MS);
-    for (const pause of [0, ...NAME_RETRY_MS]) {
-      if (pause) await sleep(pause);
-      if (signal.aborted) return undefined;
-      const identity = await service?.identify(id, signal).catch(() => undefined);
-      if (identity) return identity;
-    }
-    return undefined;
-  };
+  // When the time is over the request ends too: nobody would use the answer.
+  const identify = (id: string) =>
+    withTimeLimit(NAME_MS, async (signal) => {
+      for (const pause of [0, ...NAME_RETRY_MS]) {
+        if (pause) await sleep(pause);
+        if (signal.aborted) return undefined;
+        const identity = await service?.identify(id, signal).catch(() => undefined);
+        if (identity) return identity;
+      }
+      return undefined;
+    });
   /** Waits while the hub is busy. Then no more is read from cAdvisor either. */
   const send = async (line: string) => {
     if (out.destroyed || out.write(line)) return;

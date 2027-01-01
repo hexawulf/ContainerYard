@@ -120,9 +120,13 @@ export const MAX_CONTAINER_BYTES = 4 * 1024 * 1024;
 /** Most values in an answer: 32 MB of "[],[],[]" would need far more memory than 32 MB. */
 const MAX_ANSWER_VALUES = 1_500_000;
 
-export async function readCadvisorJson(response: Response, maxBytes = MAX_ANSWER_BYTES): Promise<unknown> {
+export async function readCadvisorJson(
+  response: Response,
+  signal: AbortSignal,
+  maxBytes = MAX_ANSWER_BYTES,
+): Promise<unknown> {
   const tooLarge = () => new HttpError("cAdvisor sent too much data", 502);
-  const body = await readBoundedText(response, maxBytes, tooLarge);
+  const body = await readBoundedText(response, maxBytes, tooLarge, signal);
   let values = 0;
   for (let i = 0; i < body.length; i++) {
     const c = body.charCodeAt(i);

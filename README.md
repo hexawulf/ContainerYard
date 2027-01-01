@@ -28,7 +28,7 @@
 
 ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it with one script and Docker Compose to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
-## ✨ Highlights (v7.4.0)
+## ✨ Highlights (v7.4.1)
 
 | Area | Capabilities |
 |---|---|
@@ -98,13 +98,13 @@ git clone --no-checkout https://github.com/hexawulf/ContainerYard.git && cd Cont
 curl -fsS https://github.com/hexawulf.gpg | gpg --import
 # No file is checked out and nothing runs unless the tag is signed with this key.
 # Then: fill in .env, and paste a read-only token.
-SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+SIG=$(git verify-tag --raw refs/tags/v7.4.1 2>&1) \
   && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
-  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
-  && git checkout --detach refs/tags/v7.4.0 \
+  && git cat-file tag refs/tags/v7.4.1 | sed '/^$/q' | grep -qx 'tag v7.4.1' \
+  && git checkout --detach refs/tags/v7.4.1 \
   && cp .env.example .env && nano .env \
   && read -rs GH_TOKEN && export GH_TOKEN \
-  && scripts/docker-deploy.sh 7.4.0 \
+  && scripts/docker-deploy.sh 7.4.1 \
   || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
@@ -112,7 +112,7 @@ SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
 - The app gets the Docker socket, which is as good as root on the host. So the steps check who signed the code, and `docker-deploy.sh` starts the image only when GitHub confirms that this repository built it. It needs the `gh` command with a token that can only read public repositories ([how](./DEPLOYMENT.md#quick-start)).
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
 - `docker/entrypoint.mjs` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Images for `linux/amd64` and `linux/arm64` are on Docker Hub: **`0xwulf/containeryard:7.4.0`**.
+- Images for `linux/amd64` and `linux/arm64` are on Docker Hub: **`0xwulf/containeryard:7.4.1`**.
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development

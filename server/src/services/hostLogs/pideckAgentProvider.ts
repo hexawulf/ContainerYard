@@ -12,6 +12,7 @@
  */
 import type { RemoteHostLogsConfig } from "../../config/remoteHosts";
 import { readBoundedText } from "../../lib/boundedBody";
+import { withTimeLimit } from "../../lib/timeLimit";
 import { TtlCache } from "../../lib/ttlCache";
 import {
   HostLogSourceError,
@@ -121,7 +122,17 @@ export function createPideckAgentProvider(opts: PideckAgentProviderOptions): Hos
     authBackoffUntil = 0;
   }
 
+  /** The time limit covers the whole answer. */
   async function requestJson<T>(relPath: string, context: "list" | "tail", sourceId?: string): Promise<T> {
+    return withTimeLimit(timeoutMs, (signal) => readJson<T>(signal, relPath, context, sourceId));
+  }
+
+  async function readJson<T>(
+    signal: AbortSignal,
+    relPath: string,
+    context: "list" | "tail",
+    sourceId?: string,
+  ): Promise<T> {
     assertNotBackedOff();
 
     const token = getToken();
@@ -143,7 +154,7 @@ export function createPideckAgentProvider(opts: PideckAgentProviderOptions): Hos
           Accept: "application/json",
         },
         redirect: "error",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal,
       });
     } catch {
       throw new AgentFetchError("agent_unreachable", 200);
@@ -176,7 +187,7 @@ export function createPideckAgentProvider(opts: PideckAgentProviderOptions): Hos
 
     recordSuccess();
 
-    const text = await readBoundedText(res, MAX_RESPONSE_BYTES, () => new AgentFetchError("agent_error", 200));
+    const text = await readBoundedText(res, MAX_RESPONSE_BYTES, () => new AgentFetchError("agent_error", 200), signal);
     try {
       return JSON.parse(text) as T;
     } catch {

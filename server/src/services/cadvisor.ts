@@ -10,6 +10,7 @@ import {
   type CadvisorContainer,
 } from "../lib/cadvisorData";
 import type { HostConfig } from "../config/hosts";
+import { withTimeLimit } from "../lib/timeLimit";
 import { statsCache } from "../lib/ttlCache";
 import { scrubUrlCredentials } from "../lib/scrubUrl";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
@@ -59,15 +60,14 @@ async function hostMemory(baseUrl: string): Promise<number | undefined> {
 
 async function readHostMemory(base: string): Promise<number | undefined> {
   try {
-    const response = await fetch(`${base}/api/v1.3/machine`, {
-      redirect: "error",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    return await withTimeLimit(REQUEST_TIMEOUT_MS, async (signal) => {
+      const response = await fetch(`${base}/api/v1.3/machine`, { redirect: "error", signal });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return undefined;
+      }
+      return parseMachineMemory(await readCadvisorJson(response, signal));
     });
-    if (!response.ok) {
-      await response.body?.cancel();
-      return undefined;
-    }
-    return parseMachineMemory(await readCadvisorJson(response));
   } catch {
     return undefined;
   }
@@ -124,17 +124,16 @@ async function readContainers(
   url: string,
   { single = false, signal }: { single?: boolean; signal?: AbortSignal } = {},
 ): Promise<unknown> {
-  const limit = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const ends = signal ? AbortSignal.any([limit, signal]) : limit;
   const gate = single ? gateFor(containerGates, url, 5) : gateFor(listGates, url, 2);
-  return gate.run(async () => {
+  const read = async (ends: AbortSignal) => {
     const response = await requestContainers(url, ends);
     if (!response.ok) {
       await response.body?.cancel();
       throw new HttpError(`cAdvisor request failed: ${response.status}`, response.status);
     }
-    return readCadvisorJson(response, single ? MAX_CONTAINER_BYTES : MAX_ANSWER_BYTES);
-  }, ends);
+    return readCadvisorJson(response, ends, single ? MAX_CONTAINER_BYTES : MAX_ANSWER_BYTES);
+  };
+  return withTimeLimit(REQUEST_TIMEOUT_MS, (ends) => gate.run(() => read(ends), ends), signal);
 }
 
 /** cAdvisor servers (or proxies in front of them) that only take GET. */
@@ -412,11 +411,9 @@ class CadvisorService {
       for (const endpoint of CADVISOR_ENDPOINTS) {
         try {
           const url = this.buildUrl(endpoint);
-          const response = await fetch(url, {
-            method: "HEAD",
-            redirect: "error",
-            signal: AbortSignal.timeout(5000),
-          });
+          const response = await withTimeLimit(5000, (signal) =>
+            fetch(url, { method: "HEAD", redirect: "error", signal }),
+          );
 
           if (response.ok) {
             this.workingEndpoint = endpoint;

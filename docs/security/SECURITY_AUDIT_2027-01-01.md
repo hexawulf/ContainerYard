@@ -11,11 +11,11 @@ Such findings are rated High, also when they need a stolen account or a taken-ov
 | Severity | Confirmed | Fixed | Fixed in part | Open |
 |---|---|---|---|---|
 | Critical | 0 | 0 | 0 | 0 |
-| High | 11 | 9 | 1 | 1 |
-| Medium | 5 | 5 | 0 | 0 |
+| High | 11 | 10 | 1 | 0 |
+| Medium | 6 | 6 | 0 | 0 |
 | Low | 21 | 21 | 0 | 0 |
 | Info | 8 | 7 | 0 | 1 |
-| **All** | **45** | **42** | **1** | **2** |
+| **All** | **46** | **44** | **1** | **1** |
 
 **Top 3 risks:**
 1. **DEPS-001, VERIFY-001, CICD-006:** the guides started an image by its tag and code from the newest commit. They now check
@@ -30,16 +30,14 @@ Such findings are rated High, also when they need a stolen account or a taken-ov
 
 | ID | Severity | Title | Status |
 |---|---|---|---|
-| DEPS-003 | High | Log agent of the companion project PiDeck: check of updates | **Blocker, needs decision.** The fix belongs in the PiDeck repository. In this repository the guide now names a signed release and how to check it (2736bdc). |
 | DEPS-005 | Info | Some Firebase packages ask for a newer Node version than the image has | **Deferred.** No effect was found: the tests and the sign-in checks run on Node 22. It ends with the planned move to Node 24. |
 
-**Ready to release:** only after a decision about DEPS-003.
+**Ready to release:** yes, as 7.4.1. The release run of 7.4.0 stopped at a test that found VERIFY-105, and nothing was published.
 
 **Manual actions required (repository owner):**
 - **CICD-006:** finish the release settings on GitHub: approval for the `release` environment, releases that cannot be changed,
   and actions pinned by commit as a rule.
-- **CICD-004:** create the environment `dockerhub-page` with a token of its own, and reduce the token of the `release`
-  environment to read and write. Create the environment before the release, with the same branch and tag limits as `release`. Until then the release skips the text of the Docker Hub page with a warning.
+- **CICD-004:** done on 2027-01-01: the environment `dockerhub-page` has a token of its own, and the token of `release` was replaced.
 - **WEB-001:** nothing to do. Browsers forget the old Google sign-in the next time the page opens.
 
 ## 2. Scope & method
@@ -111,7 +109,9 @@ flowchart LR
 
 ### [HIGH] DEPS-003 — Log agent of the companion project PiDeck: check of updates
 
-- **Status:** **Blocker, needs decision.** The fix belongs in the PiDeck repository. In this repository the guide now names a signed release and how to check it (2736bdc).
+- **Class:** CWE-494, A08:2021; confidence: confirmed
+- **Fix:** Since PiDeck 4.2.1, `install.sh --update` goes only to the newest release tag that is signed with the key in the installed version. The guide here names that release, how to check it (2736bdc), and the one manual step for older agents.
+- **Status:** Fixed in PiDeck 4.2.1
 
 ### [HIGH] DEPS-004 — Docs point to third-party containers with root-level host access without a pinned version: socket proxy on :latest, cAdvisor and Dozzle with no image named
 
@@ -161,6 +161,14 @@ flowchart LR
 - **Class:** CWE-770, A04:2021; confidence: confirmed
 - **Fix:** Name lookups share a queue: at most two lists and five single containers are read at a time, each with a size limit.
 - **Status:** Fixed in f48bba7
+
+### [MEDIUM] VERIFY-105 — The time limit of a request could get lost (gap in the INJECTION-001 fix)
+
+- **Location:** `server/src/services/cadvisor.ts`, `server/src/services/cadvisorEvents.ts`, `server/src/services/hostLogs/pideckAgentProvider.ts`, `server/src/routes/inspect.ts`
+- **Class:** CWE-772, A04:2021; confidence: confirmed
+- **Problem:** Node 22 can collect the signal of a running request as garbage. A host that stopped in the middle of its answer then kept the request open for good; five of them stopped all questions about containers of that host, and its events waited.
+- **Fix:** A timer holds the limit until the request is over, and it ends the reading of the answer directly. The test collects garbage all the time and fails on the old code.
+- **Status:** Fixed in 7.4.1
 
 ### [MEDIUM] INJECTION-002 — cAdvisor event stream is read without backpressure: a flood of stop events fills the memory and kills the app
 
@@ -409,7 +417,7 @@ shell or a package manager: Trivy lists 46 findings instead of 239, none of them
 
 ## 9. Out-of-scope observations
 
-- None besides DEPS-003.
+- None.
 
 ## Appendix A — Rejected findings
 

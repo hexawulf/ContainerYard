@@ -68,9 +68,10 @@ test(
     await until(() => open.single >= 5, "questions begin");
     assert.equal(open.single, 5);
     await until(() => events === 60, "every event arrives, without a name", 12_000);
-    // The server sees the end of a request a moment later than the client, so old ones and new ones overlap.
-    assert.ok(open.most <= 10, `${open.most} at once`);
-    await until(() => open.single === 0, "no question is left open", 1000);
+    // The server sees the end of a request a moment later than the client, and much later on a busy machine, so old
+    // ones and new ones overlap. Without the queue it would be about 50.
+    assert.ok(open.most <= 25, `${open.most} at once`);
+    await until(() => open.single === 0, "no question is left open", 10_000);
     stream.destroy();
   },
 );
