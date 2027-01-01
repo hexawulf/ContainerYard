@@ -2,6 +2,7 @@
 import "./_testEnv";
 import { after, before, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
 import { PassThrough } from "node:stream";
 import type { ServerResponse } from "node:http";
 import type { HostConfig } from "../../src/config/hosts";
@@ -149,12 +150,13 @@ test("INJECTION-004: entries that are no containers cost little, and lists insid
   assert.deepEqual(list.map((c) => c.name), ["web"], "the one beyond the limit is not read");
   assert.ok(active < 400, `${Math.round(active)} ms of work`);
 
-  const start = performance.now();
-  const parsed = parseCadvisorContainer({
+  const entry = {
     name: id(8),
     aliases: Array.from({ length: 500_000 }, () => 1),
     stats: [{ network: { interfaces: Array.from({ length: 700_000 }, () => ({ rx_bytes: 1, tx_bytes: 1 })) } }],
-  });
+  };
+  const start = performance.now();
+  const parsed = parseCadvisorContainer(entry);
   assert.equal(parsed?.stats[0].network?.interfaces?.length, 1000);
   assert.ok(performance.now() - start < 100);
 });

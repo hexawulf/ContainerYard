@@ -89,6 +89,10 @@ if [ -z "$TAG" ]; then
   echo -e "${C_ERR}${USAGE}${C_RESET}" >&2
   exit 1
 fi
+if ! [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+  echo -e "${C_ERR}The version must look like 7.4.0${C_RESET}" >&2
+  exit 1
+fi
 
 mkdir -p "$HOME/logs"
 TS="$(date +%Y%m%d-%H%M%S)"
@@ -239,7 +243,7 @@ if [ -n "$FROM_LINE" ] && [ -n "$TO_LINE" ] && [ "$FROM_LINE" != "$TO_LINE" ]; t
 fi
 
 # 1. Pull image and inspect digest / arch / version label
-run docker pull "$IMAGE"
+run docker pull "$IMAGE" || err "Could not pull ${IMAGE}. Nothing was changed. Details: ${LOG}"
 VER_LABEL=""
 
 if docker image inspect "$IMAGE" >/dev/null 2>&1; then

@@ -97,7 +97,7 @@ describe("workflows", () => {
 
   test("CICD-002: latest moves only at the end, after the image is attested and with a fresh check", () => {
     const text = release();
-    const order = ["Start the image", "Log in to Docker Hub", "- name: Build and push", "Attest the image", "Move :X.Y and :latest"].map((step) => text.indexOf(step));
+    const order = ["Start the image", "Log in to Docker Hub", "- name: Push the image", "Attest the image", "Move :X.Y and :latest"].map((step) => text.indexOf(step));
     assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), order.join(" "));
     assert.doesNotMatch(text, /newest_minor/);
   });
@@ -110,7 +110,7 @@ describe("workflows", () => {
       stub(dir, "docker", `
 case "$*" in
   *"imagetools create"*) echo "$*" >>"$W/moved" ;;
-  *"imagetools inspect"*) t="\${4##*:}"; if [ -f "$W/$t" ]; then v="$(cat "$W/$t")"; [ "$v" = broken ] && { echo "ERROR: 500" >&2; exit 1; }; printf '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.version":"%s"}}}}' "$v"; else echo "ERROR: $4: not found" >&2; exit 1; fi ;;
+  *"imagetools inspect"*) t="\${4##*:}"; if [ -f "$W/$t" ]; then v="$(cat "$W/$t")"; [ "$v" = broken ] && { echo "ERROR: proxy: host not found" >&2; exit 1; }; printf '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.version":"%s"}}}}' "$v"; else echo "ERROR: $4: not found" >&2; exit 1; fi ;;
 esac`);
       const env = { PATH: `${dir}:${process.env.PATH}`, W: dir };
       const run = spawnSync("bash", [script, "example/app", version, `sha256:${"a".repeat(64)}`, latest], { env, encoding: "utf8" });

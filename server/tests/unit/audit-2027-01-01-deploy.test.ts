@@ -2,6 +2,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -47,6 +48,13 @@ describe("docker-deploy.sh", () => {
     assert.ok(!deploy(["7.4.0"], { running: "7.4.0", env: line }).text.includes("put this line"));
   });
 
+  test("a version that is none, or that does not exist, ends with a message", () => {
+    assert.match(deploy(["7.4.0;id"], fresh).text, /must look like/);
+    const gone = deploy(["9.9.9"], { vars: { ...fresh.vars, NOPULL: "1" } });
+    assert.match(gone.text, /Could not pull .*9\.9\.9\. Nothing was changed/);
+    assert.equal(gone.started, "");
+  });
+
   test("CICD-006: the script asks for a read-only token, not for a sign-in", () => {
     const { text } = deploy(["7.4.0"], { vars: { ...fresh.vars, GHAUTH: "1" } });
     assert.match(text, /only read public repositories into GH_TOKEN/);
@@ -63,7 +71,7 @@ describe("docker-deploy.sh", () => {
     const args = ["--no-warnings", "--input-type=module", "-", from, copy, "--stdout"];
     const run = spawnSync(process.execPath, args, { input: read("scripts/sqlite-backup.mjs"), maxBuffer: 1e8 });
     fs.writeFileSync(got, run.stdout);
-    assert.match(run.stderr.toString(), new RegExp(`sha256 ${spawnSync("sha256sum", [got], { encoding: "utf8" }).stdout.slice(0, 64)}`));
+    assert.match(run.stderr.toString(), new RegExp(`sha256 ${createHash("sha256").update(run.stdout).digest("hex")}`));
     assert.equal(new DatabaseSync(got).prepare("select length(x) as n from t").get()!.n, 3_000_000);
     assert.ok(!fs.existsSync(copy));
   });

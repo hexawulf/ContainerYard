@@ -305,7 +305,7 @@ export async function getContainerStats(host: HostConfig, containerId: string): 
  * as Docker would read it. A reference that fits no container, or several,
  * comes back unchanged: Docker then gives the error.
  */
-export async function fullContainerId(host: HostConfig, ref: string): Promise<string> {
+async function fullContainerId(host: HostConfig, ref: string): Promise<string> {
   assertDockerContainerRef(ref);
   if (/^[a-f0-9]{64}$/.test(ref)) return ref;
   const all = await getDockerClientForHost(host).listContainers({ all: true });

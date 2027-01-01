@@ -398,7 +398,8 @@ If you are currently running ContainerYard under PM2 on `:5008`:
 
 ## Legacy Deployment: PM2 on Bare Metal
 
-For bare-metal deployments without Docker Compose:
+For bare-metal deployments without Docker Compose. Clone a release tag and check its signature first, as in
+[Quick Start](#quick-start): `npm ci` runs programs from this folder.
 
 ```bash
 npm ci

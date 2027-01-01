@@ -96,11 +96,11 @@ test("LOGIC-004: a rule that can never fire is refused", () => {
   for (const bad of [
     ["cpu_percent", ">", "high"], ["cpu_percent", ">", "80%"], ["memory_percent", ">", " "], ["restart_count", "contains", "3"],
     ["container_status", "==", "stopped"], ["unhealthy", "==", "sick"], ["container_status", "~", "exited"], ["log_pattern", "", "x"],
-  ] as const) assert.ok(problem(...bad), bad.join(" "));
+  ] as [string, string, string][]) assert.ok(problem(...bad), bad.join(" "));
   for (const good of [
     ["cpu_percent", ">", "80"], ["memory_percent", ">=", "90.5"], ["restart_count", "==", "0"], ["container_status", "==", "exited"],
     ["container_status", "contains", "exit"], ["unhealthy", "!=", "healthy"], ["log_pattern", "contains", "any text"], ["log_pattern", "==", "x"],
-  ] as const) assert.equal(problem(...good), null, good.join(" "));
+  ] as [string, string, string][]) assert.equal(problem(...good), null, good.join(" "));
 });
 
 test("LOGIC-004, LOGGING-003: rule and channel changes are checked as a whole and say what changed", async () => {

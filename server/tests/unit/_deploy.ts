@@ -43,6 +43,7 @@ case "$*" in
 "compose "*" config") cat "$W/config" ;;
 "ps -a -q --filter label=com.docker.compose.project=containeryard "*) [ -z "$RUNVER" ] || echo cid ;;
 "inspect -f {{range .Mounts}}"*) printf '%b' "$MOUNTS" ;;
+"pull "*) [ -z "$NOPULL" ] || exit 1 ;;
 "volume inspect "*) [ -z "$NOVOLUME" ] || exit 1 ;;
 "compose "*" ps -a -q app") [ -z "$RUNVER" ] || echo cid ;;
 "compose "*" ps -q app") echo cid ;;
@@ -65,7 +66,7 @@ exit 0`);
     encoding: "utf8",
   });
   const file = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), "utf8").trim() : "");
-  const logs = fs.readdirSync(path.join(home, "logs")).map((f) => fs.readFileSync(path.join(home, "logs", f), "utf8")).join("");
+  const logs = (fs.existsSync(path.join(home, "logs")) ? fs.readdirSync(path.join(home, "logs")) : []).map((f) => fs.readFileSync(path.join(home, "logs", f), "utf8")).join("");
   return {
     ok: run.status === 0,
     text: run.stdout + run.stderr,
