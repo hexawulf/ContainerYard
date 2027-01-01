@@ -50,7 +50,7 @@ scripts/docker-deploy.sh 7.3.2 # Pull tagged release, backup cy-data DB, recreat
 - TypeScript strict mode enabled (`tsconfig.json`)
 - ESLint with React Hooks rules (`react-hooks/rules-of-hooks`, `react-hooks/exhaustive-deps`) and `@typescript-eslint/no-explicit-any` as an error
 - No `any`: catch as `unknown` and read fields with `errorInfo()` / throw `HttpError` (`server/src/lib/httpError.ts`); client code uses `errorMessage()` (`client/src/lib/errors.ts`)
-- No Prettier config (manual formatting)
+- Prettier formats the code (`npm run format`); CI runs `npm run format:check`
 - UI look and tokens: follow [docs/DESIGN_GUIDELINES.md](./docs/DESIGN_GUIDELINES.md)
 - No pre-commit hooks (lefthook was removed in 5.1.0); CI runs typecheck, lint, unit tests and build on every push
 
