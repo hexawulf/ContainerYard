@@ -5,21 +5,25 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useState, lazy, Suspense, type ComponentType } from "react";
 import { AuthProvider, AuthGate } from "@/components/AuthGate";
 import Layout from "@/components/Layout";
 import { checkApiHealthSafe, bootstrapRuntimeConfig } from "@/lib/authBootstrap";
 import { Skeleton } from "@/components/ui/skeleton";
 import { applyRouteSeo } from "@/lib/seo";
+import { loadWithRetry } from "@/lib/loadWithRetry";
 
-const Dashboard = lazy(() => import("@/pages/Dashboard"));
-const Login = lazy(() => import("@/pages/Login"));
-const NotFound = lazy(() => import("@/pages/not-found"));
-const HostLogs = lazy(() => import("@/pages/HostLogs"));
-const LandingPage = lazy(() => import("@/pages/Landing"));
-const StyleGuidePage = lazy(() => import("@/pages/StyleGuide"));
-const AlertsPage = lazy(() => import("@/pages/Alerts"));
-const SystemPage = lazy(() => import("@/pages/System"));
+/** A page chunk: one dropped request is tried again and does not take the app down. */
+const lazyPage = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => lazy(() => loadWithRetry(load));
+
+const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const Login = lazyPage(() => import("@/pages/Login"));
+const NotFound = lazyPage(() => import("@/pages/not-found"));
+const HostLogs = lazyPage(() => import("@/pages/HostLogs"));
+const LandingPage = lazyPage(() => import("@/pages/Landing"));
+const StyleGuidePage = lazyPage(() => import("@/pages/StyleGuide"));
+const AlertsPage = lazyPage(() => import("@/pages/Alerts"));
+const SystemPage = lazyPage(() => import("@/pages/System"));
 
 function ProtectedDashboard() {
   return (
