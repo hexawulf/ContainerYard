@@ -13,7 +13,11 @@ const count = z.number().nonnegative().max(2 ** 70).optional().catch(undefined);
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
 const isTime = (v: string) => v.length <= 64 && TIME.test(v) && Number.isFinite(Date.parse(v));
 const time = z.string().refine(isTime).optional().catch(undefined);
-const list = <T extends z.ZodType>(item: T) => z.array(item).optional().catch(undefined);
+/** Most entries of a list inside one container: disks, network interfaces, names. */
+const MAX_LIST = 1000;
+// Cut before the check: an answer can hold a million wrong entries, and each one costs time.
+const list = <T extends z.ZodType>(item: T) =>
+  z.preprocess((v) => (Array.isArray(v) ? v.slice(0, MAX_LIST) : v), z.array(item).optional()).catch(undefined);
 
 const sampleSchema = z.object({
   timestamp: z.string().refine(isTime).catch(""),
@@ -39,7 +43,7 @@ const sampleSchema = z.object({
 const MAX_LABELS = 200;
 
 const labelsSchema = z
-  .record(z.string(), z.unknown())
+  .custom<Record<string, unknown>>((v) => typeof v === "object" && v !== null && !Array.isArray(v))
   .transform((labels) =>
     Object.fromEntries(
       Object.entries(labels)
@@ -97,13 +101,15 @@ export function effectiveMemoryLimit(limit: number | undefined, hostMemory: numb
 }
 
 /** Largest answer. A small NAS sends 14 MB when it does not know the request for two samples. */
-const MAX_ANSWER_BYTES = 32 * 1024 * 1024;
+export const MAX_ANSWER_BYTES = 32 * 1024 * 1024;
+/** Largest answer about one container, with room for a server that sends all of its 60 samples. */
+export const MAX_CONTAINER_BYTES = 4 * 1024 * 1024;
 /** Most values in an answer: 32 MB of "[],[],[]" would need far more memory than 32 MB. */
 const MAX_ANSWER_VALUES = 1_500_000;
 
-export async function readCadvisorJson(response: Response): Promise<unknown> {
+export async function readCadvisorJson(response: Response, maxBytes = MAX_ANSWER_BYTES): Promise<unknown> {
   const tooLarge = () => new HttpError("cAdvisor sent too much data", 502);
-  const body = await readBoundedText(response, MAX_ANSWER_BYTES, tooLarge);
+  const body = await readBoundedText(response, maxBytes, tooLarge);
   let values = 0;
   for (let i = 0; i < body.length; i++) {
     const c = body.charCodeAt(i);

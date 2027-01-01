@@ -2,7 +2,24 @@
 
 ## Reporting a Vulnerability
 
-If you discover a security issue in ContainerYard, please email **dev@0xwulf.dev** rather than opening a public GitHub issue. Include steps to reproduce and affected versions.
+Please do not open a public issue for a security problem. Use one of these two ways:
+
+- **GitHub:** [report it privately](https://github.com/hexawulf/ContainerYard/security/advisories/new). Only you and the maintainer can read it.
+- **E-mail:** dev@0xwulf.dev
+
+Describe the steps that show the problem, and the version. You get an answer within 7 days. A confirmed problem is fixed in the next release, and the advisory names you if you like.
+
+## Supported Versions
+
+| Version | Security fixes |
+|---|---|
+| Latest minor version of 7.x | Yes |
+| Older 7.x | No, please update; updates within 7.x keep your data |
+| 6.x and older | No |
+
+## Checking a Release
+
+Release tags are signed with the OpenPGP key `B8BE507F702AE38055C7412EBF5861E572B765CA`, which is on [GitHub](https://github.com/hexawulf.gpg) and on keys.openpgp.org. Images carry a GitHub artifact attestation from the release workflow. [DEPLOYMENT.md](./DEPLOYMENT.md#quick-start) shows both checks.
 
 ## Security Architecture
 

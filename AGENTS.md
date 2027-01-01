@@ -40,7 +40,7 @@ npm run check:audit            # Dependency audit (npm audit, 0 allowed)
 npm run check:budget           # Client bundle budget
 
 # Docker Compose (production)
-docker compose up -d           # Pull/run 0xwulf/containeryard + redis on 127.0.0.1:5008
+scripts/docker-deploy.sh X.Y.Z # Check and run 0xwulf/containeryard + redis on 127.0.0.1:5008
 scripts/docker-deploy.sh 7.3.2 # Pull tagged release, backup cy-data DB, recreate & verify
 ```
 

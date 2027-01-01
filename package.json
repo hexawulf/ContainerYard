@@ -19,13 +19,15 @@
     "check:knip": "knip",
     "check:budget": "node scripts/check-bundle-budget.mjs",
     "check:audit": "npm audit",
-    "test:unit": "node --import tsx --test server/tests/unit/*.test.ts client/tests/unit/*.test.ts",
+    "check:leaks": "node scripts/leak-guard.mjs",
+    "check:skips": "node scripts/assert-results.mjs",
+    "test:unit": "mkdir -p test-results && node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results/unit.tap server/tests/unit/*.test.ts client/tests/unit/*.test.ts && node scripts/assert-results.mjs test-results/unit.tap",
     "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-exclude='**/tests/**' --test-coverage-exclude='node_modules/**' server/tests/unit/*.test.ts client/tests/unit/*.test.ts",
-    "test:integration": "node --import tsx --test server/tests/integration/*.test.ts",
+    "test:integration": "mkdir -p test-results && node --import tsx --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test-results/integration.tap server/tests/integration/*.test.ts",
     "test": "npm run test:unit",
     "db:push:prisma": "prisma db push --skip-generate",
     "lint": "eslint .",
-    "postinstall": "prisma generate"
+    "postinstall": "node scripts/check-engines.mjs && prisma generate"
   },
   "dependencies": {
     "@prisma/client": "^6.17.1",

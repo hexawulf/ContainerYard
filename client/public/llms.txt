@@ -2,7 +2,7 @@
 
 > ContainerYard is a self-hosted, log-first Docker observability dashboard: real-time container log streaming, Docker Compose stack views and controls, live and 90-day hourly metrics, alerting, and roles with an audit log, across one or more Docker and cAdvisor hosts.
 
-It ships as a hardened multi-arch Docker image (amd64 and arm64) on Docker Hub, with an SBOM and provenance from CI, and starts with `docker compose up -d`. containeryard.org runs the project's own instance.
+It ships as a hardened multi-arch Docker image (amd64 and arm64) on Docker Hub, with an SBOM and provenance from CI, and a script checks the image before Docker Compose starts it. containeryard.org runs the project's own instance.
 
 ## Docs
 - [Home](https://containeryard.org/): overview and the project's own instance

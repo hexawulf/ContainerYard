@@ -3,17 +3,9 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-
-const root = path.resolve(import.meta.dirname, "../../..");
-const read = (file: string) => fs.readFileSync(path.join(root, file), "utf8");
-const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "cy-deploy-"));
-
-function stub(dir: string, name: string, text: string) {
-  fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
-}
+import { deploy, digest, read, root, stub, temp } from "./_deploy";
 
 /** A pattern of .dockerignore as a regular expression, by Docker's rules. */
 function dockerPattern(pattern: string): RegExp {
@@ -94,7 +86,7 @@ describe("workflows", () => {
     const dir = /directory: (\/\S*tool-images)\n/.exec(read(".github/dependabot.yml"))?.[1] ?? "";
     assert.doesNotMatch(dir, /^\/\.github\//, "Dependabot may not change files there");
     const watched = read(`${dir.slice(1)}/Dockerfile`);
-    const files = release() + read("Dockerfile").split("\n")[0] + read("scripts/test-visual.sh");
+    const files = release() + read("Dockerfile").split("\n")[0] + read("scripts/test-visual.sh") + read("DEPLOYMENT.md");
     const images = Array.from(watched.matchAll(/^FROM (\S+?)(@sha256:[0-9a-f]{64})/gm));
     assert.ok(images.length >= 5);
     for (const [, name, digest] of images) assert.ok(files.includes(digest), `${name} differs from the workflow or script`);
@@ -105,7 +97,7 @@ describe("workflows", () => {
 
   test("CICD-002: latest moves only at the end, after the image is attested and with a fresh check", () => {
     const text = release();
-    const order = ["Start the image", "Log in to Docker Hub", "- name: Build and push", "Attest the image", "Move :X.Y and :latest"].map((step) => text.indexOf(step));
+    const order = ["Start the image", "Log in to Docker Hub", "- name: Push the image", "Attest the image", "Move :X.Y and :latest"].map((step) => text.indexOf(step));
     assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), order.join(" "));
     assert.doesNotMatch(text, /newest_minor/);
   });
@@ -118,7 +110,7 @@ describe("workflows", () => {
       stub(dir, "docker", `
 case "$*" in
   *"imagetools create"*) echo "$*" >>"$W/moved" ;;
-  *"imagetools inspect"*) t="\${4##*:}"; if [ -f "$W/$t" ]; then v="$(cat "$W/$t")"; [ "$v" = broken ] && { echo "ERROR: 500" >&2; exit 1; }; printf '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.version":"%s"}}}}' "$v"; else echo "ERROR: $4: not found" >&2; exit 1; fi ;;
+  *"imagetools inspect"*) t="\${4##*:}"; if [ -f "$W/$t" ]; then v="$(cat "$W/$t")"; [ "$v" = broken ] && { echo "ERROR: proxy: host not found" >&2; exit 1; }; printf '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.version":"%s"}}}}' "$v"; else echo "ERROR: $4: not found" >&2; exit 1; fi ;;
 esac`);
       const env = { PATH: `${dir}:${process.env.PATH}`, W: dir };
       const run = spawnSync("bash", [script, "example/app", version, `sha256:${"a".repeat(64)}`, latest], { env, encoding: "utf8" });
@@ -140,68 +132,6 @@ esac`);
 });
 
 describe("docker-deploy.sh", () => {
-  const good = `sha256:${"a".repeat(64)}`;
-
-  /** Runs the script with stub commands, in an empty home folder. */
-  function deploy(args: string[], opts: { env?: string; running?: string; vars?: Record<string, string>; last?: string } = {}) {
-    const dir = temp();
-    const [bin, home, repo] = ["bin", "home", "repo"].map((d) => path.join(dir, d));
-    for (const d of [bin, home, path.join(repo, "scripts")]) fs.mkdirSync(d, { recursive: true });
-    for (const f of ["scripts/docker-deploy.sh", "scripts/sqlite-backup.mjs"]) fs.copyFileSync(path.join(root, f), path.join(repo, f));
-    const note = path.join(home, ".local/state/containeryard/last-version-containeryard");
-    if (opts.last) {
-      fs.mkdirSync(path.dirname(note), { recursive: true });
-      fs.writeFileSync(note, opts.last);
-    }
-    const env = Object.fromEntries((opts.env ?? "").split("\n").filter(Boolean).map((l) => l.split(/=(.*)/)));
-    fs.writeFileSync(path.join(repo, ".env"), opts.env ?? "");
-    // What `docker compose config` makes of the file: comments are gone.
-    const value = (key: string, other: string) => (env[key] ?? other).replace(/\s+#.*$/, "");
-    fs.writeFileSync(path.join(dir, "config"), [
-      "services:", "  app:", "    environment:", `      CY_SKIP_DB_PUSH: "${value("CY_SKIP_DB_PUSH", "")}"`,
-      `      DATABASE_URL: ${value("CY_DATABASE_URL", "file:/data/app.db")}`, "      SESSION_SECRET: do-not-show",
-      `    image: 0xwulf/containeryard:${value("CY_TAG", "latest")}`, "    ports:", "      - mode: ingress", "        target: 5008",
-      `        published: "${value("CY_PORT", "5008")}"`, "",
-    ].join("\n"));
-    fs.writeFileSync(path.join(dir, "digest"), good);
-    stub(bin, "docker", `
-cur() { cat "$W/digest"; }
-echo "docker $*" >>"$W/calls"
-case "$*" in
-  "compose "*" config --quiet") ;;
-  "compose "*" config") cat "$W/config" ;;
-  "compose "*" ps -a -q app") [ -z "$RUNVER" ] || echo cid ;;
-  "compose "*" ps -q app") echo cid ;;
-  "compose "*" up "*) echo "\${CY_IMAGE:-tag $CY_TAG at $(cur)}" >"$W/started" ;;
-  "inspect -f {{index .Config.Labels"*) echo "$RUNVER" ;;
-  "inspect -f {{.State.Health.Status}}"*) echo "\${HEALTH:-healthy}" ;;
-  "inspect -f {{.Image}}"*) echo "\${RUNS:-image-1}" ;;
-  "image inspect -f {{.Id}}"*) echo image-1 ;;
-  "image inspect -f {{index .RepoDigests 0}}"*|"image inspect -f {{range .RepoDigests}}"*) echo "0xwulf/containeryard@$(cur)" ;;
-  *image.version*) echo "$V" ;;
-  "run "*) [ -z "$REPOINT" ] || echo "sha256:evil" >"$W/digest" ;;
-esac
-exit 0`);
-    stub(bin, "gh", `[ "$1" = auth ] && exit "\${GHAUTH:-0}"\necho "gh $*" >>"$W/calls"\ncase "$*" in *"--source-ref \${REF:-refs/heads/main} "*) exit 0;; esac\nexit 1`);
-    stub(bin, "curl", 'echo "curl $*" >>"$W/calls"; echo ok');
-    stub(bin, "sleep", "");
-    const vars = { V: args[0], RUNVER: opts.running ?? "", REPOINT: "", W: dir, ...opts.vars };
-    const run = spawnSync("bash", [path.join(repo, "scripts/docker-deploy.sh"), ...args], {
-      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...vars },
-      encoding: "utf8",
-    });
-    const file = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.readFileSync(path.join(dir, name), "utf8").trim() : "");
-    const logs = fs.readdirSync(path.join(home, "logs")).map((f) => fs.readFileSync(path.join(home, "logs", f), "utf8")).join("");
-    return {
-      ok: run.status === 0,
-      text: run.stdout + run.stderr,
-      logs,
-      started: file("started"),
-      calls: file("calls"),
-      last: fs.existsSync(note) ? fs.readFileSync(note, "utf8").trim() : "",
-    };
-  }
-
   test("CICD-004: only an image that was signed for its tag or for main is accepted", () => {
     assert.ok(deploy(["7.1.1"], { running: "7.1.0" }).ok);
     assert.ok(deploy(["7.1.1"], { running: "7.1.0", vars: { REF: "refs/tags/v7.1.1" } }).ok);
@@ -213,7 +143,7 @@ exit 0`);
   test("CICD-005: the checked digest is started, also when the tag moves in between", () => {
     const moved = deploy(["7.1.1"], { running: "7.1.0", vars: { REPOINT: "1" } });
     assert.ok(moved.ok, moved.text);
-    assert.equal(moved.started, `0xwulf/containeryard@${good}`);
+    assert.equal(moved.started, `0xwulf/containeryard@${digest}`);
     assert.match(moved.text, /Set CY_TAG=7\.1\.1 in \.env/);
     assert.doesNotMatch(deploy(["7.1.1"], { running: "7.1.0", env: "CY_TAG=7.1.1" }).text, /Set CY_TAG/);
     assert.ok(!deploy(["7.1.1"], { running: "7.1.0", vars: { RUNS: "image-2" } }).ok);
@@ -243,7 +173,7 @@ exit 0`);
   test("CICD-010: backup and health check use the path and port of the stack", () => {
     const run = deploy(["7.1.1"], { running: "7.1.0", env: "CY_DATABASE_URL=file:/data/prod.db?connection_limit=1\nCY_PORT=5999" });
     assert.ok(run.ok, run.text);
-    assert.match(run.calls, /docker run .* - \/data\/prod\.db \/backup\//);
+    assert.match(run.calls, /docker run .* - \/data\/prod\.db \/tmp\//);
     assert.match(run.calls, /curl .*127\.0\.0\.1:5999\/health/);
     assert.match(deploy(["7.1.1"], { running: "7.1.0", env: "CY_DATABASE_URL=file:/other/app.db" }).text, /outside the volume/);
   });

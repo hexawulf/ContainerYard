@@ -192,6 +192,7 @@ describe("CY-22: monitoring tables are pruned", () => {
       },
     });
     Object.assign(prisma.alertHistory, {
+      groupBy: async () => [], // no host with too many rows
       deleteMany: async ({ where }: { where: { createdAt: { lt: Date } } }) => {
         calls.push({ table: "history", cutoff: where.createdAt.lt });
         return { count: 2 };

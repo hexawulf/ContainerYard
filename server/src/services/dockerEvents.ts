@@ -56,6 +56,8 @@ export interface EventStreamLike {
   on(event: "data", cb: (chunk: Buffer | string) => void): unknown;
   on(event: "end" | "close" | "error", cb: (err?: unknown) => void): unknown;
   destroy?: () => void;
+  pause?: () => unknown;
+  resume?: () => unknown;
 }
 
 export interface DockerEventsHubDeps {
@@ -85,6 +87,8 @@ const MAX_EVENT_ROWS = 50_000;
 const MAX_EVENTS_PER_HOUR = 5000;
 /** The next event waits this long for the one before it to be stored. */
 const MAX_HANDLING_MS = 5000;
+/** Events of one host that may wait. Above it the stream pauses, until half of them are done. */
+const MAX_WAITING_EVENTS = 500;
 
 const KEPT_ATTRIBUTES = new Set(["name", "image", "exitCode", "signal"]);
 
@@ -149,6 +153,21 @@ export function eventContainerId(msg: DockerEventMessage): string | null {
   return typeof id === "string" && id.length > 0 ? id : null;
 }
 
+interface TrackedEvent {
+  action: string;
+  containerId: string;
+  attributes: ReturnType<typeof keptAttributes>;
+}
+
+/** What the hub keeps of an event, or null when it is of no interest: networks, volumes, images, health checks that run. */
+function trackedEvent(msg: DockerEventMessage): TrackedEvent | null {
+  if (msg.Type && msg.Type !== "container") return null;
+  const action = msg.Action;
+  const containerId = eventContainerId(msg);
+  if (!action || !containerId || !isTrackedAction(action)) return null;
+  return { action, containerId, attributes: keptAttributes(msg.Actor?.Attributes ?? {}) };
+}
+
 async function openEventsStream(host: HostConfig): Promise<EventStreamLike> {
   if (!host.docker?.socketPath) return openCadvisorEvents(host);
   const client = dockerClient(host.docker.socketPath, "stream");
@@ -196,6 +215,8 @@ interface HostStream {
   stream: EventStreamLike | null;
   /** The events that are being stored. One after the other: a "stop" must not get the lower id, or be sent first. */
   handled: Promise<void>;
+  /** How many of them are not stored yet. */
+  waiting: number;
   /** When the current stream opened. */
   openedAt: number;
   /** The last try to open failed: the log has a line about it. */
@@ -256,6 +277,7 @@ export class DockerEventsHub {
       entry = {
         host,
         handled: Promise.resolve(),
+        waiting: 0,
         openedAt: 0,
         failing: false,
         refusals: 0,
@@ -354,11 +376,11 @@ export class DockerEventsHub {
       entry.buffer = entry.buffer.slice(newline + 1);
       const msg = entry.skipLine || line.length > MAX_EVENT_LINE ? null : parseEventLine(line);
       entry.skipLine = false;
-      if (msg) {
-        const at = msg.receivedAt ? new Date(msg.receivedAt) : this.deps.now!();
-        entry.handled = entry.handled
-          .then(() => Promise.race([this.handleMessage(hostId, entry, msg, at), sleep(MAX_HANDLING_MS, undefined, { ref: false })]))
-          .catch(() => log(`Host ${hostId} sent a container event that cannot be read`, "warn"));
+      try {
+        const known = msg && trackedEvent(msg);
+        if (known) this.enqueue(hostId, entry, known, msg.receivedAt ? new Date(msg.receivedAt) : this.deps.now!());
+      } catch {
+        log(`Host ${hostId} sent a container event that cannot be read`, "warn");
       }
       newline = entry.buffer.indexOf("\n");
     }
@@ -368,13 +390,22 @@ export class DockerEventsHub {
     }
   }
 
-  private async handleMessage(hostId: string, entry: HostStream, msg: DockerEventMessage, at: Date): Promise<void> {
-    // Only container events are surfaced; network/volume/image events are noise here.
-    if (msg.Type && msg.Type !== "container") return;
-    const action = msg.Action;
-    const containerId = eventContainerId(msg);
-    if (!action || !containerId || !isTrackedAction(action)) return;
-    const attributes = keptAttributes(msg.Actor?.Attributes ?? {});
+  /** Events wait in order. A host that sends faster than they can be stored has to wait, not fill the memory. */
+  private enqueue(hostId: string, entry: HostStream, event: TrackedEvent, at: Date): void {
+    if (++entry.waiting >= MAX_WAITING_EVENTS) entry.stream?.pause?.();
+    entry.handled = entry.handled
+      .then(async () => {
+        const done = new AbortController();
+        const limit = sleep(MAX_HANDLING_MS, undefined, { ref: false, signal: done.signal });
+        await Promise.race([this.handleEvent(hostId, entry, event, at), limit]).finally(() => done.abort());
+      })
+      .catch(() => log(`Host ${hostId} sent a container event that cannot be read`, "warn"))
+      .then(() => {
+        if (--entry.waiting === MAX_WAITING_EVENTS / 2) entry.stream?.resume?.();
+      });
+  }
+
+  private async handleEvent(hostId: string, entry: HostStream, { action, containerId, attributes }: TrackedEvent, at: Date): Promise<void> {
     const row: ContainerEventRow = {
       hostId,
       containerId,

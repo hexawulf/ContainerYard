@@ -8,6 +8,7 @@ import { getHost, listHosts, type HostConfig } from "../config/hosts";
 import { restartTracker } from "./restartTracker";
 import type { ContainerSummary, ContainerStats } from "../models/containers";
 import { mapWithConcurrency } from "../lib/concurrency";
+import { withTimeout } from "../lib/withTimeout";
 import { statsCache } from "../lib/ttlCache";
 import { sendNotification, type ChannelLike } from "./notifications";
 import {
@@ -110,6 +111,8 @@ const KNOWN_CONTAINERS_MAX = 500;
 // A failed delivery is tried again in the next checks: an alert is sent only
 // once, so one lost request must not lose it for good.
 const DELIVERY_ATTEMPTS = 10;
+/** New alerts per cAdvisor host and hour. A hostile one could invent containers, and with them alerts, without an end. */
+const MAX_ALERTS_PER_HOUR = 500;
 /** Messages that may wait for one channel. */
 const PENDING_MAX = 200;
 /** Second limit for one message, behind the receiver's own ten seconds. */
@@ -207,6 +210,8 @@ export class AlertWorkerService {
   private readonly queues = new Map<number, ChannelQueue>();
   private readonly holds = new HoldTimer(3 * CHECK_INTERVAL_MS);
   private readonly logCursors = new Map<string, { hostId: string; cursor: LogReadCursor }>();
+  /** New alerts in the current hour, by host. */
+  private readonly fired = new Map<string, { hour: number; count: number }>();
   // Containers seen on each cAdvisor host. A stopped container disappears from
   // its list; rules still evaluate it with the state "missing". One that comes
   // from the history of alerts after a restart has no image and no labels.
@@ -363,6 +368,8 @@ export class AlertWorkerService {
     await this.deps.trackRestarts(withoutEvents);
 
     const checked = new Set<string>();
+    /** Containers whose log lines are still needed: an alert could not be stored. */
+    const unused = new Set<string>();
     for (const rule of rules) {
       for (const container of containers) {
         const key = `${rule.id}:${container.hostId}:${container.id}`;
@@ -370,9 +377,12 @@ export class AlertWorkerService {
         const fromHistory = container.state === "missing" && container.image === "" && this.active.has(key);
         if (!fromHistory && !this.covers(rule, container)) continue;
         checked.add(key);
-        await this.apply(store, key, rule, container, await this.evaluateRule(rule, container, context));
+        const evaluation = await this.evaluateRule(rule, container, context);
+        const isApplied = await this.apply(store, key, rule, container, evaluation);
+        if (rule.conditionType === "log_pattern" && (!isApplied || evaluation.outcome === "unknown")) unused.add(containerKey(container));
       }
     }
+    for (const key of Array.from(context.logLines.keys())) if (!unused.has(key)) this.logCursors.get(key)?.cursor.done();
     await this.closeUnchecked(store, rules, checked, context);
     // The next readings come this much later, so "for 5 minutes" must accept the pause.
     this.holds.maxGapMs = 3 * CHECK_INTERVAL_MS + (this.deps.now() - startedAt);
@@ -627,6 +637,7 @@ export class AlertWorkerService {
    * Fires once and resolves once (D12): a rule that starts to trigger writes one
    * history row and sends one notification; when it stops, the row is marked
    * resolved and one "resolved" notification follows. Nothing in between.
+   * False when the database refused the change; the next check tries again.
    */
   private async apply(
     store: AlertStore,
@@ -634,7 +645,7 @@ export class AlertWorkerService {
     rule: AlertRule,
     container: ContainerSummary,
     evaluation: AlertEvaluation,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const alert = this.active.get(key);
     if (alert) {
       // After a restart only the history row is known.
@@ -643,6 +654,7 @@ export class AlertWorkerService {
     }
     try {
       if (evaluation.outcome === "triggered" && !alert) {
+        if (container.provider !== "DOCKER" && !this.mayFire(container.hostId, rule.channelId)) return true;
         const historyId = await store.createHistory({
           ruleId: rule.id,
           hostId: container.hostId,
@@ -665,9 +677,24 @@ export class AlertWorkerService {
       } else if (evaluation.outcome === "clear" && alert) {
         await this.resolve(store, key, alert, "is back to normal");
       }
+      return true;
     } catch (error) {
       log("Error applying alert evaluation", "error", error);
+      return false;
     }
+  }
+
+  /** Counts a new alert of a host. Above the limit there is one message, and a condition that lasts fires in the next hour. */
+  private mayFire(hostId: string, channelId: number): boolean {
+    const hour = Math.floor(this.deps.now() / 3_600_000);
+    let fired = this.fired.get(hostId);
+    if (fired?.hour !== hour) this.fired.set(hostId, (fired = { hour, count: 0 }));
+    if (++fired.count === MAX_ALERTS_PER_HOUR + 1) {
+      const message = `Host ${hostId} has more than ${MAX_ALERTS_PER_HOUR} new alerts in this hour. The others are left out until the next hour.`;
+      log(message, "warn");
+      this.notify(channelId, { hostId, message, phase: "firing", historyId: 0 });
+    }
+    return fired.count <= MAX_ALERTS_PER_HOUR;
   }
 
   private async resolve(store: AlertStore, key: string, alert: ActiveAlert, reason: string | null): Promise<void> {
@@ -797,19 +824,6 @@ export class AlertWorkerService {
     await this.deps.send(channel, item.message);
     // The channel's config (which holds credentials) is never logged.
     log(`[ALERT] ${item.phase} (history ${item.historyId}): ${item.message} (channel: ${channel.name})`);
-  }
-}
-
-/** The result of a promise, or an error when it takes longer. */
-async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
-  });
-  try {
-    return await Promise.race([promise, limit]);
-  } finally {
-    clearTimeout(timer);
   }
 }
 

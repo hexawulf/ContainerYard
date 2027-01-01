@@ -54,6 +54,29 @@ export const alertConditionTypeSchema = z.enum([
 ]);
 export type AlertConditionType = z.infer<typeof alertConditionTypeSchema>;
 
+const OPERATORS = ["==", "!=", ">", "<", ">=", "<=", "contains"];
+const STATE_OPERATORS = ["==", "!="];
+const STATES: Partial<Record<string, string[]>> = {
+  container_status: ["created", "running", "paused", "restarting", "removing", "exited", "dead", "missing"],
+  unhealthy: ["healthy", "unhealthy", "starting", "unknown"],
+};
+
+/** Why a rule could never fire as it is meant, or null when it can. */
+export function alertRuleProblem(rule: { conditionType: string; operator: string; threshold: string }): string | null {
+  const { conditionType, operator, threshold } = rule;
+  if (!OPERATORS.includes(operator)) return `Unknown operator: ${operator}`;
+  if (["cpu_percent", "memory_percent", "restart_count"].includes(conditionType)) {
+    if (operator === "contains") return "This condition compares numbers, so \"contains\" does not fit";
+    if (threshold.trim() === "" || !Number.isFinite(Number(threshold))) return "The threshold must be a number";
+  }
+  const states = STATES[conditionType];
+  if (states && ![...STATE_OPERATORS, "contains"].includes(operator)) return "A state can only be compared with ==, != or contains";
+  if (states && STATE_OPERATORS.includes(operator) && !states.includes(threshold)) {
+    return `The threshold must be one of: ${states.join(", ")}`;
+  }
+  return null;
+}
+
 /**
  * A container filter is a JSON object with optional names (exact names),
  * images (substring match) and labels (exact key/value) keys. Anything that

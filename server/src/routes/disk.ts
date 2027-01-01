@@ -16,7 +16,7 @@ import { getHost, type HostConfig } from "../config/hosts";
 import { HttpError, errorInfo } from "../lib/httpError";
 import { rateLimitUserKey } from "../lib/rateLimitKey";
 import { requireRole } from "../middleware/auth";
-import { recordAudit } from "../services/audit";
+import { recordAudit, startAudit } from "../services/audit";
 import { getDiskUsage, listDanglingImages, removeDanglingImages } from "../services/diskUsage";
 
 const router = Router();
@@ -86,16 +86,11 @@ router.post("/:hostId/images/cleanup", cleanupLimiter, requireAdminAudited, asyn
     return next(error);
   }
   try {
-    const results = await removeDanglingImages(host, parsed.data.ids);
-    for (const { id, outcome, reason } of results) {
-      await recordAudit(req, {
-        action: "image.remove",
-        outcome: outcome === "removed" ? "success" : "failure",
-        hostId: host.id,
-        target: id,
-        detail: outcome === "removed" ? "dangling image" : `${outcome}: ${reason}`,
-      });
-    }
+    const results = await removeDanglingImages(host, parsed.data.ids, async (id) => {
+      const finishAudit = await startAudit(req, { action: "image.remove", hostId: host.id, target: id, detail: "dangling image" });
+      return ({ outcome, reason }) =>
+        outcome === "removed" ? finishAudit("success") : finishAudit("failure", { detail: `${outcome}: ${reason}` });
+    });
     return res.json({ results });
   } catch (error) {
     await recordAudit(req, {

@@ -269,6 +269,9 @@ function getFirebaseAdminApp(env: NodeJS.ProcessEnv = process.env): App {
   return firebaseAdminApp;
 }
 
+/** Time between the sign-in with Google and the sign-in here. */
+const MAX_SIGN_IN_AGE_S = 5 * 60;
+
 export async function verifyFirebaseLogin(
   idToken: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -305,6 +308,13 @@ export async function verifyFirebaseLogin(
   } catch {
     throw new HttpError("Invalid or expired Firebase ID token.", 401, {
       code: "invalid_or_revoked_token",
+    });
+  }
+
+  // A token can be renewed for months after the sign-in, but that keeps auth_time. So only a real sign-in counts.
+  if (typeof decoded.auth_time !== "number" || Date.now() / 1000 - decoded.auth_time > MAX_SIGN_IN_AGE_S) {
+    throw new HttpError("This Google sign-in is too old. Please sign in again.", 401, {
+      code: "stale_sign_in",
     });
   }
 

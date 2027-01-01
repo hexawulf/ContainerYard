@@ -1,10 +1,11 @@
 import { errorMessage, publicErrorText } from "../lib/httpError";
-import { logReadSlot } from "../lib/logReadSlots";
+import { logReadSlot } from "../lib/readSlots";
 import { Router, type RequestHandler } from "express";
 import { log } from "../../vite";
 import { getHost } from "../config/hosts";
 import { listContainers as listDockerContainers, MAX_LOG_BYTES, performBulkAction, readContainerLogs } from "../services/docker";
 import { summaryForRole } from "../lib/redact";
+import { isOwnId } from "../services/ownContainers";
 import { getCadvisorService } from "../services/cadvisor";
 import { groupContainersByStack, getStackByName } from "../models/stacks";
 import type { ContainerSummary } from "../models/containers";
@@ -152,7 +153,7 @@ router.post("/:hostId/stacks/:name/action", actionRateLimiter, requireAdminStack
 });
 
 // Get stack logs (combined logs from all containers in the stack)
-router.get("/:hostId/stacks/:name/logs", logReadSlot, async (req, res, next) => {
+router.get("/:hostId/stacks/:name/logs", logReadSlot(async (req, res, next, signal) => {
   try {
     const hostId = String(req.params.hostId);
     const stackName = String(req.params.name);
@@ -179,10 +180,14 @@ router.get("/:hostId/stacks/:name/logs", logReadSlot, async (req, res, next) => 
     // Get logs from all containers in the stack
     const containerLogs = await Promise.allSettled(
       stack.containers.map(async (container) => {
+        if (req.session.user?.role !== "ADMIN" && isOwnId(container.id)) {
+          return `[${container.name}] The log of ContainerYard itself is for administrators`;
+        }
         try {
           const { content, truncated } = await readContainerLogs(host, container.id, {
             tail: Math.max(1, Math.floor(tail / stack.containers.length)),
             since,
+            signal,
             maxBytes: Math.floor(MAX_LOG_BYTES / stack.containers.length),
           });
           if (truncated) shortened.push(container.name);
@@ -193,6 +198,7 @@ router.get("/:hostId/stacks/:name/logs", logReadSlot, async (req, res, next) => 
             .map(line => `[${container.name}] ${line}`)
             .join('\n');
         } catch (error) {
+          if (signal.aborted) return "";
           log(`Failed to get logs for container ${container.name}`, "error", error);
           return `[${container.name}] ${publicErrorText(error, "Logs are not available for this container")}`;
         }
@@ -224,6 +230,6 @@ router.get("/:hostId/stacks/:name/logs", logReadSlot, async (req, res, next) => 
   } catch (error) {
     next(error);
   }
-});
+}));
 
 export { router as stacksRouter };

@@ -1,29 +1,26 @@
 export const MAX_LOG_BUFFER_LINES = 5000;
 
+/** Most text in the buffer. 5000 lines can be 80 million characters, and each part of it is read and drawn. */
+const MAX_LOG_BUFFER_CHARS = 8_000_000;
+
 /**
- * Append incoming log lines to an immutable ring buffer capped at `maxLines`.
- * Returns the original array reference when `incoming` is empty so React can
- * skip redundant state updates.
+ * Append incoming log lines to an immutable ring buffer capped at `maxLines`
+ * and `maxChars`. Returns the original array reference when `incoming` is empty
+ * so React can skip redundant state updates.
  */
 export function appendLogLines(
   prev: string[],
   incoming: readonly string[],
   maxLines: number = MAX_LOG_BUFFER_LINES,
+  maxChars: number = MAX_LOG_BUFFER_CHARS,
 ): string[] {
   if (incoming.length === 0) return prev;
-  const limit = Math.max(1, maxLines);
-
-  if (incoming.length >= limit) {
-    return incoming.slice(incoming.length - limit);
-  }
-
-  const total = prev.length + incoming.length;
-  if (total <= limit) {
-    return [...prev, ...incoming];
-  }
-
-  const keepFromPrev = limit - incoming.length;
-  return [...prev.slice(prev.length - keepFromPrev), ...incoming];
+  const all = [...prev, ...incoming].slice(-Math.max(1, maxLines));
+  let chars = 0;
+  let first = all.length;
+  // The newest line stays, however long it is.
+  while (first > 0 && (chars += all[first - 1].length) <= maxChars) first--;
+  return first === 0 ? all : all.slice(Math.min(first, all.length - 1));
 }
 
 export interface LogBatcher {
@@ -63,6 +60,7 @@ export function createLogBatcher(
   maxPending: number = MAX_LOG_BUFFER_LINES,
 ): LogBatcher {
   let pending: string[] = [];
+  let chars = 0;
   let frameId: number | null = null;
   let disposed = false;
 
@@ -71,11 +69,13 @@ export function createLogBatcher(
     if (disposed || pending.length === 0) return;
     const batch = pending;
     pending = [];
+    chars = 0;
     onFlush(batch);
   };
 
   const clear = () => {
     pending = [];
+    chars = 0;
     if (frameId !== null) {
       cancel(frameId);
       frameId = null;
@@ -86,8 +86,11 @@ export function createLogBatcher(
     push(line: string) {
       if (disposed) return;
       pending.push(line);
-      if (pending.length > maxPending) {
-        pending = pending.slice(pending.length - maxPending);
+      chars += line.length;
+      // A hidden tab draws no frames, so this can grow for hours.
+      if (pending.length > maxPending || chars > 2 * MAX_LOG_BUFFER_CHARS) {
+        pending = appendLogLines([], pending, maxPending);
+        chars = pending.reduce((sum, text) => sum + text.length, 0);
       }
       if (frameId === null) {
         frameId = schedule(flush);

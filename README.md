@@ -28,7 +28,7 @@
 
 ## Why ContainerYard
 
-ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it in 30 seconds with `docker compose up -d` to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
+ContainerYard bridges the gap between bare log viewers and heavyweight monitoring stacks. Deploy it with one script and Docker Compose to get virtualized real-time container logs, Docker Compose stack operations, live multi-host cAdvisor/Docker telemetry, 90-day hourly metrics and alerting on SQLite, RBAC with audit logging, and supply-chain-verified multi-arch (`linux/amd64` + `linux/arm64`) images.
 
 ## ✨ Highlights (v7.3.2)
 
@@ -105,16 +105,20 @@ Deep dive on trust boundaries, runtime layers, and security controls: **[docs/AR
 ## 🚀 Quick Start (Docker Compose — Recommended)
 
 ```bash
-git clone https://github.com/hexawulf/ContainerYard.git
-cd ContainerYard
-cp .env.example .env
-# Set SESSION_SECRET, REDIS_PASSWORD, ALLOWED_ORIGINS, ADMIN_EMAIL, ADMIN_PASSWORD, and DOCKER_GID
-docker compose up -d
+git clone --branch v7.3.2 https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
+# Goes on only when the tag is signed with this key. Then: fill in .env, and paste a read-only token.
+git verify-tag --raw v7.3.2 2>&1 | grep "VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA" \
+  && cp .env.example .env && nano .env \
+  && read -rs GH_TOKEN && export GH_TOKEN \
+  && scripts/docker-deploy.sh 7.3.2
 ```
 
+- `.env` needs `SESSION_SECRET`, `REDIS_PASSWORD`, `ALLOWED_ORIGINS`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `DOCKER_GID`.
+- The app gets the Docker socket, which is as good as root on the host. So the steps check who signed the code, and `docker-deploy.sh` starts the image only when GitHub confirms that this repository built it. It needs the `gh` command with a token that can only read public repositories ([how](./DEPLOYMENT.md#quick-start)).
 - Listens on `127.0.0.1:5008` by default behind your reverse proxy (Nginx / Caddy / Traefik).
 - `docker/entrypoint.mjs` syncs the Prisma SQLite schema and seeds the bootstrap `ADMIN` user on first boot (remove `ADMIN_PASSWORD` from `.env` afterwards).
-- Pull pre-built multi-arch images directly from Docker Hub: **`0xwulf/containeryard:7.3.2`** or **`0xwulf/containeryard:latest`** (`linux/amd64`, `linux/arm64`).
+- Images for `linux/amd64` and `linux/arm64` are on Docker Hub: **`0xwulf/containeryard:7.3.2`**.
 - Production deployment, volumes, backup/restore, host-logs overlay, and Firebase Auth setup: **[DEPLOYMENT.md](./DEPLOYMENT.md)** and **[docker/README.md](./docker/README.md)**.
 
 ### Local Development

@@ -5,6 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import type { ContainerMetricsHourly } from "@prisma/client";
 import { prisma } from "../db/client";
 import { errorInfo } from "../lib/httpError";
+import { metricsReadSlot } from "../lib/readSlots";
 import { rateLimitUserKey } from "../lib/rateLimitKey";
 import { log } from "../../vite";
 
@@ -46,10 +47,11 @@ function safeFilenameToken(value: string): string {
 // 90-day requests never hold a whole window in memory at once, and the answer
 // is identical to the old single-query answer (hourly rows are unique per
 // container and hour, so the order is the same).
-router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, next) => {
+router.get("/:hostId/containers/:containerId/metrics/history", metricsReadSlot(async (req, res, next) => {
   if (!prisma) return res.json([]);
   try {
-    const { hostId, containerId } = req.params;
+    const hostId = String(req.params.hostId);
+    const containerId = String(req.params.containerId);
     const days = safeParseInt(req.query.days as string, 7, MAX_METRICS_DAYS);
 
     const cutoffDate = new Date();
@@ -63,7 +65,7 @@ router.get("/:hostId/containers/:containerId/metrics/history", async (req, res, 
     // The client left, or the database failed half way: the answer is cut off.
     if (errorInfo(error).code !== "ERR_STREAM_PREMATURE_CLOSE") log("Metrics history failed", "error", error);
   }
-});
+}));
 
 // First hourly row ever recorded for a container. The history chart asks for
 // it only when the requested range is empty, so it can say when data starts
@@ -201,7 +203,7 @@ async function sendExport(
 }
 
 // Export the metrics of all containers of a host (CSV, or JSON with ?format=json)
-router.get("/:hostId/metrics/export/csv", exportRateLimiter, async (req, res, next) => {
+router.get("/:hostId/metrics/export/csv", exportRateLimiter, metricsReadSlot(async (req, res, next) => {
   const hostId = String(req.params.hostId);
   await sendExport(res, next, {
     where: { hostId },
@@ -210,10 +212,10 @@ router.get("/:hostId/metrics/export/csv", exportRateLimiter, async (req, res, ne
     format: HOST_COLUMNS,
     name: `metrics-${safeFilenameToken(hostId)}`,
   });
-});
+}));
 
 // Export the metrics of one container
-router.get("/:hostId/containers/:containerId/metrics/export/csv", exportRateLimiter, async (req, res, next) => {
+router.get("/:hostId/containers/:containerId/metrics/export/csv", exportRateLimiter, metricsReadSlot(async (req, res, next) => {
   const hostId = String(req.params.hostId);
   const containerId = String(req.params.containerId);
   await sendExport(res, next, {
@@ -223,6 +225,6 @@ router.get("/:hostId/containers/:containerId/metrics/export/csv", exportRateLimi
     format: VALUE_COLUMNS,
     name: `container-metrics-${safeFilenameToken(containerId)}`,
   });
-});
+}));
 
 export { router as metricsRouter };

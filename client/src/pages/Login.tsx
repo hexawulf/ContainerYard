@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Logo from "@/components/Logo";
-import { getQueryFn, apiRequest, prefetchCsrfToken, queryClient, clearCsrfToken } from "@/lib/queryClient";
+import { getQueryFn, apiRequest, prefetchCsrfToken, queryClient, forgetAccount } from "@/lib/queryClient";
 import { ApiError } from "@/lib/api";
 import type { SessionUser } from "@shared/monitoring";
 
@@ -109,10 +109,9 @@ export default function Login() {
   }, [firebaseEnabled]);
 
   const completeLogin = async (data: { user: SessionUser }) => {
-    clearCsrfToken();
+    forgetAccount();
     await prefetchCsrfToken().catch(() => undefined);
     queryClient.setQueryData(["/api/auth/me"], data);
-    queryClient.removeQueries({ queryKey: ["/api/hosts"] });
     setLocation("/dashboard");
   };
 

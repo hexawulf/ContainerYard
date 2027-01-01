@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { LoadError } from "./LoadError";
+import { forgetGoogleUser } from "./lib/forgetGoogleUser";
 import { loadWithRetry } from "./lib/loadWithRetry";
 import { isDemoPath } from "@shared/seo";
 import "./index.css";
@@ -17,6 +18,7 @@ const showLoadError = (error: unknown) => {
 if (isDemoPath(window.location.pathname)) {
   loadWithRetry(() => import("./demo/index")).then(({ mountDemo }) => mountDemo(root), showLoadError);
 } else {
+  forgetGoogleUser();
   loadWithRetry(() => import("./App")).then(
     ({ default: App }) =>
       createRoot(root).render(
