@@ -55,9 +55,7 @@ for (const shot of SHOTS) {
   await page.addStyleTag({ content: NO_ANIMATION_CSS });
   await page.evaluate(() => document.fonts.ready);
   // Two frames so the no-animation style is applied before the capture.
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.screenshot({ path: path.join(out, shot.file) });
   await ctx.close();
 }

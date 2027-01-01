@@ -16,10 +16,15 @@ test("§5.5 stop shop-db-1: cards, stack, event and audit agree; remove while st
   const id = idOf(w, "shop-db-1");
   const r = applyContainerAction(w, NOW, DEMO_HOST_LOCAL, id, "stop");
   assert.equal((r.json as { state: string }).state, "exited");
-  const summary = answer(w, NOW, "GET", "/api/hosts/local/summary").json as { containers: number; byContainer: Record<string, unknown> };
+  const summary = answer(w, NOW, "GET", "/api/hosts/local/summary").json as {
+    containers: number;
+    byContainer: Record<string, unknown>;
+  };
   assert.equal(summary.containers, 6, "cards count the running rows");
   assert.equal(summary.byContainer[id], undefined, "a stopped container has no live stats");
-  const stacks = answer(w, NOW, "GET", "/api/hosts/local/stacks").json as { stacks: Array<{ name: string; runningCount: number; stoppedCount: number }> };
+  const stacks = answer(w, NOW, "GET", "/api/hosts/local/stacks").json as {
+    stacks: Array<{ name: string; runningCount: number; stoppedCount: number }>;
+  };
   const shop = stacks.stacks.find((s) => s.name === "shop")!;
   assert.equal(shop.stoppedCount, 2, "migrate + db");
   assert.equal(shop.runningCount, 4);
@@ -29,7 +34,11 @@ test("§5.5 stop shop-db-1: cards, stack, event and audit agree; remove while st
   // remove while stopped: the row disappears, the event and audit agree
   const rm = applyContainerAction(w, LATER, DEMO_HOST_LOCAL, id, "remove");
   assert.equal(rm.status, 200);
-  assert.equal(answer(w, LATER, "GET", `/api/hosts/local/containers/${encodeURIComponent(id)}`).status, 404, "no blank detail panel: 404");
+  assert.equal(
+    answer(w, LATER, "GET", `/api/hosts/local/containers/${encodeURIComponent(id)}`).status,
+    404,
+    "no blank detail panel: 404",
+  );
   assert.equal(w.events[0].action, "destroy");
   assert.ok(!listContainers(w, LATER, DEMO_HOST_LOCAL).some((c) => c.id === id));
   // a reload is a new world: the container is back
@@ -39,7 +48,13 @@ test("§5.5 stop shop-db-1: cards, stack, event and audit agree; remove while st
 test("a stopped container keeps its counters (no negative rate in the tiles)", () => {
   const w = world();
   const id = idOf(w, "shop-db-1");
-  const statsOf = (t: number) => answer(w, t, "GET", `/api/hosts/local/containers/${encodeURIComponent(id)}/stats`).json as { netRx: number; netTx: number; blkRead: number; blkWrite: number };
+  const statsOf = (t: number) =>
+    answer(w, t, "GET", `/api/hosts/local/containers/${encodeURIComponent(id)}/stats`).json as {
+      netRx: number;
+      netTx: number;
+      blkRead: number;
+      blkWrite: number;
+    };
   const before = statsOf(NOW);
   applyContainerAction(w, NOW, DEMO_HOST_LOCAL, id, "stop");
   const atStop = statsOf(NOW);
@@ -97,8 +112,13 @@ test("§5.7 prometheus fires: acknowledge, rule off and on, stop the container �
 test("§5.8 a new rule fires on shop-worker-1, and the channel Test says nothing is sent", () => {
   const w = world();
   const r = answer(w, NOW, "POST", "/api/alerts/rules", {
-    name: "Worker CPU over 10", conditionType: "cpu_percent", operator: ">", threshold: "10",
-    durationMinutes: 0, containerFilter: JSON.stringify({ names: ["shop-worker-1"] }), channelId: 1,
+    name: "Worker CPU over 10",
+    conditionType: "cpu_percent",
+    operator: ">",
+    threshold: "10",
+    durationMinutes: 0,
+    containerFilter: JSON.stringify({ names: ["shop-worker-1"] }),
+    channelId: 1,
   });
   assert.equal(r.status, 201);
   answer(w, NOW, "GET", "/api/alerts/history");
@@ -127,7 +147,11 @@ test("what is not available answers with an error text, not a success", () => {
 test("bookmarks and saved searches work in the tab and reset on reload", () => {
   const w = world();
   const id = idOf(w, "shop-api-1");
-  const bm = answer(w, NOW, "POST", "/api/bookmarks", { containerId: id, timestamp: new Date(NOW).toISOString(), note: "x" });
+  const bm = answer(w, NOW, "POST", "/api/bookmarks", {
+    containerId: id,
+    timestamp: new Date(NOW).toISOString(),
+    note: "x",
+  });
   assert.equal(bm.status, 201);
   assert.equal((answer(w, NOW, "GET", "/api/bookmarks").json as unknown[]).length, 2);
   const del = answer(w, NOW, "DELETE", `/api/bookmarks/${(bm.json as { id: number }).id}`);
@@ -140,7 +164,10 @@ test("bookmarks and saved searches work in the tab and reset on reload", () => {
 
 test("dangling image removal removes them from the list", () => {
   const w = world();
-  const before = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as { total: number; images: Array<{ id: string }> };
+  const before = answer(w, NOW, "GET", "/api/hosts/local/images/dangling").json as {
+    total: number;
+    images: Array<{ id: string }>;
+  };
   assert.ok(before.total > 0);
   // the dialog sends the ids it showed (DiskCard.tsx), and only those go
   const r = answer(w, NOW, "POST", "/api/hosts/local/images/cleanup", { ids: before.images.map((i) => i.id) });

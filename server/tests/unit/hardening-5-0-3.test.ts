@@ -23,8 +23,14 @@ test("env: admins see values", () => {
 test("env: every other role gets names only, with all values hidden", () => {
   for (const role of ["VIEWER", "", undefined, "admin", "OWNER"]) {
     const masked = envForRole(ENV, role);
-    assert.deepEqual(masked.map((e) => e.key), ["DATABASE_URL", "API_KEY", "TZ"]);
-    assert.ok(masked.every((e) => e.value === HIDDEN_VALUE), String(role));
+    assert.deepEqual(
+      masked.map((e) => e.key),
+      ["DATABASE_URL", "API_KEY", "TZ"],
+    );
+    assert.ok(
+      masked.every((e) => e.value === HIDDEN_VALUE),
+      String(role),
+    );
     assert.ok(!JSON.stringify(masked).includes("s3cret"));
   }
 });
@@ -59,8 +65,8 @@ test("cpu: missing, reversed or idle samples are 0, never negative or NaN", () =
   assert.equal(cpuPercentFromSamples(undefined, sample(1000, 1e9)), 0);
   assert.equal(cpuPercentFromSamples(sample(0, 1e9), undefined), 0);
   assert.equal(cpuPercentFromSamples(sample(1000, 1e9), sample(1000, 2e9)), 0); // no time passed
-  assert.equal(cpuPercentFromSamples(sample(0, 2e9), sample(1000, 1e9)), 0);    // counter reset
-  assert.equal(cpuPercentFromSamples(sample(0, 1e9), sample(1000, 1e9)), 0);    // idle
+  assert.equal(cpuPercentFromSamples(sample(0, 2e9), sample(1000, 1e9)), 0); // counter reset
+  assert.equal(cpuPercentFromSamples(sample(0, 1e9), sample(1000, 1e9)), 0); // idle
   assert.equal(cpuPercentFromSamples({ timestamp: "x" }, { timestamp: "y" }), 0);
 });
 
@@ -150,8 +156,14 @@ test("summary: a container that disappears between list and stats is skipped", a
 
   assert.equal(summary.containers, 2);
   assert.equal(summary.memUsed, 400);
-  assert.deepEqual(summary.topCpu.map((c) => c.name), ["alpha", "beta"]);
-  assert.deepEqual(summary.topMem.map((c) => c.name), ["beta", "alpha"]);
+  assert.deepEqual(
+    summary.topCpu.map((c) => c.name),
+    ["alpha", "beta"],
+  );
+  assert.deepEqual(
+    summary.topMem.map((c) => c.name),
+    ["beta", "alpha"],
+  );
   assert.equal(summary.topCpu[0].cpuPct, 40); // 1000/10000 * 4 cores * 100
 });
 

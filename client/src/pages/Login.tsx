@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import Logo from "@/components/Logo";
-import { getQueryFn, apiRequest, prefetchCsrfToken, queryClient, clearCsrfToken } from "@/lib/queryClient";
+import { getQueryFn, apiRequest, prefetchCsrfToken, queryClient, forgetAccount } from "@/lib/queryClient";
 import { ApiError } from "@/lib/api";
 import type { SessionUser } from "@shared/monitoring";
 
@@ -109,10 +109,9 @@ export default function Login() {
   }, [firebaseEnabled]);
 
   const completeLogin = async (data: { user: SessionUser }) => {
-    clearCsrfToken();
+    forgetAccount();
     await prefetchCsrfToken().catch(() => undefined);
     queryClient.setQueryData(["/api/auth/me"], data);
-    queryClient.removeQueries({ queryKey: ["/api/hosts"] });
     setLocation("/dashboard");
   };
 
@@ -176,9 +175,7 @@ export default function Login() {
           </CardHeader>
           <CardContent className="space-y-4">
             <Alert>
-              <AlertDescription>
-                Authentication is disabled. You will be redirected to the dashboard.
-              </AlertDescription>
+              <AlertDescription>Authentication is disabled. You will be redirected to the dashboard.</AlertDescription>
             </Alert>
             <Button className="w-full" onClick={() => setLocation("/dashboard")}>
               Open Dashboard
@@ -195,9 +192,7 @@ export default function Login() {
       <Card className="w-full max-w-md border-border/80">
         <CardHeader className="space-y-2 text-center">
           <Logo size="lg" className="mx-auto mb-2" />
-          <CardTitle className="text-xl font-semibold tracking-tight">
-            Sign in to ContainerYard
-          </CardTitle>
+          <CardTitle className="text-xl font-semibold tracking-tight">Sign in to ContainerYard</CardTitle>
           <CardDescription>
             Use your administrator-provided credentials to access host telemetry and logs.
           </CardDescription>

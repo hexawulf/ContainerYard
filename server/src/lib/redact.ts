@@ -87,7 +87,10 @@ export function eventAttributesForRole(
 }
 
 /** Per-role redaction for a container summary (lists, stacks). */
-export function summaryForRole<T extends { labels?: Record<string, string> }>(container: T, role: string | undefined): T {
+export function summaryForRole<T extends { labels?: Record<string, string> }>(
+  container: T,
+  role: string | undefined,
+): T {
   if (role === "ADMIN") return container;
   return { ...container, labels: labelsForRole(container.labels, role) };
 }

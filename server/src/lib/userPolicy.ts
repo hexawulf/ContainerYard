@@ -6,9 +6,7 @@
 export const PASSWORD_MIN_CHARS = 12;
 export const PASSWORD_MAX_BYTES = 72;
 
-export type PasswordValidationResult =
-  | { valid: true }
-  | { valid: false; message: string };
+export type PasswordValidationResult = { valid: true } | { valid: false; message: string };
 
 /**
  * Validates a candidate password against ContainerYard's policy:
@@ -16,10 +14,7 @@ export type PasswordValidationResult =
  * - At most 72 UTF-8 bytes (bcrypt silently truncates beyond 72 bytes)
  * - Must differ from currentPassword when changing one's own password
  */
-export function validateNewPassword(
-  newPassword: unknown,
-  currentPassword?: string,
-): PasswordValidationResult {
+export function validateNewPassword(newPassword: unknown, currentPassword?: string): PasswordValidationResult {
   if (typeof newPassword !== "string") {
     return { valid: false, message: "Password is required" };
   }
@@ -55,17 +50,13 @@ export interface UserMutationGuardInput {
   adminCount: number;
 }
 
-export type UserMutationGuardResult =
-  | { allowed: true }
-  | { allowed: false; status: 403 | 409; message: string };
+export type UserMutationGuardResult = { allowed: true } | { allowed: false; status: 403 | 409; message: string };
 
 /**
  * Enforces self-protection (403) and last-admin protection (409) for user
  * administration mutations.
  */
-export function evaluateUserMutationGuard(
-  input: UserMutationGuardInput,
-): UserMutationGuardResult {
+export function evaluateUserMutationGuard(input: UserMutationGuardInput): UserMutationGuardResult {
   const { actorId, targetId, targetCurrentRole, action, newRole, adminCount } = input;
 
   if (action === "delete") {

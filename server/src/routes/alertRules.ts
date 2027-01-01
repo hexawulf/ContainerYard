@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { prisma } from "../db/client";
-import { alertConditionTypeSchema, insertAlertRuleSchema } from "@shared/schema";
+import { alertConditionTypeSchema, alertRuleProblem, insertAlertRuleSchema } from "@shared/schema";
 import { alertRuleForRole } from "../lib/redact";
-import { isNotFoundError, parseIntParam } from "./alertShared";
+import { auditChange, isNotFoundError, parseIntParam } from "./alertShared";
 
 const router = Router();
 const patchAlertRuleSchema = insertAlertRuleSchema.partial();
@@ -55,6 +55,8 @@ router.post("/rules", async (req, res, next) => {
     if (!alertConditionTypeSchema.safeParse(result.data.conditionType).success) {
       return res.status(400).json({ error: `Unknown condition type: ${result.data.conditionType}` });
     }
+    const problem = alertRuleProblem(result.data);
+    if (problem) return res.status(400).json({ error: problem });
     if (!(await channelExists(result.data.channelId))) {
       return res.status(400).json({ error: "The notification channel does not exist" });
     }
@@ -72,6 +74,7 @@ router.post("/rules", async (req, res, next) => {
         enabled: result.data.enabled ?? "true",
       },
     });
+    auditChange(res, rule);
     res.status(201).json(rule);
   } catch (error) {
     next(error);
@@ -93,7 +96,10 @@ router.patch("/rules/:id", async (req, res, next) => {
         details: { name: "ZodError", issues: parsed.error.issues },
       });
     }
-    if (parsed.data.conditionType !== undefined && !alertConditionTypeSchema.safeParse(parsed.data.conditionType).success) {
+    if (
+      parsed.data.conditionType !== undefined &&
+      !alertConditionTypeSchema.safeParse(parsed.data.conditionType).success
+    ) {
       return res.status(400).json({ error: `Unknown condition type: ${parsed.data.conditionType}` });
     }
     if (parsed.data.channelId !== undefined && !(await channelExists(parsed.data.channelId))) {
@@ -132,10 +138,19 @@ router.patch("/rules/:id", async (req, res, next) => {
     if (channelId !== undefined) data.channelId = channelId;
     if (enabled !== undefined) data.enabled = enabled;
 
+    // A rule from an older version can be renamed or switched off as it is.
+    if (conditionType !== undefined || operator !== undefined || threshold !== undefined || enabled === "true") {
+      const existing = await prisma.alertRule.findUnique({ where: { id } });
+      if (!existing) return res.status(404).json({ error: "Rule not found" });
+      const problem = alertRuleProblem({ ...existing, ...data });
+      if (problem) return res.status(400).json({ error: problem });
+    }
+
     const rule = await prisma.alertRule.update({
       where: { id },
       data,
     });
+    auditChange(res, rule, data);
     res.json(rule);
   } catch (error) {
     if (isNotFoundError(error)) {
@@ -151,7 +166,9 @@ router.delete("/rules/:id", async (req, res, next) => {
     const id = parseIntParam(String(req.params.id));
     if (id === null) return res.status(400).json({ error: "Invalid rule ID" });
 
+    const rule = await prisma.alertRule.findUnique({ where: { id }, select: { id: true, name: true } });
     await prisma.alertRule.deleteMany({ where: { id } });
+    if (rule) auditChange(res, rule);
     res.json({ success: true });
   } catch (error) {
     next(error);

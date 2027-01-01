@@ -14,7 +14,13 @@ function loadEnv(vars: Record<string, string>) {
   const base: Record<string, string> = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" };
   return spawnSync(
     process.execPath,
-    ["--import", "tsx", "--input-type=module", "-e", `await import(${JSON.stringify(ENV_MODULE)}); console.log("ENV_OK");`],
+    [
+      "--import",
+      "tsx",
+      "--input-type=module",
+      "-e",
+      `await import(${JSON.stringify(ENV_MODULE)}); console.log("ENV_OK");`,
+    ],
     { env: { ...base, ...vars }, encoding: "utf8", timeout: 30_000 },
   );
 }

@@ -16,7 +16,9 @@ after(() => servers.forEach((s) => s.close()));
 async function fake(limit: number | undefined, machine: unknown) {
   let machineReads = 0;
   const entry = {
-    name: PATH, aliases: ["web"], spec: { memory: { limit } },
+    name: PATH,
+    aliases: ["web"],
+    spec: { memory: { limit } },
     stats: [{ timestamp: "2026-12-24T00:00:00Z" }, { timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 900 } }],
   };
   const server = http.createServer((req, res) => {
@@ -33,7 +35,11 @@ async function fake(limit: number | undefined, machine: unknown) {
   return { base, host, stats: () => getCadvisorService(host)!.getStats(host, PATH), reads: () => machineReads };
 }
 
-for (const [name, limit] of [["0", 0], ["huge", 18446744073709552000], ["larger than the host", 5000]] as const) {
+for (const [name, limit] of [
+  ["0", 0],
+  ["huge", 18446744073709552000],
+  ["larger than the host", 5000],
+] as const) {
   test(`limit ${name}: percent of the host memory, in stats and summary`, async () => {
     const f = await fake(limit, { memory_capacity: 1000 });
     const stats = await f.stats();

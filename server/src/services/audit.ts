@@ -56,7 +56,8 @@ export async function recordAudit(req: Request, entry: AuditEntry): Promise<numb
   if (entry.outcome === "denied") {
     const count = countDenied(user?.id ?? req.ip ?? "unknown");
     if (count > DENIED_AUDIT_MAX) return null;
-    if (count === DENIED_AUDIT_MAX) detail = `${detail ?? "refused"}; further refused attempts are not recorded for a while`;
+    if (count === DENIED_AUDIT_MAX)
+      detail = `${detail ?? "refused"}; further refused attempts are not recorded for a while`;
   }
   try {
     const row = await prisma.auditLog.create({

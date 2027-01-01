@@ -12,7 +12,14 @@ import { pathToFileURL } from "node:url";
 import { clampLogTail, MAX_LOG_TAIL } from "../../src/services/docker";
 import { isDockerContainerPath, urlForLog } from "../../src/services/cadvisor";
 import { escapeCsvField, MAX_METRICS_DAYS, safeParseInt } from "../../src/routes/metrics";
-import { channelConfigForRole, containerDetailForRole, eventAttributesForRole, HIDDEN_VALUE, labelsForRole, summaryForRole } from "../../src/lib/redact";
+import {
+  channelConfigForRole,
+  containerDetailForRole,
+  eventAttributesForRole,
+  HIDDEN_VALUE,
+  labelsForRole,
+  summaryForRole,
+} from "../../src/lib/redact";
 import type { ContainerDetail } from "../../src/models/containers";
 import { isPlaceholderSecret, redisUrlHasPlaceholderPassword } from "../../src/lib/placeholderSecrets";
 
@@ -115,9 +122,9 @@ describe("CY-04: .env.example placeholder secrets are refused at startup", () =>
     assert.equal(redisUrlHasPlaceholderPassword("redis://127.0.0.1:6379"), false);
   });
 
-  test("docker/entrypoint.sh refuses the placeholders before seeding", () => {
-    const script = path.resolve(process.cwd(), "docker/entrypoint.sh");
-    const r = spawnSync("bash", [script], {
+  test("docker/entrypoint.mjs refuses the placeholders before seeding", () => {
+    const script = path.resolve(process.cwd(), "docker/entrypoint.mjs");
+    const r = spawnSync(process.execPath, [script], {
       env: {
         PATH: process.env.PATH ?? "",
         SESSION_SECRET: "x".repeat(40),
@@ -160,7 +167,7 @@ describe("CY-21: cAdvisor container path check is anchored at both ends", () => 
 
 describe("CY-20: CSV export neutralises spreadsheet formulas", () => {
   test("fields starting with = + - @ TAB or CR get a leading quote", () => {
-    assert.equal(escapeCsvField("=HYPERLINK(\"http://x\")"), `"'=HYPERLINK(""http://x"")"`);
+    assert.equal(escapeCsvField('=HYPERLINK("http://x")'), `"'=HYPERLINK(""http://x"")"`);
     assert.equal(escapeCsvField("+1"), "'+1");
     assert.equal(escapeCsvField("-2"), "'-2");
     assert.equal(escapeCsvField("@SUM(A1)"), "'@SUM(A1)");
@@ -192,6 +199,7 @@ describe("CY-22: monitoring tables are pruned", () => {
       },
     });
     Object.assign(prisma.alertHistory, {
+      groupBy: async () => [], // no host with too many rows
       deleteMany: async ({ where }: { where: { createdAt: { lt: Date } } }) => {
         calls.push({ table: "history", cutoff: where.createdAt.lt });
         return { count: 2 };
@@ -205,17 +213,20 @@ describe("CY-22: monitoring tables are pruned", () => {
     assert.deepEqual(calls, [{ table: "metrics", cutoff: new Date(now - 90 * day) }]);
 
     calls.length = 0;
-    assert.deepEqual(
-      await pruneMonitoring({ METRICS_RETENTION_DAYS: "0", ALERT_HISTORY_RETENTION_DAYS: "30" }, now),
-      { metrics: 0, alertHistory: 2 },
-    );
+    assert.deepEqual(await pruneMonitoring({ METRICS_RETENTION_DAYS: "0", ALERT_HISTORY_RETENTION_DAYS: "30" }, now), {
+      metrics: 0,
+      alertHistory: 2,
+    });
     assert.deepEqual(calls, [{ table: "history", cutoff: new Date(now - 30 * day) }]);
   });
 });
 
 describe("CY-24: cAdvisor URLs are logged without credentials", () => {
   test("userinfo and query string are stripped", () => {
-    assert.equal(urlForLog("http://user:pa55w0rd@cadvisor.example:8080/base/?token=abc"), "http://cadvisor.example:8080/base/");
+    assert.equal(
+      urlForLog("http://user:pa55w0rd@cadvisor.example:8080/base/?token=abc"),
+      "http://cadvisor.example:8080/base/",
+    );
     assert.equal(urlForLog("https://cadvisor.example"), "https://cadvisor.example");
     assert.equal(urlForLog("not a url with secret"), "<invalid URL>");
   });
@@ -243,7 +254,10 @@ describe("CY-07: AUTH_DISABLED is development-only and server-side only", () => 
     assert.throws(() => checkAuthDisabledPolicy({ AUTH_DISABLED: "true", NODE_ENV: "production" }), /not allowed/);
     assert.equal(checkAuthDisabledPolicy({ AUTH_DISABLED: "true", NODE_ENV: "development" }).length, 1);
     assert.equal(isAuthDisabled({ VITE_AUTH_DISABLED: "true" }), false);
-    assert.match(checkAuthDisabledPolicy({ VITE_AUTH_DISABLED: "true", NODE_ENV: "production" })[0], /client build flag/);
+    assert.match(
+      checkAuthDisabledPolicy({ VITE_AUTH_DISABLED: "true", NODE_ENV: "production" })[0],
+      /client build flag/,
+    );
     assert.deepEqual(checkAuthDisabledPolicy({ NODE_ENV: "production" }), []);
   });
 
@@ -251,7 +265,13 @@ describe("CY-07: AUTH_DISABLED is development-only and server-side only", () => 
     const envModule = pathToFileURL(path.resolve(process.cwd(), "server/src/config/env.ts")).href;
     const r = spawnSync(
       process.execPath,
-      ["--import", "tsx", "--input-type=module", "-e", `await import(${JSON.stringify(envModule)}); console.log("ENV_OK");`],
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `await import(${JSON.stringify(envModule)}); console.log("ENV_OK");`,
+      ],
       {
         env: {
           PATH: process.env.PATH ?? "",
@@ -292,7 +312,13 @@ describe("CY-08: ADMIN_PASSWORD is only required for the first boot", () => {
   const load = (extra: Record<string, string>) =>
     spawnSync(
       process.execPath,
-      ["--import", "tsx", "--input-type=module", "-e", `await import(${JSON.stringify(envModule)}); console.log("ENV_OK");`],
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `await import(${JSON.stringify(envModule)}); console.log("ENV_OK");`,
+      ],
       { env: { ...baseEnv, ...extra }, encoding: "utf8", timeout: 30_000 },
     );
 
@@ -307,8 +333,9 @@ describe("CY-08: ADMIN_PASSWORD is only required for the first boot", () => {
   });
 
   test("the entrypoint no longer requires ADMIN_PASSWORD", () => {
-    const script = fs.readFileSync(path.resolve(process.cwd(), "docker/entrypoint.sh"), "utf8");
-    const required = script.slice(script.indexOf("required_vars=("), script.indexOf(")", script.indexOf("required_vars=(")));
+    const script = fs.readFileSync(path.resolve(process.cwd(), "docker/entrypoint.mjs"), "utf8");
+    const required = /const required = \[(.*?)\]/.exec(script)?.[1] ?? "";
+    assert.match(required, /"ADMIN_EMAIL"/);
     assert.ok(!required.includes("ADMIN_PASSWORD"));
   });
 });
@@ -316,7 +343,12 @@ describe("CY-08: ADMIN_PASSWORD is only required for the first boot", () => {
 describe("CY-15: plain-http PiDeck agent URLs are flagged", () => {
   test("non-loopback http agents are listed, https and loopback are not", async () => {
     const { plainHttpAgentHosts } = await import("../../src/config/remoteHosts");
-    const logs = (url: string) => ({ type: "pideck-agent" as const, url, tokenEnv: "CY_HOSTLOG_TOKEN_A", timeoutMs: 5000 });
+    const logs = (url: string) => ({
+      type: "pideck-agent" as const,
+      url,
+      tokenEnv: "CY_HOSTLOG_TOKEN_A",
+      timeoutMs: 5000,
+    });
     const hosts = [
       { id: "a", name: "A", cadvisorUrl: "http://192.0.2.1:8080", logs: logs("http://192.0.2.1:5016") },
       { id: "b", name: "B", cadvisorUrl: "http://192.0.2.2:8080", logs: logs("https://agent.example:5016") },
@@ -346,7 +378,9 @@ describe("CY-18: listen address is configurable and loopback for PM2", () => {
   test("ecosystem.config.cjs binds the bare-metal process to loopback", async () => {
     const { createRequire } = await import("node:module");
     const req = createRequire(import.meta.url);
-    const eco = req(path.resolve(process.cwd(), "ecosystem.config.cjs")) as { apps: Array<{ env: Record<string, string> }> };
+    const eco = req(path.resolve(process.cwd(), "ecosystem.config.cjs")) as {
+      apps: Array<{ env: Record<string, string> }>;
+    };
     assert.equal(eco.apps[0].env.BIND_HOST, "127.0.0.1");
   });
 
@@ -365,7 +399,8 @@ describe("CY-27: Permissions-Policy header", () => {
     permissionsPolicyMiddleware({}, { setHeader: (n: string, v: string) => (headers[n] = v) }, () => (called = true));
     assert.ok(called);
     assert.equal(headers["Permissions-Policy"], PERMISSIONS_POLICY);
-    for (const f of ["camera=()", "microphone=()", "geolocation=()", "usb=()"]) assert.ok(PERMISSIONS_POLICY.includes(f));
+    for (const f of ["camera=()", "microphone=()", "geolocation=()", "usb=()"])
+      assert.ok(PERMISSIONS_POLICY.includes(f));
   });
 });
 
@@ -374,7 +409,10 @@ describe("CY-19: deploy backups are owner-only", () => {
     const script = fs.readFileSync(path.resolve(process.cwd(), "scripts/docker-deploy.sh"), "utf8");
     assert.match(script, /run chmod 700 "\$BACKUP_DIR"/);
     // sqlite-backup.mjs creates the file; hardening-7-0.test.ts checks its mode
-    assert.match(fs.readFileSync(path.resolve(process.cwd(), "scripts/sqlite-backup.mjs"), "utf8"), /process\.umask\(0o077\)/);
+    assert.match(
+      fs.readFileSync(path.resolve(process.cwd(), "scripts/sqlite-backup.mjs"), "utf8"),
+      /process\.umask\(0o077\)/,
+    );
     const r = spawnSync("bash", ["-n", path.resolve(process.cwd(), "scripts/docker-deploy.sh")], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
   });
@@ -383,7 +421,10 @@ describe("CY-19: deploy backups are owner-only", () => {
 describe("CY-24 (review): cAdvisor failure logs never contain URL credentials", () => {
   test("a credentialed cAdvisor URL that fails leaves no password in any log line", async () => {
     const { getCadvisorService, scrubUrlCredentials } = await import("../../src/services/cadvisor");
-    assert.equal(scrubUrlCredentials("bad URL: http://usr:pa55w0rd@h:1/x and https://t0k3n@h2/"), "bad URL: http://h:1/x and https://h2/");
+    assert.equal(
+      scrubUrlCredentials("bad URL: http://usr:pa55w0rd@h:1/x and https://t0k3n@h2/"),
+      "bad URL: http://h:1/x and https://h2/",
+    );
 
     const lines: string[] = [];
     const orig = { log: console.log, warn: console.warn, error: console.error };
@@ -433,25 +474,38 @@ describe("CY-03 (review): container label values are admin-only", () => {
   });
 
   test("of an event, non-admins see how the container ended, and nothing a label can put there", () => {
-    const see = (action: string, attributes: Record<string, string>, role = "VIEWER") => eventAttributesForRole(action, attributes, role);
+    const see = (action: string, attributes: Record<string, string>, role = "VIEWER") =>
+      eventAttributesForRole(action, attributes, role);
     const shop = { "com.docker.compose.project": "shop" };
-    assert.deepEqual(see("die", { ...shop, name: "web", image: "registry.example/web:1", exitCode: "137" }), { ...shop, name: HIDDEN_VALUE, image: HIDDEN_VALUE, exitCode: "137" });
+    assert.deepEqual(see("die", { ...shop, name: "web", image: "registry.example/web:1", exitCode: "137" }), {
+      ...shop,
+      name: HIDDEN_VALUE,
+      image: HIDDEN_VALUE,
+      exitCode: "137",
+    });
     assert.deepEqual(see("die", { exitCode: "0" }), { exitCode: "0" });
     assert.deepEqual(see("kill", { signal: "15" }), { signal: "15" });
     // Docker sets each value on one action only. Elsewhere, or in another form, it is a label of the container.
     assert.deepEqual(see("start", { exitCode: "0", signal: "9" }), { exitCode: HIDDEN_VALUE, signal: HIDDEN_VALUE });
     assert.deepEqual(see("die", { signal: "9" }), { signal: HIDDEN_VALUE });
     assert.deepEqual(see("kill", { exitCode: "0" }), { exitCode: HIDDEN_VALUE });
-    for (const exitCode of ["hunter2", "", "1234", "0\n", " 0", "-1", "0x1", "٣"]) assert.deepEqual(see("die", { exitCode }), { exitCode: HIDDEN_VALUE }, JSON.stringify(exitCode));
+    for (const exitCode of ["hunter2", "", "1234", "0\n", " 0", "-1", "0x1", "٣"])
+      assert.deepEqual(see("die", { exitCode }), { exitCode: HIDDEN_VALUE }, JSON.stringify(exitCode));
     const all = { ...shop, name: "web", exitCode: "x", other: "y" };
     assert.deepEqual(see("die", all, "ADMIN"), all);
-    assert.deepEqual(eventAttributesForRole("die", { exitCode: "x", name: "web" }, undefined), { exitCode: HIDDEN_VALUE, name: HIDDEN_VALUE });
+    assert.deepEqual(eventAttributesForRole("die", { exitCode: "x", name: "web" }, undefined), {
+      exitCode: HIDDEN_VALUE,
+      name: HIDDEN_VALUE,
+    });
   });
 
   test("summaries and details apply the label filter", () => {
     const summary = summaryForRole({ id: "x", labels }, "VIEWER");
     assert.ok(!JSON.stringify(summary).includes("$apr1$hash"));
-    const detail = containerDetailForRole({ labels, env: [], mounts: [], command: null } as unknown as ContainerDetail, "VIEWER");
+    const detail = containerDetailForRole(
+      { labels, env: [], mounts: [], command: null } as unknown as ContainerDetail,
+      "VIEWER",
+    );
     assert.ok(!JSON.stringify(detail).includes("$apr1$hash"));
   });
 

@@ -15,7 +15,12 @@ export interface ActionResult {
   json: unknown;
 }
 
-function pushEvent(world: DemoWorld, now: number, container: { id: string; name: string } | null, action: string): void {
+function pushEvent(
+  world: DemoWorld,
+  now: number,
+  container: { id: string; name: string } | null,
+  action: string,
+): void {
   world.eventSeq += 1;
   const ev: DemoEvent = {
     id: world.eventSeq,
@@ -30,7 +35,15 @@ function pushEvent(world: DemoWorld, now: number, container: { id: string; name:
   if (world.events.length > 200) world.events.length = 200;
 }
 
-function pushAudit(world: DemoWorld, now: number, action: string, outcome: string, target: string | null, hostId: string | null = null, detail: string | null = null): void {
+function pushAudit(
+  world: DemoWorld,
+  now: number,
+  action: string,
+  outcome: string,
+  target: string | null,
+  hostId: string | null = null,
+  detail: string | null = null,
+): void {
   world.auditSeq += 1;
   world.audit.unshift({
     id: world.auditSeq,
@@ -89,14 +102,28 @@ interface ContainerActionResult {
 }
 
 /** Apply one container action on the Docker host. The NAS host answers 501, like the server. */
-export function applyContainerAction(world: DemoWorld, now: number, hostId: string, containerId: string, action: ContainerAction): ActionResult {
+export function applyContainerAction(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+  containerId: string,
+  action: ContainerAction,
+): ActionResult {
   if (hostId !== DEMO_HOST_LOCAL) {
     return { status: 501, json: { error: `Host ${hostId} is read-only (provider CADVISOR_ONLY)` } };
   }
   const c = findContainer(world, hostId, containerId);
   if (!c) {
     // The server audits this failure too (routes/actions.ts catch), with the id as target.
-    pushAudit(world, now, `container.${action}`, "failure", containerId, hostId, `Container ${containerId} not found on host ${hostId}`);
+    pushAudit(
+      world,
+      now,
+      `container.${action}`,
+      "failure",
+      containerId,
+      hostId,
+      `Container ${containerId} not found on host ${hostId}`,
+    );
     return { status: 404, json: { error: `Container ${containerId} not found on host ${hostId}` } };
   }
   const iso = new Date(now).toISOString();
@@ -117,7 +144,15 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
       // Docker answers 409 when the container is not running; the route turns
       // that into 409 "Cannot pause <name>: <reason>".
       if (c.state !== "running") {
-        pushAudit(world, now, "container.pause", "failure", containerId, hostId, `Cannot pause ${c.name}: container is not running`);
+        pushAudit(
+          world,
+          now,
+          "container.pause",
+          "failure",
+          containerId,
+          hostId,
+          `Cannot pause ${c.name}: container is not running`,
+        );
         return { status: 409, json: { error: `Cannot pause ${c.name}: container is not running` } };
       }
       c.state = "paused";
@@ -125,7 +160,15 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
       break;
     case "unpause":
       if (c.state !== "paused") {
-        pushAudit(world, now, "container.unpause", "failure", containerId, hostId, `Cannot unpause ${c.name}: container is not paused`);
+        pushAudit(
+          world,
+          now,
+          "container.unpause",
+          "failure",
+          containerId,
+          hostId,
+          `Cannot unpause ${c.name}: container is not paused`,
+        );
         return { status: 409, json: { error: `Cannot unpause ${c.name}: container is not paused` } };
       }
       c.state = "running";
@@ -142,7 +185,15 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
       return { status: 400, json: { error: "Invalid action" } };
   }
   pushEvent(world, now, c, ACTION_EVENT[action] ?? action);
-  pushAudit(world, now, `container.${action}`, "success", c.name, hostId, noop ? `no-op: container already ${c.state}` : `state: ${c.state}`);
+  pushAudit(
+    world,
+    now,
+    `container.${action}`,
+    "success",
+    c.name,
+    hostId,
+    noop ? `no-op: container already ${c.state}` : `state: ${c.state}`,
+  );
   tickAlerts(world, now);
   const result: ContainerActionResult = { success: true, action, name: c.name, state: c.state };
   if (noop) result.noop = true;
@@ -150,7 +201,13 @@ export function applyContainerAction(world: DemoWorld, now: number, hostId: stri
 }
 
 /** One stack action: the same action on every container of the project. */
-export function applyStackAction(world: DemoWorld, now: number, hostId: string, stackName: string, action: "start" | "stop" | "restart" | "remove"): ActionResult {
+export function applyStackAction(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+  stackName: string,
+  action: "start" | "stop" | "restart" | "remove",
+): ActionResult {
   if (hostId !== DEMO_HOST_LOCAL) {
     return { status: 501, json: { error: "Bulk actions are only supported for Docker provider" } };
   }
@@ -166,11 +223,25 @@ export function applyStackAction(world: DemoWorld, now: number, hostId: string, 
   const affected = members.length;
   pushAudit(world, now, `stack.${action}`, "success", stackName, hostId, `${affected} containers`);
   tickAlerts(world, now);
-  return { status: 200, json: { success: true, message: `Successfully performed ${action} on ${affected} containers`, affectedContainers: affected, results: members.map((c) => ({ id: c.id, name: c.name, outcome: "success" })) } };
+  return {
+    status: 200,
+    json: {
+      success: true,
+      message: `Successfully performed ${action} on ${affected} containers`,
+      affectedContainers: affected,
+      results: members.map((c) => ({ id: c.id, name: c.name, outcome: "success" })),
+    },
+  };
 }
 
 /** Apply one container action for a stack action: state + event, no audit row. */
-function applyContainerActionSilently(world: DemoWorld, now: number, hostId: string, containerId: string, action: "start" | "stop" | "restart" | "remove"): void {
+function applyContainerActionSilently(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+  containerId: string,
+  action: "start" | "stop" | "restart" | "remove",
+): void {
   const c = findContainer(world, hostId, containerId);
   if (!c) return;
   const iso = new Date(now).toISOString();
@@ -194,9 +265,29 @@ function applyContainerActionSilently(world: DemoWorld, now: number, hostId: str
 }
 
 /** Alert rules, channels, history: same shapes as the Prisma routes. */
-const CONDITION_TYPES = ["cpu_percent", "memory_percent", "container_status", "unhealthy", "restart_count", "log_pattern"] as const;
+const CONDITION_TYPES = [
+  "cpu_percent",
+  "memory_percent",
+  "container_status",
+  "unhealthy",
+  "restart_count",
+  "log_pattern",
+] as const;
 
-export function applyRuleCreate(world: DemoWorld, now: number, body: { name: string; conditionType: string; operator: string; threshold: string; durationMinutes: number; containerFilter?: string | null; channelId: number; enabled?: string }): ActionResult {
+export function applyRuleCreate(
+  world: DemoWorld,
+  now: number,
+  body: {
+    name: string;
+    conditionType: string;
+    operator: string;
+    threshold: string;
+    durationMinutes: number;
+    containerFilter?: string | null;
+    channelId: number;
+    enabled?: string;
+  },
+): ActionResult {
   // Same validation as the server: insertAlertRuleSchema, then the condition
   // type check of routes/alertRules.ts:51.
   if (!body.name || body.name.length > 255) return { status: 400, json: { error: "Invalid rule" } };
@@ -208,24 +299,56 @@ export function applyRuleCreate(world: DemoWorld, now: number, body: { name: str
   }
   world.ruleSeq += 1;
   const iso = new Date(now).toISOString();
-  const rule = { id: world.ruleSeq, name: body.name, description: null, conditionType: body.conditionType, operator: body.operator, threshold: body.threshold, durationMinutes: body.durationMinutes, containerFilter: body.containerFilter ?? null, channelId: body.channelId, enabled: body.enabled ?? "true", createdAt: iso, updatedAt: iso };
+  const rule = {
+    id: world.ruleSeq,
+    name: body.name,
+    description: null,
+    conditionType: body.conditionType,
+    operator: body.operator,
+    threshold: body.threshold,
+    durationMinutes: body.durationMinutes,
+    containerFilter: body.containerFilter ?? null,
+    channelId: body.channelId,
+    enabled: body.enabled ?? "true",
+    createdAt: iso,
+    updatedAt: iso,
+  };
   world.rules.push(rule);
   pushAudit(world, now, "alert.rule.create", "success", rule.name);
   tickAlerts(world, now);
   return { status: 201, json: rule };
 }
 
-export function applyRulePatch(world: DemoWorld, now: number, id: number, body: Partial<{ name: string; conditionType: string; operator: string; threshold: string; durationMinutes: number; containerFilter: string | null; channelId: number; enabled: string }>): ActionResult {
+export function applyRulePatch(
+  world: DemoWorld,
+  now: number,
+  id: number,
+  body: Partial<{
+    name: string;
+    conditionType: string;
+    operator: string;
+    threshold: string;
+    durationMinutes: number;
+    containerFilter: string | null;
+    channelId: number;
+    enabled: string;
+  }>,
+): ActionResult {
   const rule = world.rules.find((r) => r.id === id);
   if (!rule) return { status: 404, json: { error: "Rule not found" } };
-  if (body.conditionType !== undefined && !CONDITION_TYPES.includes(body.conditionType as (typeof CONDITION_TYPES)[number])) {
+  if (
+    body.conditionType !== undefined &&
+    !CONDITION_TYPES.includes(body.conditionType as (typeof CONDITION_TYPES)[number])
+  ) {
     return { status: 400, json: { error: `Unknown condition type: ${body.conditionType}` } };
   }
-  if (body.name !== undefined && (body.name.length < 1 || body.name.length > 255)) return { status: 400, json: { error: "Invalid rule" } };
+  if (body.name !== undefined && (body.name.length < 1 || body.name.length > 255))
+    return { status: 400, json: { error: "Invalid rule" } };
   Object.assign(rule, body, { updatedAt: new Date(now).toISOString() });
   // An edited rule starts its window again, like the worker's holds key.
   for (const key of Object.keys(world.ruleState)) {
-    if (key.startsWith(`${id}:`)) world.ruleState[key] = { ...world.ruleState[key], holdingSinceMs: null, checkedAtMs: null };
+    if (key.startsWith(`${id}:`))
+      world.ruleState[key] = { ...world.ruleState[key], holdingSinceMs: null, checkedAtMs: null };
   }
   pushAudit(world, now, "alert.rule.update", "success", rule.name);
   tickAlerts(world, now);
@@ -246,16 +369,33 @@ export function applyRuleDelete(world: DemoWorld, now: number, id: number): Acti
   return { status: 200, json: { success: true } };
 }
 
-export function applyChannelCreate(world: DemoWorld, now: number, body: { name: string; type: string; config: string; enabled?: string }): ActionResult {
+export function applyChannelCreate(
+  world: DemoWorld,
+  now: number,
+  body: { name: string; type: string; config: string; enabled?: string },
+): ActionResult {
   world.channelSeq += 1;
   const iso = new Date(now).toISOString();
-  const channel = { id: world.channelSeq, name: body.name, type: body.type, config: body.config, enabled: body.enabled ?? "true", createdAt: iso, updatedAt: iso };
+  const channel = {
+    id: world.channelSeq,
+    name: body.name,
+    type: body.type,
+    config: body.config,
+    enabled: body.enabled ?? "true",
+    createdAt: iso,
+    updatedAt: iso,
+  };
   world.channels.push(channel);
   pushAudit(world, now, "alert.channel.create", "success", channel.name);
   return { status: 201, json: channel };
 }
 
-export function applyChannelPatch(world: DemoWorld, now: number, id: number, body: Partial<{ name: string; type: string; config: string; enabled: string }>): ActionResult {
+export function applyChannelPatch(
+  world: DemoWorld,
+  now: number,
+  id: number,
+  body: Partial<{ name: string; type: string; config: string; enabled: string }>,
+): ActionResult {
   const ch = world.channels.find((c) => c.id === id);
   if (!ch) return { status: 404, json: { error: "Channel not found" } };
   Object.assign(ch, body, { updatedAt: new Date(now).toISOString() });
@@ -286,9 +426,21 @@ export function applyAcknowledge(world: DemoWorld, now: number, alertId: number)
   return { status: 200, json: alert };
 }
 
-export function applyBookmarkCreate(world: DemoWorld, now: number, body: { containerId: string; timestamp: string; note?: string | null; filters?: string | null }): ActionResult {
+export function applyBookmarkCreate(
+  world: DemoWorld,
+  now: number,
+  body: { containerId: string; timestamp: string; note?: string | null; filters?: string | null },
+): ActionResult {
   world.bookmarkSeq += 1;
-  const bm = { id: world.bookmarkSeq, userId: "u1", containerId: body.containerId, timestamp: body.timestamp, note: body.note ?? null, filters: body.filters ?? null, createdAt: new Date(now).toISOString() };
+  const bm = {
+    id: world.bookmarkSeq,
+    userId: "u1",
+    containerId: body.containerId,
+    timestamp: body.timestamp,
+    note: body.note ?? null,
+    filters: body.filters ?? null,
+    createdAt: new Date(now).toISOString(),
+  };
   world.bookmarks.unshift(bm);
   return { status: 201, json: bm };
 }
@@ -300,9 +452,20 @@ export function applyBookmarkDelete(world: DemoWorld, id: number): ActionResult 
   return { status: 200, json: { success: true } };
 }
 
-export function applySavedSearchCreate(world: DemoWorld, now: number, body: { name: string; query: string; description?: string | null }): ActionResult {
+export function applySavedSearchCreate(
+  world: DemoWorld,
+  now: number,
+  body: { name: string; query: string; description?: string | null },
+): ActionResult {
   world.savedSearchSeq += 1;
-  const s = { id: world.savedSearchSeq, userId: "u1", name: body.name, description: body.description ?? null, query: body.query, createdAt: new Date(now).toISOString() };
+  const s = {
+    id: world.savedSearchSeq,
+    userId: "u1",
+    name: body.name,
+    description: body.description ?? null,
+    query: body.query,
+    createdAt: new Date(now).toISOString(),
+  };
   world.savedSearches.unshift(s);
   return { status: 201, json: s };
 }
@@ -316,13 +479,24 @@ export function applySavedSearchDelete(world: DemoWorld, id: number): ActionResu
 
 /** Removal of the dangling images with these ids; one audit row per image, like routes/disk.ts. */
 export function applyImageCleanup(world: DemoWorld, now: number, hostId: string, ids: string[]): ActionResult {
-  if (hostId !== DEMO_HOST_LOCAL) return { status: 501, json: { error: `Host ${hostId} has no Docker socket (provider CADVISOR_ONLY)` } };
+  if (hostId !== DEMO_HOST_LOCAL)
+    return { status: 501, json: { error: `Host ${hostId} has no Docker socket (provider CADVISOR_ONLY)` } };
   const dangling = new Set(danglingFor(world).images.map((img) => img.id));
   const results = ids.map((id) => {
     const removed = dangling.delete(id);
     if (removed) world.removedImageIds.push(id);
-    pushAudit(world, now, "image.remove", removed ? "success" : "failure", id, hostId, removed ? "dangling image" : "skipped: not a dangling image");
-    return removed ? { id, outcome: "removed" as const } : { id, outcome: "skipped" as const, reason: "not a dangling image" };
+    pushAudit(
+      world,
+      now,
+      "image.remove",
+      removed ? "success" : "failure",
+      id,
+      hostId,
+      removed ? "dangling image" : "skipped: not a dangling image",
+    );
+    return removed
+      ? { id, outcome: "removed" as const }
+      : { id, outcome: "skipped" as const, reason: "not a dangling image" };
   });
   return { status: 200, json: { results } };
 }

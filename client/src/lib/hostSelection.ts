@@ -34,5 +34,7 @@ export function hostDisplayName(hosts: HostSummary[], id: string): string {
 
 /** Name of a host in a list. The node is added only when the name does not hold it already. */
 export function hostLabel(host: { name: string; nodeLabel: string }): string {
-  return host.name.toLowerCase().includes(host.nodeLabel.toLowerCase()) ? host.name : `${host.name} (${host.nodeLabel})`;
+  return host.name.toLowerCase().includes(host.nodeLabel.toLowerCase())
+    ? host.name
+    : `${host.name} (${host.nodeLabel})`;
 }

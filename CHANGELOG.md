@@ -5,6 +5,37 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.4.0] - 2027-01-01
+
+### Before you update
+- **The database does not change,** and the user (uid 1000) and the volumes are the same.
+- **The image has no shell any more.** `docker exec ... sh` does not work; `docker exec ... node` does.
+- **Deploy script:** it needs `gh` with a token that can only read public repositories, in `GH_TOKEN`. It mounts the host logs only when `CY_USE_HOSTLOGS_OVERRIDE=1` is set or the running container has them.
+- **A VIEWER no longer sees the log of the ContainerYard container itself.** It can hold error details that are for administrators.
+- **Alert history:** at most 50,000 closed alerts are kept per host.
+
+### Security
+- A full audit found 45 points; 42 are fixed here and one in part. See the [report](docs/security/SECURITY_AUDIT_2027-01-01.md).
+- **The install steps now check what they start.** They check out nothing until the signature of the release tag is right, and start the image only when GitHub confirms that this repository built it. The script prints a `CY_IMAGE` line that keeps exactly this image.
+- **Google sign-in** leaves no token in the browser, and the server accepts only a sign-in of the last five minutes.
+- **One monitored host or one user can no longer use up the memory** with container lists, event floods or abandoned log reads.
+
+### Changed
+- **The image is based on distroless Debian 13:** Node and its libraries, without a shell or a package manager. It is about 130 MB smaller, and the scanner lists 46 known findings instead of 239; none of them has a fix yet.
+- **Releases are built once.** The same image is started, scanned and then signed, in separate jobs. A fixable critical or high finding stops a release; before, only a critical one did. The full scan reports are kept for 90 days with the run.
+- The native Prisma engines in the image are checked against checksums in this repository.
+- The README is shorter; the description of the parts is now in the [user guide](docs/GUIDE.md).
+- Updated packages (#120, #121).
+
+### Fixed
+- **Alerts are not lost** when the database cannot store one at that moment, and waiting alerts are still sent when the app stops.
+- **Alert rules that can never fire** are refused with a message.
+- **The dashboard opens after a dropped connection:** the entry script and the page parts are requested again.
+- **Queries no longer wait for each other until they fail** when the database is busy.
+- **A flood of coloured log lines** no longer freezes the tab.
+- **"Log out"** works when the session has already ended, and says so when the server does not answer.
+- The deploy script makes its backup for every user of the host, asks the address in `CY_BIND` for the health check, and says so when a version does not exist.
+
 ## [7.3.2] - 2026-12-25
 
 ### Before you update

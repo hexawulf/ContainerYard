@@ -49,7 +49,10 @@ export function StatusPill({
 export const NOT_RUNNING = new Set(["created", "exited", "dead", "removing"]);
 
 /** Tone and word for a container state, with the healthcheck state winning when it says something. */
-export function containerStatus(state: string | undefined, health?: string | null): { tone: StatusTone; label: string } {
+export function containerStatus(
+  state: string | undefined,
+  health?: string | null,
+): { tone: StatusTone; label: string } {
   // Docker calls every container with a health check "unhealthy" once it is stopped.
   if (state && NOT_RUNNING.has(state)) return { tone: "neutral", label: state };
   if (health === "unhealthy") return { tone: "danger", label: "unhealthy" };

@@ -1,6 +1,9 @@
+import { Gate } from "../lib/gate";
 import { HttpError, errorInfo, errorMessage } from "../lib/httpError";
 import {
   effectiveMemoryLimit,
+  MAX_ANSWER_BYTES,
+  MAX_CONTAINER_BYTES,
   parseCadvisorContainer,
   parseMachineMemory,
   readCadvisorJson,
@@ -11,17 +14,15 @@ import { statsCache } from "../lib/ttlCache";
 import { scrubUrlCredentials } from "../lib/scrubUrl";
 import { aggregateHostSummary, type HostSummaryEntry } from "./hostSummary";
 import { log } from "../../vite";
-import type {
-  ContainerDetail,
-  ContainerStats,
-  ContainerSummary,
-} from "../models/containers";
+import type { ContainerDetail, ContainerStats, ContainerSummary } from "../models/containers";
 
 /**
  * Most containers read from one host. Every id becomes rows in the metrics
  * table, so a host that invents ids could fill the disk.
  */
 const MAX_CONTAINERS = 1000;
+/** Most entries looked at. cAdvisor lists all cgroups, and only some of them are containers. */
+const MAX_ENTRIES = 10_000;
 const crowdedHosts = new Set<string>();
 
 const HOST_MEMORY_TTL_MS = 60 * 60_000;
@@ -49,7 +50,8 @@ async function hostMemory(baseUrl: string): Promise<number | undefined> {
       current.bytes = bytes;
       current.askAt = Date.now() + HOST_MEMORY_TTL_MS;
     });
-    if (isFirst) current.first = Promise.race([asked, new Promise<void>((r) => setTimeout(r, HOST_MEMORY_WAIT_MS).unref())]);
+    if (isFirst)
+      current.first = Promise.race([asked, new Promise<void>((r) => setTimeout(r, HOST_MEMORY_WAIT_MS).unref())]);
   }
   await entry.first;
   return entry.bytes;
@@ -74,9 +76,12 @@ async function readHostMemory(base: string): Promise<number | undefined> {
 /** The Docker containers in an answer, with checked values. */
 function dockerContainersOf(data: unknown, hostLabel: string): CadvisorContainer[] {
   const containers: CadvisorContainer[] = [];
-  for (const raw of Array.isArray(data) ? data : []) {
+  for (const raw of Array.isArray(data) ? data.slice(0, MAX_ENTRIES) : []) {
+    // The name first: it is cheap to check, and it sorts out most entries.
+    const name = (raw as { name?: unknown } | null)?.name;
+    if (typeof name !== "string" || name.length > 1024 || !isDockerContainerPath(name)) continue;
     const container = parseCadvisorContainer(raw);
-    if (!container || !isDockerContainerPath(container.name)) continue;
+    if (!container) continue;
     if (containers.length >= MAX_CONTAINERS) {
       if (!crowdedHosts.has(hostLabel)) {
         crowdedHosts.add(hostLabel);
@@ -92,12 +97,45 @@ function dockerContainersOf(data: unknown, hostLabel: string): CadvisorContainer
 // Possible cAdvisor API endpoints to try, in order of preference
 const CADVISOR_ENDPOINTS = [
   "/api/v1.3/subcontainers",
-  "/api/v1.0/subcontainers", 
+  "/api/v1.0/subcontainers",
   "/api/v2.0/subcontainers",
   "/subcontainers",
 ];
 
 const REQUEST_TIMEOUT_MS = 10_000;
+
+/**
+ * Answers of one server that are read at the same time. A list can need some
+ * hundred megabytes of memory while it is read, and a server can send slowly
+ * on purpose.
+ */
+const listGates = new Map<string, Gate>();
+const containerGates = new Map<string, Gate>();
+
+function gateFor(gates: Map<string, Gate>, url: string, atOnce: number): Gate {
+  const { origin } = new URL(url);
+  let gate = gates.get(origin);
+  if (!gate) gates.set(origin, (gate = new Gate(atOnce, 50)));
+  return gate;
+}
+
+/** One answer about containers, as JSON. The time limit includes the wait for a free place. */
+async function readContainers(
+  url: string,
+  { single = false, signal }: { single?: boolean; signal?: AbortSignal } = {},
+): Promise<unknown> {
+  const limit = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const ends = signal ? AbortSignal.any([limit, signal]) : limit;
+  const gate = single ? gateFor(containerGates, url, 5) : gateFor(listGates, url, 2);
+  return gate.run(async () => {
+    const response = await requestContainers(url, ends);
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new HttpError(`cAdvisor request failed: ${response.status}`, response.status);
+    }
+    return readCadvisorJson(response, single ? MAX_CONTAINER_BYTES : MAX_ANSWER_BYTES);
+  }, ends);
+}
 
 /** cAdvisor servers (or proxies in front of them) that only take GET. */
 const getOnlyOrigins = new Set<string>();
@@ -109,9 +147,8 @@ const POST_REFUSED = new Set([400, 403, 405, 501]);
  * the last two are used, so the v1.3 API is asked for two. A server that
  * refuses the POST is asked with a plain GET, then and from then on.
  */
-async function requestContainers(url: string): Promise<Response> {
+async function requestContainers(url: string, signal: AbortSignal): Promise<Response> {
   const { origin, pathname } = new URL(url);
-  const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   // redirect "error": only the configured address is asked.
   if (pathname.includes("/api/v1.3/") && !getOnlyOrigins.has(origin)) {
     const response = await fetch(url, {
@@ -136,14 +173,14 @@ const MAX_ERRORS_PER_WINDOW = 3; // Max 3 errors per window
 function shouldLogError(hostId: string): boolean {
   const now = Date.now();
   const timestamps = errorLogTimestamps.get(hostId) || [];
-  
+
   // Remove old timestamps outside the window
-  const recentTimestamps = timestamps.filter(ts => now - ts < ERROR_LOG_WINDOW_MS);
-  
+  const recentTimestamps = timestamps.filter((ts) => now - ts < ERROR_LOG_WINDOW_MS);
+
   if (recentTimestamps.length >= MAX_ERRORS_PER_WINDOW) {
     return false; // Rate limit exceeded
   }
-  
+
   recentTimestamps.push(now);
   errorLogTimestamps.set(hostId, recentTimestamps);
   return true;
@@ -184,15 +221,15 @@ function extractContainerId(name: string): string {
   // Format 1: /system.slice/docker-{containerId}.scope
   // Format 2: /docker/{containerId}
   // Format 3: {containerId}
-  
-  if (name.includes('/system.slice/docker-') && name.endsWith('.scope')) {
-    return name.replace(/^\/system\.slice\/docker-|\.scope$/g, '');
+
+  if (name.includes("/system.slice/docker-") && name.endsWith(".scope")) {
+    return name.replace(/^\/system\.slice\/docker-|\.scope$/g, "");
   }
-  
-  if (name.startsWith('/docker/')) {
-    return name.replace(/^\/docker\//, '');
+
+  if (name.startsWith("/docker/")) {
+    return name.replace(/^\/docker\//, "");
   }
-  
+
   return name.replace(/^\/?docker\/?/, "");
 }
 
@@ -229,8 +266,7 @@ export function cpuPercentFromSamples(
   const prevTotal = previous?.cpu?.usage?.total;
   const latestTotal = latest?.cpu?.usage?.total;
   if (!previous || !latest || prevTotal === undefined || latestTotal === undefined) return 0;
-  const elapsedNs =
-    (new Date(latest.timestamp).getTime() - new Date(previous.timestamp).getTime()) * 1e6;
+  const elapsedNs = (new Date(latest.timestamp).getTime() - new Date(previous.timestamp).getTime()) * 1e6;
   const usedNs = latestTotal - prevTotal;
   if (!(elapsedNs > 0) || !(usedNs > 0)) return 0;
   return (usedNs / elapsedNs) * 100;
@@ -338,25 +374,22 @@ class CadvisorService {
     return `${base}${suffix}`;
   }
 
-  private async fetchJson(path: string): Promise<unknown> {
-    const url = this.buildUrl(path);
+  private async fetchJson(path: string, options?: { single: boolean; signal?: AbortSignal }): Promise<unknown> {
     try {
-      const response = await requestContainers(url);
-      if (!response.ok) {
-        throw new HttpError(`cAdvisor request failed: ${response.status}`, response.status);
-      }
-      return await readCadvisorJson(response);
+      return await readContainers(this.buildUrl(path), options);
     } catch (error: unknown) {
       const { name } = errorInfo(error);
-      if (name === 'AbortError' || name === 'TimeoutError') {
+      if (name === "AbortError" || name === "TimeoutError") {
         throw new HttpError("cAdvisor request timed out", 504);
       }
       throw error;
     }
   }
 
-  private async fetchContainer(containerId: string): Promise<CadvisorContainer> {
-    const container = parseCadvisorContainer(await this.fetchJson(`/api/v1.3/containers${containerId}`));
+  private async fetchContainer(containerId: string, signal?: AbortSignal): Promise<CadvisorContainer> {
+    const container = parseCadvisorContainer(
+      await this.fetchJson(`/api/v1.3/containers${containerId}`, { single: true, signal }),
+    );
     if (!container) throw new HttpError("cAdvisor sent an unusable answer", 502);
     return container;
   }
@@ -375,16 +408,16 @@ class CadvisorService {
 
     this.endpointProbePromise = (async () => {
       const errors: string[] = [];
-      
+
       for (const endpoint of CADVISOR_ENDPOINTS) {
         try {
           const url = this.buildUrl(endpoint);
-          const response = await fetch(url, { 
-            method: 'HEAD',
+          const response = await fetch(url, {
+            method: "HEAD",
             redirect: "error",
-            signal: AbortSignal.timeout(5000)
+            signal: AbortSignal.timeout(5000),
           });
-          
+
           if (response.ok) {
             this.workingEndpoint = endpoint;
             log(`[cAdvisor] Found working endpoint: ${endpoint} for host ${this.hostId}`);
@@ -396,7 +429,7 @@ class CadvisorService {
       }
 
       // If none worked, default to the first one and let it fail with proper error
-      log(`[cAdvisor] No working endpoint found for host ${this.hostId}. Tried: ${errors.join(', ')}`, "warn");
+      log(`[cAdvisor] No working endpoint found for host ${this.hostId}. Tried: ${errors.join(", ")}`, "warn");
       this.workingEndpoint = CADVISOR_ENDPOINTS[0];
       return this.workingEndpoint;
     })();
@@ -409,9 +442,7 @@ class CadvisorService {
     return entries.map((entry) => entry.container);
   }
 
-  async listContainerStats(
-    host: HostConfig,
-  ): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
+  async listContainerStats(host: HostConfig): Promise<Array<{ container: ContainerSummary; stats: ContainerStats }>> {
     try {
       const endpoint = await this.probeEndpoint();
       const [answer, machineMemory] = await Promise.all([this.fetchJson(endpoint), hostMemory(this.baseUrl)]);
@@ -424,25 +455,25 @@ class CadvisorService {
       if (shouldLogError(host.id)) {
         log(`[cAdvisor] Failed to list containers for host ${host.id}: ${message}`, "error");
       }
-      
+
       // Create appropriate error based on the failure (never echo internal baseUrl to clients)
       if (status === 404) {
         throw new HttpError(`cAdvisor endpoint not found (404) for host ${host.id}`, 502, {
-          code: 'CADVISOR_ENDPOINT_NOT_FOUND',
+          code: "CADVISOR_ENDPOINT_NOT_FOUND",
           hostId: host.id,
         });
       }
-      
-      if (status === 504 || message.includes('timed out')) {
+
+      if (status === 504 || message.includes("timed out")) {
         throw new HttpError(`cAdvisor request timed out for host ${host.id}`, 504, {
-          code: 'CADVISOR_TIMEOUT',
+          code: "CADVISOR_TIMEOUT",
           hostId: host.id,
         });
       }
-      
+
       // Generic cAdvisor error
       throw new HttpError(`cAdvisor service error for host ${host.id}: ${message}`, 502, {
-        code: 'CADVISOR_ERROR',
+        code: "CADVISOR_ERROR",
         hostId: host.id,
         originalError: message,
       });
@@ -450,9 +481,9 @@ class CadvisorService {
   }
 
   /** Name and image of a container. It fails without a line in the log: a container that just ended is not a problem. */
-  async identify(containerId: string): Promise<{ name: string; image: string }> {
+  async identify(containerId: string, signal: AbortSignal): Promise<{ name: string; image: string }> {
     assertContainerPath(containerId);
-    const container = await this.fetchContainer(containerId);
+    const container = await this.fetchContainer(containerId, signal);
     return { name: computeName(container), image: container.spec?.image ?? "" };
   }
 
@@ -536,14 +567,12 @@ type CadStat = {
 
 async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
   const normalizedBase = baseUrl.replace(/\/+$/, "");
-  const [response, machineMemory] = await Promise.all([
-    requestContainers(`${normalizedBase}/api/v1.3/subcontainers`),
+  const [answer, machineMemory] = await Promise.all([
+    readContainers(`${normalizedBase}/api/v1.3/subcontainers`),
     hostMemory(baseUrl),
   ]);
-  if (!response.ok) throw new Error(`cAdvisor upstream returned HTTP ${response.status}`);
-  
   const out: CadStat[] = [];
-  for (const c of dockerContainersOf(await readCadvisorJson(response), "a host")) {
+  for (const c of dockerContainersOf(answer, "a host")) {
     const name = computeName(c);
 
     const id = extractContainerId(c.name);
@@ -551,16 +580,19 @@ async function listCadvisorContainers(baseUrl: string): Promise<CadStat[]> {
     const prev = c.stats[c.stats.length - 2];
     const mem = last?.memory?.working_set ?? last?.memory?.usage ?? 0;
     const lim = effectiveMemoryLimit(c.spec?.memory?.limit, machineMemory);
-    
+
     out.push({
-      name, id, cgroupPath: c.name, image: c.spec?.image,
+      name,
+      id,
+      cgroupPath: c.name,
+      image: c.spec?.image,
       state: "running",
       cpuPct: cpuPercentFromSamples(prev, last),
       memBytes: mem,
-      memLimitBytes: lim
+      memLimitBytes: lim,
     });
   }
-  
+
   return out;
 }
 

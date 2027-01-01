@@ -8,10 +8,7 @@ import { formatPorts } from "../../src/lib/utils";
  */
 
 test("formatPorts shows the host port first", () => {
-  assert.equal(
-    formatPorts([{ privatePort: 5008, publicPort: 5108, protocol: "tcp" }]),
-    "5108 → 5008/tcp",
-  );
+  assert.equal(formatPorts([{ privatePort: 5008, publicPort: 5108, protocol: "tcp" }]), "5108 → 5008/tcp");
 });
 
 test("formatPorts lists several mappings and unpublished ports", () => {

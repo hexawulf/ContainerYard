@@ -12,12 +12,8 @@ export default function NotFound() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card">
             <AlertCircle className="h-6 w-6 text-status-danger" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            404 - Page Not Found
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            The page you are looking for doesn't exist or has been moved.
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">404 - Page Not Found</h1>
+          <p className="text-sm text-muted-foreground">The page you are looking for doesn't exist or has been moved.</p>
           <div className="pt-2 space-y-2">
             <Link href="/dashboard">
               <Button className="w-full">Return to Dashboard</Button>

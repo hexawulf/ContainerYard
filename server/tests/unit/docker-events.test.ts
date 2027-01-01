@@ -175,12 +175,28 @@ test("non-container events and exec probe noise are ignored, a restart is counte
   await settle();
 
   fake.streams[0].emitLine({ Type: "network", Action: "connect", Actor: { ID: "net-1" } });
-  fake.streams[0].emitLine({ Type: "container", Action: "exec_create", Actor: { ID: "ctr-1", Attributes: { name: "web" } } });
-  fake.streams[0].emitLine({ Type: "container", Action: "exec_start", Actor: { ID: "ctr-1", Attributes: { name: "web" } } });
-  fake.streams[0].emitLine({ Type: "container", Action: "exec_die", Actor: { ID: "ctr-1", Attributes: { name: "web" } } });
+  fake.streams[0].emitLine({
+    Type: "container",
+    Action: "exec_create",
+    Actor: { ID: "ctr-1", Attributes: { name: "web" } },
+  });
+  fake.streams[0].emitLine({
+    Type: "container",
+    Action: "exec_start",
+    Actor: { ID: "ctr-1", Attributes: { name: "web" } },
+  });
+  fake.streams[0].emitLine({
+    Type: "container",
+    Action: "exec_die",
+    Actor: { ID: "ctr-1", Attributes: { name: "web" } },
+  });
   fake.streams[0].emitLine({ Type: "container", Action: "stop", Actor: { ID: "ctr-1", Attributes: { name: "web" } } });
   fake.streams[0].emitLine(startEvent("ctr-1", "web"));
-  fake.streams[0].emitLine({ Type: "container", Action: "restart", Actor: { ID: "ctr-1", Attributes: { name: "web" } } });
+  fake.streams[0].emitLine({
+    Type: "container",
+    Action: "restart",
+    Actor: { ID: "ctr-1", Attributes: { name: "web" } },
+  });
   await settle();
 
   assert.deepEqual(
@@ -194,7 +210,11 @@ test("non-container events and exec probe noise are ignored, a restart is counte
     "docker restart sends start and restart: that is one restart",
   );
   // A new container: its first start is not a restart, the next one is.
-  fake.streams[0].emitLine({ Type: "container", Action: "create", Actor: { ID: "ctr-2", Attributes: { name: "new" } } });
+  fake.streams[0].emitLine({
+    Type: "container",
+    Action: "create",
+    Actor: { ID: "ctr-2", Attributes: { name: "new" } },
+  });
   fake.streams[0].emitLine(startEvent("ctr-2", "new"));
   await settle();
   assert.equal(fake.restarts.length, 1);
@@ -225,9 +245,18 @@ test("a started host records events without any subscriber, and stop() ends it",
 test("a host with neither a Docker socket nor a cAdvisor address cannot subscribe", () => {
   const fake = makeDeps();
   const hub = new DockerEventsHub(fake.deps);
-  assert.equal(hub.subscribe("remote", () => {}), null);
-  assert.equal(hub.subscribe("unknown-host", () => {}), null);
-  assert.deepEqual(["remote", "unknown-host", "local"].map((id) => hub.canReport(id)), [false, false, true]);
+  assert.equal(
+    hub.subscribe("remote", () => {}),
+    null,
+  );
+  assert.equal(
+    hub.subscribe("unknown-host", () => {}),
+    null,
+  );
+  assert.deepEqual(
+    ["remote", "unknown-host", "local"].map((id) => hub.canReport(id)),
+    [false, false, true],
+  );
   assert.equal(fake.openCalls, 0);
 });
 
@@ -329,7 +358,10 @@ test("events that come together are stored and sent in their order, also when th
   fake.streams[0].emitLine(startEvent("ctr-1", "job"));
   fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: "die" });
   await new Promise((r) => setTimeout(r, 60));
-  assert.deepEqual(fake.saved.map((r) => r.action), ["start", "die"]);
+  assert.deepEqual(
+    fake.saved.map((r) => r.action),
+    ["start", "die"],
+  );
   assert.deepEqual(sent, ["start", "die"]);
   // One that cannot be handled does not hold up the next.
   fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: 5 });
@@ -349,5 +381,8 @@ test("an event that is never stored does not stop the ones after it", async () =
   fake.streams[0].emitLine({ ...startEvent("ctr-1", "job"), Action: "die" });
   const end = Date.now() + 8000;
   while (fake.saved.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
-  assert.deepEqual(fake.saved.map((r) => r.action), ["die"]);
+  assert.deepEqual(
+    fake.saved.map((r) => r.action),
+    ["die"],
+  );
 });

@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { appendLogLines, createLogBatcher, createReplayFilter, MAX_LOG_BUFFER_LINES, type LogBatcher } from "@/lib/logBuffer";
+import { cutLine } from "@/lib/ansi";
+import {
+  appendLogLines,
+  createLogBatcher,
+  createReplayFilter,
+  MAX_LOG_BUFFER_LINES,
+  type LogBatcher,
+} from "@/lib/logBuffer";
 import { ApiError, apiFetch, openEventStream } from "@/lib/api";
 
 /**
@@ -35,13 +42,7 @@ const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
 const STABLE_AFTER_MS = 5000;
 
-export function useLogStream({
-  url,
-  active,
-  paused = false,
-  sessionProbeUrl,
-  onGapMessage,
-}: UseLogStreamOptions) {
+export function useLogStream({ url, active, paused = false, sessionProbeUrl, onGapMessage }: UseLogStreamOptions) {
   const [lines, setLines] = useState<string[]>([]);
   const [state, setState] = useState<StreamState>("idle");
   const [reconnectInMs, setReconnectInMs] = useState<number | null>(null);
@@ -106,7 +107,7 @@ export function useLogStream({
     const es = openEventStream(currentUrl, { withCredentials: true });
 
     es.addEventListener("line", (event) => {
-      const line = (event as MessageEvent<string>).data;
+      const line = cutLine((event as MessageEvent<string>).data);
       if (replayRef.current.accept(line) && !pausedRef.current) batcher.push(line);
     });
 

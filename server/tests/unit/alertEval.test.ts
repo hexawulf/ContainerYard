@@ -84,7 +84,10 @@ test("LogReadCursor: reads only new lines, bounded in size and time", () => {
   const line = (t: string, text: string) => `${t} ${text}`;
   const t1 = "2026-12-18T11:59:00.000Z";
   const t2 = "2026-12-18T11:59:30.000Z";
-  const fresh = cursor.takeNew([line(t1, "all good"), line(t2, "ERROR disk full"), line(t2, "ERROR disk full")].join("\n"));
+  const fresh = cursor.takeNew(
+    [line(t1, "all good"), line(t2, "ERROR disk full"), line(t2, "ERROR disk full")].join("\n"),
+  );
+  cursor.done();
   assert.equal(fresh.length, 3);
   assert.equal(countMatches(fresh, "ERROR"), 2);
   assert.equal(countMatches(fresh, "good"), 1);
@@ -101,7 +104,10 @@ test("LogReadCursor: reads only new lines, bounded in size and time", () => {
 
 test("LogReadCursor: takeNew caps the lines it looks at", () => {
   const cursor = new LogReadCursor();
-  const lines = Array.from({ length: LOG_PATTERN_MAX_LINES + 300 }, (_, i) => `2026-12-18T12:00:${String(i % 60).padStart(2, "0")}.000Z ERROR line ${i}`);
+  const lines = Array.from(
+    { length: LOG_PATTERN_MAX_LINES + 300 },
+    (_, i) => `2026-12-18T12:00:${String(i % 60).padStart(2, "0")}.000Z ERROR line ${i}`,
+  );
   // Only the last lines are examined, so no more than the limit can count.
   assert.equal(cursor.takeNew(lines.join("\n")).length, LOG_PATTERN_MAX_LINES);
   assert.equal(LOG_PATTERN_MAX_LINES, 5000);

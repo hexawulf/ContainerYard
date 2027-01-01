@@ -44,25 +44,39 @@ export function ActivityCard() {
           </SelectTrigger>
           <SelectContent>
             {AUDIT_CATEGORIES.map((c) => (
-              <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+              <SelectItem key={c.value} value={c.value}>
+                {c.label}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </CardHeader>
       <CardContent className="space-y-3">
         {query.isError ? (
-          <p className="text-sm text-status-danger" role="alert">The activity did not load: {errorMessage(query.error)}</p>
+          <p className="text-sm text-status-danger" role="alert">
+            The activity did not load: {errorMessage(query.error)}
+          </p>
         ) : query.isLoading ? (
           <Skeleton className="h-40 w-full" />
         ) : rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground" data-testid="activity-empty">Nothing recorded here yet.</p>
+          <p className="text-sm text-muted-foreground" data-testid="activity-empty">
+            Nothing recorded here yet.
+          </p>
         ) : (
           <ul className="divide-y rounded-md border" data-testid="activity-list">
-            {rows.map((row) => <ActivityRow key={row.id} row={row} />)}
+            {rows.map((row) => (
+              <ActivityRow key={row.id} row={row} />
+            ))}
           </ul>
         )}
         {query.hasNextPage && (
-          <Button size="sm" variant="outline" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage} data-testid="button-older-activity">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => void query.fetchNextPage()}
+            disabled={query.isFetchingNextPage}
+            data-testid="button-older-activity"
+          >
             {query.isFetchingNextPage ? "Loading…" : "Show older"}
           </Button>
         )}
@@ -82,8 +96,14 @@ function ActivityRow({ row }: { row: AuditRow }) {
         </time>
       </span>
       <span className="min-w-0 flex-1 text-sm">
-        <span className="font-medium" title={row.action}>{auditActionLabel(row.action)}</span>
-        {row.target && <span className="ml-1.5 break-all font-mono text-xs" title={row.target}>{shortId(row.target)}</span>}
+        <span className="font-medium" title={row.action}>
+          {auditActionLabel(row.action)}
+        </span>
+        {row.target && (
+          <span className="ml-1.5 break-all font-mono text-xs" title={row.target}>
+            {shortId(row.target)}
+          </span>
+        )}
         {row.hostId && <span className="ml-1.5 text-xs text-muted-foreground">on {row.hostId}</span>}
         {row.detail && <span className="block break-words text-xs text-muted-foreground">{row.detail}</span>}
       </span>

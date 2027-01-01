@@ -4,24 +4,66 @@ import type { AlertRule } from "@shared/schema";
 import type { HostConfig } from "../../src/config/hosts";
 import type { ContainerStats, ContainerSummary } from "../../src/models/containers";
 
-export const dockerHost: HostConfig = { id: "local", name: "Local", provider: "DOCKER", nodeLabel: "local", docker: { socketPath: "/x.sock" } };
-export const remoteHost: HostConfig = { id: "edge", name: "Edge", provider: "CADVISOR_ONLY", nodeLabel: "edge", cadvisorUrl: "http://127.0.0.1:1/" };
+export const dockerHost: HostConfig = {
+  id: "local",
+  name: "Local",
+  provider: "DOCKER",
+  nodeLabel: "local",
+  docker: { socketPath: "/x.sock" },
+};
+export const remoteHost: HostConfig = {
+  id: "edge",
+  name: "Edge",
+  provider: "CADVISOR_ONLY",
+  nodeLabel: "edge",
+  cadvisorUrl: "http://127.0.0.1:1/",
+};
 
 export function container(over: Partial<ContainerSummary> = {}): ContainerSummary {
   return {
-    id: "c1", hostId: "local", provider: "DOCKER", name: "web", image: "nginx:1", state: "running", status: "Up",
-    node: "local", createdAt: "2026-12-18T00:00:00.000Z", labels: {}, networks: [], ports: [], ...over,
+    id: "c1",
+    hostId: "local",
+    provider: "DOCKER",
+    name: "web",
+    image: "nginx:1",
+    state: "running",
+    status: "Up",
+    node: "local",
+    createdAt: "2026-12-18T00:00:00.000Z",
+    labels: {},
+    networks: [],
+    ports: [],
+    ...over,
   };
 }
 
 export function rule(over: Partial<AlertRule> = {}): AlertRule {
   return {
-    id: 1, name: "r1", description: null, conditionType: "container_status", operator: "==", threshold: "exited",
-    durationMinutes: 0, containerFilter: null, channelId: 7, enabled: "true", createdAt: new Date(0), updatedAt: new Date(0), ...over,
+    id: 1,
+    name: "r1",
+    description: null,
+    conditionType: "container_status",
+    operator: "==",
+    threshold: "exited",
+    durationMinutes: 0,
+    containerFilter: null,
+    channelId: 7,
+    enabled: "true",
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    ...over,
   };
 }
 
-export interface Row { id: number; ruleId: number; hostId: string | null; containerId: string; containerName: string; resolved: boolean; createdAt?: number }
+export interface Row {
+  id: number;
+  ruleId: number;
+  hostId: string | null;
+  containerId: string;
+  containerName: string;
+  resolved: boolean;
+  createdAt?: number;
+}
 
 export function setup(over: { hosts?: HostConfig[]; rows?: Row[] } = {}) {
   const w = {
@@ -44,8 +86,14 @@ export function setup(over: { hosts?: HostConfig[]; rows?: Row[] } = {}) {
   const store: AlertStore = {
     enabledRules: async () => w.rules,
     lastFired: async (ruleIds, hostId, containerId) =>
-      Math.max(0, ...w.rows.filter((r) => ruleIds.includes(r.ruleId) && r.hostId === hostId && r.containerId === containerId).map((r) => r.createdAt ?? 0)),
-    channel: async (id) => (w.channelExists ? { id, name: "hook", type: "webhook", config: "{}", enabled: "true" } : null),
+      Math.max(
+        0,
+        ...w.rows
+          .filter((r) => ruleIds.includes(r.ruleId) && r.hostId === hostId && r.containerId === containerId)
+          .map((r) => r.createdAt ?? 0),
+      ),
+    channel: async (id) =>
+      w.channelExists ? { id, name: "hook", type: "webhook", config: "{}", enabled: "true" } : null,
     unresolved: async () => {
       if (w.unresolvedFails-- > 0) throw new Error("database is locked");
       return w.rows.filter((r) => !r.resolved).sort((a, b) => b.id - a.id);
@@ -53,7 +101,15 @@ export function setup(over: { hosts?: HostConfig[]; rows?: Row[] } = {}) {
     createHistory: async (row) => {
       if (w.createFails) throw new Error("database is locked");
       const id = w.rows.length + 1;
-      w.rows.push({ id, resolved: false, createdAt: w.now, ruleId: row.ruleId, hostId: row.hostId, containerId: row.containerId, containerName: row.containerName });
+      w.rows.push({
+        id,
+        resolved: false,
+        createdAt: w.now,
+        ruleId: row.ruleId,
+        hostId: row.hostId,
+        containerId: row.containerId,
+        containerName: row.containerName,
+      });
       return id;
     },
     resolveHistory: async (ids) => {

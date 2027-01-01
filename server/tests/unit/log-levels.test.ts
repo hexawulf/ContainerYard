@@ -57,9 +57,19 @@ test("log() routes info to stdout, warn and error to stderr", async () => {
   });
   assert.equal(captured.stdout.length, 1, `info must go to stdout, got stdout=${JSON.stringify(captured.stdout)}`);
   assert.ok(captured.stdout[0].includes("an info message"));
-  assert.equal(captured.stderr.length, 2, `warn and error must go to stderr, got stderr=${JSON.stringify(captured.stderr)}`);
-  assert.ok(captured.stderr.some((l) => l.includes("a warning message")), "warn line missing from stderr");
-  assert.ok(captured.stderr.some((l) => l.includes("an error message")), "error line missing from stderr");
+  assert.equal(
+    captured.stderr.length,
+    2,
+    `warn and error must go to stderr, got stderr=${JSON.stringify(captured.stderr)}`,
+  );
+  assert.ok(
+    captured.stderr.some((l) => l.includes("a warning message")),
+    "warn line missing from stderr",
+  );
+  assert.ok(
+    captured.stderr.some((l) => l.includes("an error message")),
+    "error line missing from stderr",
+  );
 });
 
 test("log() keeps the stack trace of an error passed with an error-level line", async () => {

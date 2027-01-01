@@ -2,15 +2,17 @@
 # that tag, then build linux/amd64 + linux/arm64 and push
 # 0xwulf/containeryard:X.Y.Z, :X.Y and :latest with SBOM and provenance
 # attestations. Only runs in hexawulf/ContainerYard; Docker Hub credentials are
-# release-environment secrets used in the publish job alone, after the tests passed.
-# Weekly refresh: every Monday the latest GitHub Release is rebuilt without the
-# build cache, so the runtime stage's apt-get upgrade picks up Debian security
-# fixes. Same version tags are re-pushed; running hosts update on next deploy.
-# Trivy gate: before Docker Hub is touched, an amd64 copy of the image is built
-# and scanned. A fixable CRITICAL fails the release; fixable HIGH and all
-# findings go to the job summary and the Security tab (SARIF). The weekly
-# refresh only reports, so a new CVE never blocks the rebuild that fixes it.
-# Accepted findings go in .trivyignore with a reason and an expiry.
+# release-environment secrets used in the publish job alone, after tests and scan.
+# One build: the image is built once, without a cache, and kept as an archive.
+# The next jobs start and scan that archive, and the publish job pushes exactly
+# its digest. Only the publish job has the Docker Hub token and may sign.
+# Weekly refresh: every Monday the latest GitHub Release is built and scanned
+# again. The system libraries of the image come from the pinned base image, so a
+# fix for them needs a new digest in the Dockerfile (Dependabot proposes it) and a
+# new release. Same version tags are re-pushed; hosts update on their next deploy.
+# Trivy gate: a fixable CRITICAL or HIGH on one of the two platforms stops a
+# release before Docker Hub is touched. The weekly refresh only reports.
+# Accepted findings go in .trivyignore with a reason and an expiry date.
 # GitHub release: after the push, the release job creates (or, on a manual
 # republish, updates) the GitHub Release: notes from the tag's CHANGELOG.md
 # section, both SPDX SBOMs and SHA256SUMS. The tag job checks that section
@@ -39,10 +41,6 @@ on:
         description: Also move :latest (untick when republishing an older version)
         type: boolean
         default: true
-      no_cache:
-        description: Rebuild without the build cache (picks up Debian updates)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -124,10 +122,22 @@ jobs:
           ref: ${{ steps.main.outputs.sha }}
           persist-credentials: false
           sparse-checkout: |
+            scripts/scan-image.sh
             package.json
             CHANGELOG.md
             scripts/release-notes.sh
           sparse-checkout-cone-mode: false
+
+      # This workflow uses scripts of the tag. Releases before 7.4.0 do not have
+      # them; their own workflow does the rebuild.
+      - name: The tag has the scripts of this workflow
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: |
+          if [ ! -f scripts/scan-image.sh ]; then
+            echo "::error::$TAG is older than this workflow. Use its own: gh workflow run release.yml --ref $TAG -f tag=$TAG -f latest=false"
+            exit 1
+          fi
 
       - name: Tag matches package.json version
         env:
@@ -161,23 +171,18 @@ jobs:
       # not stop the rebuild that brings the security updates.
       refresh: ${{ github.event_name == 'schedule' }}
 
-  publish:
-    name: Build and push (amd64, arm64)
-    if: github.repository == 'hexawulf/ContainerYard'
+  # Built once, without a cache: what is scanned and started is what is published.
+  # No secret and no signing permission in this job or the next one.
+  build:
+    name: Build (amd64, arm64)
     needs: [tag, test]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # Docker Hub credentials live only in the protected `release` environment,
-    # which accepts v*.*.* tags and main (weekly refresh, manual republish).
-    environment: release
+    timeout-minutes: 40
     permissions:
       contents: read
-      security-events: write   # Trivy SARIF -> Security tab
-      id-token: write          # artifact attestation (Sigstore signing certificate)
-      attestations: write      # artifact attestation
     outputs:
-      version: ${{ steps.meta.outputs.version }}
-      digest: ${{ steps.push.outputs.digest }}
+      version: ${{ steps.rev.outputs.version }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -189,8 +194,11 @@ jobs:
       # one tag produce identical assets and deterministic build dates.
       - name: Commit of the tag
         id: rev
+        env:
+          TAG: ${{ needs.tag.outputs.tag }}
         run: |
           {
+            echo "version=${TAG#v}"
             echo "sha=$(git rev-parse HEAD)"
             echo "epoch=$(git log -1 --format=%ct)"
             echo "created=$(git log -1 --format=%cI)"
@@ -200,58 +208,90 @@ jobs:
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           image: tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: image=moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
-      - name: Image tags
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: 0xwulf/containeryard
-          # Only the version itself. :X.Y and :latest move after the attestation.
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.tag.outputs.tag }}
-          flavor: |
-            latest=false
-
-      # Same Dockerfile, args and cache as the real build, one platform at a
-      # time, loaded into the runner's Docker so Trivy can read it. No registry credentials yet.
-      - name: Build amd64 for the scan
+      - name: Build the image
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64
-          load: true
-          push: false
-          tags: containeryard:scan-amd64
+          platforms: linux/amd64,linux/arm64
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
           build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
+            VERSION=${{ steps.rev.outputs.version }}
             REVISION=${{ steps.rev.outputs.sha }}
+            APT_REFRESH=${{ github.run_id }}
             SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
             CREATED=${{ steps.rev.outputs.created }}
-          no-cache: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.no_cache) }}
+          sbom: generator=docker/buildkit-syft-scanner:stable-1@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          provenance: mode=max
+          no-cache: true
           pull: true
-          cache-from: type=gha
 
-      - name: Build arm64 for the scan
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: Keep the image for the next jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          context: .
-          platforms: linux/arm64
-          load: true
-          push: false
-          tags: containeryard:scan-arm64
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-            REVISION=${{ steps.rev.outputs.sha }}
-            SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
-            CREATED=${{ steps.rev.outputs.created }}
-          no-cache: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.no_cache) }}
-          pull: true
-          cache-from: type=gha
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          # Long enough for a release that waits for an approval.
+          retention-days: 7
+          compression-level: 0
+
+  scan:
+    name: Start and scan
+    needs: [tag, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write   # Trivy SARIF -> Security tab
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+      WORK: ${{ github.workspace }}/.scan
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+          persist-credentials: false
+
+      # From the version of this workflow: an older tag does not have the script.
+      - name: Check out the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-tools
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
+
+      - name: Get the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: .scan
+
+      - name: One archive per platform
+        run: |
+          .release-tools/scripts/check-archive.sh "$WORK/image.tar" "$DIGEST"
+          for arch in amd64 arm64; do
+            skopeo copy --quiet --override-os linux --override-arch "$arch" \
+              "oci-archive:$WORK/image.tar" "docker-archive:$WORK/$arch.tar:containeryard:scan-$arch"
+            docker load --input "$WORK/$arch.tar"
+          done
+          rm "$WORK/image.tar"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: tonistiigi/binfmt:latest@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
 
       # The tests ran on another build and only on amd64. Start both images with
       # throwaway settings; arm64 runs in QEMU, which is slow.
@@ -297,74 +337,85 @@ jobs:
           fi
 
       # Trivy runs from its official image pinned by digest (not trivy-action).
-      # .trivyignore in the repo root is honoured because /src is the workdir.
-      - name: Trivy report
-        id: trivy
+      # A release or a manual run stops at a fixable CRITICAL or HIGH. The weekly
+      # refresh only reports: a new finding must not stop the rebuild.
+      - name: Trivy report and gate
         env:
           TAG: ${{ needs.tag.outputs.tag }}
+          MODE: ${{ github.event_name == 'schedule' && 'report' || 'block' }}
+          TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+        run: .release-tools/scripts/scan-image.sh "$WORK" "$TAG" "$MODE"
+
+      # Redis comes from its own project; this only reports.
+      - name: Trivy report for Redis
+        continue-on-error: true
+        env:
           TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
         run: |
-          out="$RUNNER_TEMP/trivy"   # outside the build context
-          mkdir -p "$out/cache"
-          trivy() {
-            docker run --rm \
-              -v /var/run/docker.sock:/var/run/docker.sock:ro \
-              -v "$PWD:/src" -w /src \
-              -v "$out:/out" -v "$out/cache:/root/.cache/trivy" \
-              "$TRIVY_IMAGE" image --quiet --scanners vuln "$@"
-          }
-          trivy --format sarif --output /out/trivy.sarif containeryard:scan-amd64
-          critical=0
-          for arch in amd64 arm64; do
-            file="$out/fixable-$arch.json"
-            trivy --severity CRITICAL,HIGH --ignore-unfixed --format json --output "/out/fixable-$arch.json" "containeryard:scan-$arch"
-            crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$file")
-            high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$file")
-            critical=$((critical + crit))
-            {
-              echo "### Trivy: ${TAG} (linux/$arch)"
-              echo
-              echo "Fixable: **$crit CRITICAL**, **$high HIGH**. All amd64 severities, fixed or not, are in the Security tab."
-              if [ "$((crit + high))" -gt 0 ]; then
-                echo
-                echo "| Severity | Package | Installed | Fixed in | ID |"
-                echo "|---|---|---|---|---|"
-                jq -r '.Results[]? | .Vulnerabilities[]? | "| \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) | \(.VulnerabilityID) |"' "$file" | sort -u
-              fi
-            } >>"$GITHUB_STEP_SUMMARY"
-          done
-          echo "critical=$critical" >>"$GITHUB_OUTPUT"
-          # Redis comes from its own project; this only reports.
           redis=$(sed -nE 's/^ +image: (redis:.*)$/\1/p' docker-compose.yml)
-          if docker pull -q "$redis" && trivy --severity CRITICAL,HIGH --ignore-unfixed --format json --output /out/redis.json "$redis"; then
-            n=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$out/redis.json")
-            echo "Redis image in docker-compose.yml: **$n** fixable CRITICAL or HIGH." >>"$GITHUB_STEP_SUMMARY"
-            if [ "$n" -gt 0 ]; then echo "::warning::the Redis image in docker-compose.yml has $n fixable CRITICAL or HIGH findings"; fi
-          else
-            echo "::warning::the Redis image could not be scanned"
-          fi
+          docker run --rm --user "$(id -u):$(id -g)" -v "$WORK:/scan" -e TRIVY_CACHE_DIR=/scan/cache "$TRIVY_IMAGE" image --quiet \
+            --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --format json --output /scan/redis.json --image-src remote "$redis"
+          n=$(jq '[.Results[]?.Vulnerabilities[]?] | length' "$WORK/redis.json")
+          echo "Redis image in docker-compose.yml: **$n** fixable CRITICAL or HIGH." >>"$GITHUB_STEP_SUMMARY"
+          if [ "$n" -gt 0 ]; then echo "::warning::the Redis image in docker-compose.yml has $n fixable CRITICAL or HIGH findings"; fi
 
       - name: Upload Trivy results to the Security tab
-        if: always() && steps.trivy.outcome == 'success'
+        if: always() && hashFiles('.scan/report/trivy.sarif') != ''
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: ${{ runner.temp }}/trivy/trivy.sarif
+          sarif_file: .scan/report/trivy.sarif
           category: trivy-image
 
-      - name: Trivy gate (fixable CRITICAL)
-        env:
-          CRIT: ${{ steps.trivy.outputs.critical }}
-          EVENT: ${{ github.event_name }}
-        run: |
-          if [ "$CRIT" -eq 0 ]; then
-            echo "no fixable CRITICAL findings"
-          elif [ "$EVENT" = schedule ]; then
-            echo "::warning::$CRIT fixable CRITICAL findings; weekly refresh publishes anyway, see the job summary"
-          else
-            echo "::error::$CRIT fixable CRITICAL findings; release blocked before Docker Hub. Fix them, or add a reasoned, expiring entry to .trivyignore"
-            exit 1
-          fi
+      - name: Keep the full reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trivy-full
+          path: .scan/report/trivy-full-*.json
+          if-no-files-found: warn
+          include-hidden-files: true
+          retention-days: 90
+
+  # The only job that can sign and push. It runs no code of the image, no scanner
+  # and no build, and it signs only the digest that the build job reported.
+  publish:
+    name: Publish and attest
+    needs: [tag, build, scan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Docker Hub credentials live only in the protected `release` environment,
+    # which accepts v*.*.* tags and main (weekly refresh, manual republish).
+    environment: release
+    # One at a time over all triggers: move-tags.sh reads a tag and then moves it.
+    concurrency:
+      group: docker-hub-tags
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write          # artifact attestation (Sigstore signing certificate)
+      attestations: write      # artifact attestation
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      # From the version of this workflow: an older tag does not have the scripts.
+      - name: Check out the release scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
+
+      - name: Get the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+
+      - name: It is the image that was built and scanned
+        run: scripts/check-archive.sh "$RUNNER_TEMP/image.tar" "$DIGEST"
 
       - name: Log in to Docker Hub
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -372,26 +423,15 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: Build and push
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-            REVISION=${{ steps.rev.outputs.sha }}
-            SOURCE_DATE_EPOCH=${{ steps.rev.outputs.epoch }}
-            CREATED=${{ steps.rev.outputs.created }}
-          sbom: true
-          provenance: mode=max
-          # weekly refresh (and no_cache runs) rebuild every layer so apt-get upgrade runs again
-          no-cache: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.no_cache) }}
-          pull: true
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      # Only the version itself. :X.Y and :latest move after the attestation.
+      - name: Push the image
+        run: |
+          skopeo copy --all --preserve-digests --retry-times 3 --digestfile "$RUNNER_TEMP/pushed" \
+            "oci-archive:$RUNNER_TEMP/image.tar" "docker://docker.io/0xwulf/containeryard:$VERSION"
+          if [ "$(cat "$RUNNER_TEMP/pushed")" != "$DIGEST" ]; then
+            echo "::error::pushed $(cat "$RUNNER_TEMP/pushed"), expected $DIGEST"
+            exit 1
+          fi
 
       # Runs for the weekly refresh too: its rebuild is a new digest, and the
       # deploy script only accepts attested digests.
@@ -399,38 +439,53 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: index.docker.io/0xwulf/containeryard
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-digest: ${{ needs.build.outputs.digest }}
           push-to-registry: true
-
-      # From the version of this workflow: an older tag does not have the script.
-      - name: Check out the tag script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .release-tools
-          persist-credentials: false
-          sparse-checkout: scripts/move-tags.sh
-          sparse-checkout-cone-mode: false
 
       # Last, so that nobody gets an image without an attestation from :latest. The
       # script compares with the registry, not with the check at the start: a run
       # that is started again keeps the outputs of its first attempt.
       - name: Move :X.Y and :latest
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          DIGEST: ${{ steps.push.outputs.digest }}
           LATEST: ${{ github.event_name != 'workflow_dispatch' || inputs.latest }}
-        run: .release-tools/scripts/move-tags.sh 0xwulf/containeryard "$VERSION" "$DIGEST" "$LATEST"
+        run: scripts/move-tags.sh 0xwulf/containeryard "$VERSION" "$DIGEST" "$LATEST"
 
-      # The page text comes from the released tag. The weekly refresh and a
-      # republish of an older version would put back an outdated text.
+  # The page text comes from the released tag. The weekly refresh and a republish
+  # of an older version would put back an outdated text. Docker Hub lets only a
+  # token with more rights change the page, so that token is kept apart from the
+  # job that publishes images.
+  hub-page:
+    name: Docker Hub page
+    if: github.event_name != 'schedule' && needs.tag.outputs.newest == 'true'
+    needs: [tag, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: dockerhub-page
+    permissions:
+      contents: read
+    env:
+      HAS_TOKEN: ${{ secrets.DOCKERHUB_PAGE_TOKEN != '' }}
+    steps:
+      - name: Without a token
+        if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::DOCKERHUB_PAGE_TOKEN is not set in the dockerhub-page environment; update the page by hand from docker/README.md"
+
+      - name: Check out the tag
+        if: env.HAS_TOKEN == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+          persist-credentials: false
+          sparse-checkout: docker/README.md
+          sparse-checkout-cone-mode: false
+
       - name: Sync Docker Hub description
-        if: github.event_name != 'schedule' && needs.tag.outputs.newest == 'true'
+        if: env.HAS_TOKEN == 'true'
         continue-on-error: true
         uses: peter-evans/dockerhub-description@1b9a80c056b620d92cedb9d9b5a223409c68ddfa # v5.0.0
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          username: 0xwulf
+          password: ${{ secrets.DOCKERHUB_PAGE_TOKEN }}
           repository: 0xwulf/containeryard
           short-description: "Self-hosted Docker observability: live logs, container events, alerts and metrics in one web UI"
           readme-filepath: ./docker/README.md
@@ -440,7 +495,7 @@ jobs:
     # The weekly refresh re-pushes the image tags of a release that already
     # exists; its GitHub release keeps the notes and assets of the tagged build.
     if: github.repository == 'hexawulf/ContainerYard' && github.event_name != 'schedule'
-    needs: [tag, publish]
+    needs: [tag, build, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -458,8 +513,8 @@ jobs:
 
       - name: Release notes from CHANGELOG.md
         env:
-          VERSION: ${{ needs.publish.outputs.version }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           {
             scripts/release-notes.sh "$VERSION"
@@ -470,20 +525,20 @@ jobs:
             echo
             echo "\`0xwulf/containeryard:$VERSION\` at \`$DIGEST\`"
             echo
-            echo "The image passed the Trivy gate (no fixable CRITICAL) before the push. It carries a GitHub artifact attestation (SLSA provenance signed for this repository's release workflow) and BuildKit SBOM attestations; the SPDX SBOMs below are the ones attached to this digest. Verify both:"
+            echo "The image passed the Trivy gate (no fixable CRITICAL or HIGH) before the push. It carries a GitHub artifact attestation (SLSA provenance signed for this repository's release workflow) and BuildKit SBOM attestations; the SPDX SBOMs below are the ones attached to this digest. Verify both:"
             echo
             echo '```'
             echo "gh attestation verify oci://index.docker.io/0xwulf/containeryard@$DIGEST --repo hexawulf/ContainerYard --signer-workflow hexawulf/ContainerYard/.github/workflows/release.yml"
             echo "sha256sum -c SHA256SUMS"
             echo '```'
             echo
-            echo "The Monday refresh rebuilds the latest release with Debian security updates and re-pushes the same tags, so \`:$VERSION\` can later point at a newer digest than this one."
+            echo "The Monday refresh builds and scans the latest release again and pushes the same tags, so \`:$VERSION\` can later point at a newer digest than this one."
           } > "$RUNNER_TEMP/notes.md"
 
       - name: Extract SPDX SBOMs and write SHA256SUMS
         env:
-          VERSION: ${{ needs.publish.outputs.version }}
-          DIGEST: ${{ needs.publish.outputs.digest }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DIGEST: ${{ needs.build.outputs.digest }}
         run: |
           mkdir -p "$RUNNER_TEMP/assets"
           cd "$RUNNER_TEMP/assets"
@@ -501,7 +556,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.tag.outputs.tag }}
-          VERSION: ${{ needs.publish.outputs.version }}
+          VERSION: ${{ needs.build.outputs.version }}
           # only the newest version; a manual republish also follows its `latest` input
           LATEST: ${{ needs.tag.outputs.newest == 'true' && (github.event_name != 'workflow_dispatch' || inputs.latest) }}
         run: |

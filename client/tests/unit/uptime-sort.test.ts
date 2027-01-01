@@ -43,14 +43,12 @@ test("D5: uptime sort uses startedAt, not createdAt", () => {
     createdAt: new Date(now - 3 * 3600e3).toISOString(), // created 3h ago
     startedAt: new Date(now - 3 * 3600e3).toISOString(), // up 3h
   });
-  const sorted = filterAndSortContainers(
-    [restarted, steady],
-    NO_FILTERS,
-    { field: "uptime", direction: "desc" },
-    {},
-  );
+  const sorted = filterAndSortContainers([restarted, steady], NO_FILTERS, { field: "uptime", direction: "desc" }, {});
   // Longest uptime first: steady (3h) before restarted (5min).
-  assert.deepEqual(sorted.map((c) => c.id), ["steady", "restarted"]);
+  assert.deepEqual(
+    sorted.map((c) => c.id),
+    ["steady", "restarted"],
+  );
 });
 
 test("D5: uptime desc puts the longest-running first, asc the shortest", () => {
@@ -66,9 +64,15 @@ test("D5: uptime desc puts the longest-running first, asc the shortest", () => {
     startedAt: new Date(now - 3000e3).toISOString(),
   });
   const desc = filterAndSortContainers([short, long], NO_FILTERS, { field: "uptime", direction: "desc" }, {});
-  assert.deepEqual(desc.map((c) => c.id), ["long", "short"]);
+  assert.deepEqual(
+    desc.map((c) => c.id),
+    ["long", "short"],
+  );
   const asc = filterAndSortContainers([short, long], NO_FILTERS, { field: "uptime", direction: "asc" }, {});
-  assert.deepEqual(asc.map((c) => c.id), ["short", "long"]);
+  assert.deepEqual(
+    asc.map((c) => c.id),
+    ["short", "long"],
+  );
 });
 
 test("D5: containers without startedAt fall back to createdAt", () => {
@@ -76,5 +80,8 @@ test("D5: containers without startedAt fall back to createdAt", () => {
   const old = makeContainer({ id: "old", createdAt: new Date(now - 7200e3).toISOString() });
   const recent = makeContainer({ id: "recent", createdAt: new Date(now - 60e3).toISOString() });
   const sorted = filterAndSortContainers([recent, old], NO_FILTERS, { field: "uptime", direction: "desc" }, {});
-  assert.deepEqual(sorted.map((c) => c.id), ["old", "recent"]);
+  assert.deepEqual(
+    sorted.map((c) => c.id),
+    ["old", "recent"],
+  );
 });

@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { useAuth } from "@/components/AuthGate";
+import { useToast } from "@/hooks/use-toast";
 import { HEADER_ICON_BUTTON_CLASS } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 export function LogoutButton() {
   const { logout } = useAuth();
+  const { toast } = useToast();
   const [isPending, setIsPending] = useState(false);
 
   const handleLogout = async () => {
@@ -14,6 +16,12 @@ export function LogoutButton() {
     setIsPending(true);
     try {
       await logout();
+    } catch {
+      toast({
+        title: "Could not log out",
+        description: "ContainerYard did not answer, so you may still be signed in. Please try again.",
+        variant: "destructive",
+      });
     } finally {
       setIsPending(false);
     }

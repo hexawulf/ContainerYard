@@ -76,10 +76,7 @@ let adminCookies: Parameters<BrowserContext["addCookies"]>[0] = [];
 let viewerCookies: Parameters<BrowserContext["addCookies"]>[0] = [];
 let createdUserIds: string[] = [];
 
-function toContextCookies(
-  cookies: Map<string, string>,
-  baseUrl: string,
-): Parameters<BrowserContext["addCookies"]>[0] {
+function toContextCookies(cookies: Map<string, string>, baseUrl: string): Parameters<BrowserContext["addCookies"]>[0] {
   const parsed = new URL(baseUrl);
   return Array.from(cookies.entries()).map(([name, value]) => ({
     name,
@@ -87,10 +84,7 @@ function toContextCookies(
     domain: parsed.hostname,
     path: "/",
     httpOnly: true,
-    secure:
-      name.startsWith("__Secure-") ||
-      name.startsWith("__Host-") ||
-      parsed.protocol === "https:",
+    secure: name.startsWith("__Secure-") || name.startsWith("__Host-") || parsed.protocol === "https:",
     sameSite: "Lax" as const,
   }));
 }
@@ -207,11 +201,7 @@ test.describe.serial("Header actions, modals, responsive layout, and RBAC", () =
     if (res.ok) {
       const users = (await res.json()) as Array<{ id: string; email: string }>;
       for (const u of users) {
-        if (
-          u.email === TEST_ADMIN_EMAIL ||
-          u.email === TEST_VIEWER_EMAIL ||
-          createdUserIds.includes(u.id)
-        ) {
+        if (u.email === TEST_ADMIN_EMAIL || u.email === TEST_VIEWER_EMAIL || createdUserIds.includes(u.id)) {
           await bootstrapAdmin.mutate(`/api/users/${u.id}`, "DELETE");
         }
       }
@@ -262,9 +252,7 @@ test.describe.serial("Header actions, modals, responsive layout, and RBAC", () =
         const dialog = page.getByTestId("about-dialog");
         await expect(dialog).toBeVisible();
         await expect(page.getByTestId("about-version")).toContainText(EXPECTED_VERSION_TEXT);
-        await expect(
-          dialog.locator('a[href="https://github.com/hexawulf/ContainerYard"]'),
-        ).toBeVisible();
+        await expect(dialog.locator('a[href="https://github.com/hexawulf/ContainerYard"]')).toBeVisible();
         await expect(dialog.locator('a[href="mailto:dev@0xwulf.dev"]')).toBeVisible();
         await assertNoHorizontalOverflow(page, vp.width);
         await page.waitForTimeout(250);
@@ -403,12 +391,7 @@ test.describe.serial("Header actions, modals, responsive layout, and RBAC", () =
       .getByTestId("navbar-actions")
       .locator("> button")
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
-    expect(testIds).toEqual([
-      "button-about",
-      "button-theme-toggle",
-      "button-change-password",
-      "button-logout",
-    ]);
+    expect(testIds).toEqual(["button-about", "button-theme-toggle", "button-change-password", "button-logout"]);
 
     for (const vp of [
       { label: "desktop", width: 1440, height: 900 },

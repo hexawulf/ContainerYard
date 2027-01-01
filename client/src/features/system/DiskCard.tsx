@@ -77,7 +77,8 @@ export function DiskCard({ host }: { host: HostSummary }) {
       setKept(notRemoved);
       toast({
         title: `${plural(results.length - notRemoved.length, "image")} removed`,
-        description: notRemoved.length > 0 ? `${plural(notRemoved.length, "image")} stayed, see the disk card.` : undefined,
+        description:
+          notRemoved.length > 0 ? `${plural(notRemoved.length, "image")} stayed, see the disk card.` : undefined,
         variant: results.some((r) => r.outcome === "failed") ? "destructive" : "default",
       });
     } catch (error) {
@@ -95,7 +96,13 @@ export function DiskCard({ host }: { host: HostSummary }) {
     <Card data-testid="disk-card">
       <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <CardTitle className="text-base">Disk on {host.name}</CardTitle>
-        <Button size="sm" variant="outline" onClick={refresh} disabled={usage.isFetching || busy} data-testid="button-refresh-disk">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={refresh}
+          disabled={usage.isFetching || busy}
+          data-testid="button-refresh-disk"
+        >
           <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" /> Refresh
         </Button>
       </CardHeader>
@@ -120,7 +127,9 @@ export function DiskCard({ host }: { host: HostSummary }) {
                   const entry = usage.data?.[key];
                   return (
                     <tr key={key} className="border-b last:border-0" data-testid={`disk-row-${key}`}>
-                      <th scope="row" className="py-2 pr-2 text-left font-medium">{label}</th>
+                      <th scope="row" className="py-2 pr-2 text-left font-medium">
+                        {label}
+                      </th>
                       {entry ? (
                         <>
                           <td className="px-2 py-2 text-right">
@@ -132,10 +141,14 @@ export function DiskCard({ host }: { host: HostSummary }) {
                             )}
                           </td>
                           <td className="px-2 py-2 text-right font-mono tabular-nums">{formatBytes(entry.size)}</td>
-                          <td className="py-2 pl-2 text-right font-mono tabular-nums">{formatBytes(entry.reclaimable)}</td>
+                          <td className="py-2 pl-2 text-right font-mono tabular-nums">
+                            {formatBytes(entry.reclaimable)}
+                          </td>
                         </>
                       ) : (
-                        <td colSpan={3} className="py-2 pl-2"><Skeleton className="ml-auto h-5 w-40" /></td>
+                        <td colSpan={3} className="py-2 pl-2">
+                          <Skeleton className="ml-auto h-5 w-40" />
+                        </td>
                       )}
                     </tr>
                   );
@@ -159,14 +172,24 @@ export function DiskCard({ host }: { host: HostSummary }) {
             </p>
           </div>
           {count > 0 && (
-            <Button size="sm" variant="outline" onClick={() => void openPreview()} disabled={busy} data-testid="button-preview-cleanup">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void openPreview()}
+              disabled={busy}
+              data-testid="button-preview-cleanup"
+            >
               <Trash2 className="mr-1.5 h-4 w-4" aria-hidden="true" /> Review and remove
             </Button>
           )}
         </div>
 
         {kept.length > 0 && (
-          <div className="rounded-md border border-status-warning/40 px-3 py-2 text-sm" role="status" data-testid="cleanup-kept">
+          <div
+            className="rounded-md border border-status-warning/40 px-3 py-2 text-sm"
+            role="status"
+            data-testid="cleanup-kept"
+          >
             <p className="font-medium">Not removed</p>
             <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
               {kept.map((r) => (
@@ -189,7 +212,8 @@ export function DiskCard({ host }: { host: HostSummary }) {
             <AlertDialogTitle>Remove {plural(preview?.images.length ?? 0, "dangling image")}</AlertDialogTitle>
             <AlertDialogDescription>
               Exactly these images are removed from {host.name}. This cannot be undone.
-              {preview && preview.total > preview.images.length &&
+              {preview &&
+                preview.total > preview.images.length &&
                 ` These are the oldest ${preview.images.length} of ${preview.total}; repeat this for the rest.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -201,8 +225,15 @@ export function DiskCard({ host }: { host: HostSummary }) {
             data-testid="cleanup-list"
           >
             {preview?.images.map((image) => (
-              <li key={image.id} className="flex items-center justify-between gap-3 px-3 py-2" data-testid="cleanup-item" data-image-id={image.id}>
-                <span className="font-mono" title={image.id}>{shortId(image.id)}</span>
+              <li
+                key={image.id}
+                className="flex items-center justify-between gap-3 px-3 py-2"
+                data-testid="cleanup-item"
+                data-image-id={image.id}
+              >
+                <span className="font-mono" title={image.id}>
+                  {shortId(image.id)}
+                </span>
                 <span className="text-xs text-muted-foreground">{formatRelativeTime(image.createdAt)}</span>
                 <span className="font-mono tabular-nums">{formatBytes(image.size)}</span>
               </li>
@@ -211,7 +242,11 @@ export function DiskCard({ host }: { host: HostSummary }) {
           {preview && <FreedHint images={preview.images} />}
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" data-testid="button-confirm-cleanup" onClick={() => preview && void remove(preview.images)}>
+            <AlertDialogAction
+              variant="destructive"
+              data-testid="button-confirm-cleanup"
+              onClick={() => preview && void remove(preview.images)}
+            >
               Remove
             </AlertDialogAction>
           </AlertDialogFooter>

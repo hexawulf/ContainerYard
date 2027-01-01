@@ -28,7 +28,8 @@ async function cadvisorHost(answer: (res: http.ServerResponse) => void): Promise
   const url = await listen((_req, res) => answer(res));
   return { id: `edge-${++hosts}`, name: "Edge", provider: "CADVISOR_ONLY", nodeLabel: "edge", cadvisorUrl: url };
 }
-const json = (data: unknown) => (res: http.ServerResponse) => void res.setHeader("content-type", "application/json").end(JSON.stringify(data));
+const json = (data: unknown) => (res: http.ServerResponse) =>
+  void res.setHeader("content-type", "application/json").end(JSON.stringify(data));
 
 async function serviceFor(host: HostConfig) {
   const { getCadvisorService } = await import("../../src/services/cadvisor");
@@ -54,7 +55,9 @@ before(async () => {
 describe("cAdvisor answers", () => {
   test("INJECTION-001: a small compressed answer that unpacks to 200 MB is cut off", async () => {
     const chunk = Buffer.alloc(1024 * 1024, " ");
-    const body = zlib.gzipSync(Buffer.concat([Buffer.from("["), ...Array.from({ length: 200 }, () => chunk), Buffer.from("]")]));
+    const body = zlib.gzipSync(
+      Buffer.concat([Buffer.from("["), ...Array.from({ length: 200 }, () => chunk), Buffer.from("]")]),
+    );
     assert.ok(body.length < 1024 * 1024);
     const host = await cadvisorHost((res) => void res.setHeader("content-encoding", "gzip").end(body));
     await assert.rejects((await serviceFor(host)).listContainerStats(host), /too much data/);
@@ -72,9 +75,17 @@ describe("cAdvisor answers", () => {
     app.use(inspect);
     const url = await listen(app);
     inspectAnswer = json(entry(1));
-    assert.equal((await fetch(`${url}/api/hosts/edge-inspect/containers/${encodeURIComponent(`/docker/${cid(1)}`)}/inspect`)).status, 200);
+    assert.equal(
+      (await fetch(`${url}/api/hosts/edge-inspect/containers/${encodeURIComponent(`/docker/${cid(1)}`)}/inspect`))
+        .status,
+      200,
+    );
     inspectAnswer = (res) => void res.end(JSON.stringify(entry(1)) + " ".repeat(33 * 1024 * 1024));
-    assert.notEqual((await fetch(`${url}/api/hosts/edge-inspect/containers/${encodeURIComponent(`/docker/${cid(1)}`)}/inspect`)).status, 200);
+    assert.notEqual(
+      (await fetch(`${url}/api/hosts/edge-inspect/containers/${encodeURIComponent(`/docker/${cid(1)}`)}/inspect`))
+        .status,
+      200,
+    );
   });
 
   test("INJECTION-005: at most 1,000 containers of one host are read, with one log line", async () => {
@@ -94,17 +105,26 @@ describe("cAdvisor answers", () => {
       { name: null },
       entry(2, { aliases: "x", spec: { image: 7, labels: "no", creation_time: 5 } }),
       entry(3, { stats: "none", spec: null }),
-      entry(4, { stats: [{ timestamp: 9, cpu: { usage: { total: "many" } }, memory: { usage: null }, network: { interfaces: 5 } }, 3] }),
+      entry(4, {
+        stats: [
+          { timestamp: 9, cpu: { usage: { total: "many" } }, memory: { usage: null }, network: { interfaces: 5 } },
+          3,
+        ],
+      }),
     ];
     const host = await cadvisorHost(json([...wrong, entry(1)]));
     const service = await serviceFor(host);
     const list = await service.listContainers(host);
-    assert.deepEqual(list.map((c) => c.id), [2, 3, 4, 1].map((i) => `/docker/${cid(i)}`));
+    assert.deepEqual(
+      list.map((c) => c.id),
+      [2, 3, 4, 1].map((i) => `/docker/${cid(i)}`),
+    );
     for (const c of list) assert.equal(typeof c.image, "string");
     const stats = await service.listContainerStats(host);
     assert.equal(stats.length, 4);
     for (const { container, stats: s } of stats) {
-      for (const [key, value] of Object.entries(s)) if (typeof value === "number") assert.ok(Number.isFinite(value), `${container.id} ${key}`);
+      for (const [key, value] of Object.entries(s))
+        if (typeof value === "number") assert.ok(Number.isFinite(value), `${container.id} ${key}`);
     }
     assert.equal(stats[3].stats.cpuPercent, 50);
   });
@@ -131,10 +151,27 @@ describe("cAdvisor answers", () => {
     const { MetricsAggregatorService } = await import("../../src/services/metricsAggregator");
     const rows: HourlyMetricsRow[] = [];
     let id = 0;
-    const edge: HostConfig = { id: "edge", name: "Edge", provider: "CADVISOR_ONLY", nodeLabel: "edge", cadvisorUrl: "http://127.0.0.1:1/" };
-    const stats = { cpuPercent: 1, memoryPercent: 1, memoryUsage: 1, networkRx: 0, networkTx: 0, blockRead: 0, blockWrite: 0 };
+    const edge: HostConfig = {
+      id: "edge",
+      name: "Edge",
+      provider: "CADVISOR_ONLY",
+      nodeLabel: "edge",
+      cadvisorUrl: "http://127.0.0.1:1/",
+    };
+    const stats = {
+      cpuPercent: 1,
+      memoryPercent: 1,
+      memoryUsage: 1,
+      networkRx: 0,
+      networkTx: 0,
+      blockRead: 0,
+      blockWrite: 0,
+    };
     const listContainerStats = async () =>
-      Array.from({ length: 1000 }, () => ({ container: { id: cid(++id), hostId: "edge", name: `c${id}`, state: "running" }, stats }));
+      Array.from({ length: 1000 }, () => ({
+        container: { id: cid(++id), hostId: "edge", name: `c${id}`, state: "running" },
+        stats,
+      }));
     const deps = {
       listHosts: () => [edge],
       getHost: () => edge,
@@ -155,7 +192,13 @@ describe("Docker events", () => {
     const saved: ContainerEventRow[] = [];
     const seen: string[] = [];
     const service = new DockerEventsHub({
-      getHost: () => ({ id: "local", name: "Local", provider: "DOCKER", nodeLabel: "local", docker: { socketPath: "/x.sock" } }),
+      getHost: () => ({
+        id: "local",
+        name: "Local",
+        provider: "DOCKER",
+        nodeLabel: "local",
+        docker: { socketPath: "/x.sock" },
+      }),
       openStream: async () => stream as unknown as EventStreamLike,
       saveEvent: async (row) => saved.push(row),
       recordRestart: async () => undefined,
@@ -174,9 +217,27 @@ describe("Docker events", () => {
   test("INJECTION-004: labels are not stored with every event", async () => {
     const labels = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`x${i}`, "v".repeat(1000)]));
     const [row] = await hub([
-      { Action: "die", Actor: { ID: "c1", Attributes: { ...labels, name: "web", image: "nginx:1", exitCode: "137", "com.docker.compose.project": "shop", "com.docker.compose.project.working_dir": "/srv/secret" } } },
+      {
+        Action: "die",
+        Actor: {
+          ID: "c1",
+          Attributes: {
+            ...labels,
+            name: "web",
+            image: "nginx:1",
+            exitCode: "137",
+            "com.docker.compose.project": "shop",
+            "com.docker.compose.project.working_dir": "/srv/secret",
+          },
+        },
+      },
     ]);
-    assert.deepEqual(JSON.parse(row.attributes ?? ""), { name: "web", image: "nginx:1", exitCode: "137", "com.docker.compose.project": "shop" });
+    assert.deepEqual(JSON.parse(row.attributes ?? ""), {
+      name: "web",
+      image: "nginx:1",
+      exitCode: "137",
+      "com.docker.compose.project": "shop",
+    });
   });
 
   test("INJECTION-010: the name is found behind 200 labels", async () => {
@@ -200,7 +261,8 @@ describe("Docker events", () => {
       {
         deleteMany: async (args: { where: unknown }) => void deleted.push(args.where),
         groupBy: async () => [{ hostId: "local" }, { hostId: "nas" }],
-        findMany: async (args: { where: { hostId: string }; skip: number }) => (args.where.hostId === "local" && args.skip === 50_000 ? [{ id: 123 }] : []),
+        findMany: async (args: { where: { hostId: string }; skip: number }) =>
+          args.where.hostId === "local" && args.skip === 50_000 ? [{ id: 123 }] : [],
       },
       () => new DockerEventsHub().pruneOldEvents(),
     );

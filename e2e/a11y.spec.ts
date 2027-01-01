@@ -61,9 +61,18 @@ test.describe("a11y: signed out", () => {
     for (const width of WIDTHS) {
       test(`public routes, ${theme}, ${width}px`, async ({ page }) => {
         const routes: Array<[string, string, () => Promise<void>]> = [
-          ["landing", "/", () => expect(page.getByRole("heading", { name: /self-hosted container management/i }).first()).toBeVisible()],
+          [
+            "landing",
+            "/",
+            () =>
+              expect(page.getByRole("heading", { name: /self-hosted container management/i }).first()).toBeVisible(),
+          ],
           ["login", "/login", () => expect(page.getByText("Sign in to ContainerYard").first()).toBeVisible()],
-          ["styleguide", "/styleguide", () => expect(page.getByRole("heading", { name: "Style Guide" }).first()).toBeVisible()],
+          [
+            "styleguide",
+            "/styleguide",
+            () => expect(page.getByRole("heading", { name: "Style Guide" }).first()).toBeVisible(),
+          ],
           ["404", "/no-such-page", () => expect(page.getByText(/404/).first()).toBeVisible()],
         ];
         for (const [name, route, ready] of routes) {
@@ -111,7 +120,9 @@ test.describe("a11y: ADMIN routes", () => {
         await open(page, theme, width, "/dashboard", () =>
           expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible(),
         );
-        await expect(page.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({
+          timeout: 15000,
+        });
         await scan(page, `admin dashboard ${theme} ${width}`);
 
         const hostId = await dockerHostId(page);
@@ -236,7 +247,12 @@ test.describe("a11y: ADMIN overlays in their open state", () => {
         // Docker; the dialog is only opened and cancelled.
         const fakeId = `sha256:${"a".repeat(64)}`;
         await page.route(/\/api\/hosts\/[^/]+\/images\/dangling$/, (route) =>
-          route.fulfill({ json: { total: 1, images: [{ id: fakeId, createdAt: new Date().toISOString(), size: 1000, uniqueSize: 500 }] } }),
+          route.fulfill({
+            json: {
+              total: 1,
+              images: [{ id: fakeId, createdAt: new Date().toISOString(), size: 1000, uniqueSize: 500 }],
+            },
+          }),
         );
         await page.route(/\/api\/hosts\/[^/]+\/images\/cleanup$/, (route) =>
           route.fulfill({ json: { results: [{ id: fakeId, outcome: "kept", reason: "a11y scan never confirms" }] } }),

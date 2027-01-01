@@ -11,7 +11,7 @@ import express from "express";
 import session from "express-session";
 import { prisma } from "../../src/db/client";
 import { HoldTimer } from "../../src/lib/alertEval";
-import { logReadSlot } from "../../src/lib/logReadSlots";
+import { logReadSlot } from "../../src/lib/readSlots";
 import { parseCadvisorContainer, effectiveMemoryLimit } from "../../src/lib/cadvisorData";
 import { requireAuth } from "../../src/middleware/auth";
 import { getCadvisorService } from "../../src/services/cadvisor";
@@ -25,16 +25,24 @@ const PATH = `/docker/${"a".repeat(64)}`;
 
 test("a log request that is cancelled during the session check keeps no slot", async () => {
   const app = express();
+  let arrived = 0;
   let checked = 0;
+  app.use((_req, _res, next) => (arrived++, next()));
   app.use((req, _res, next) => (Object.assign(req, { session: { user: { id: "u1" } } }), next()));
-  app.get("/logs", (_req, _res, next) => void setTimeout(() => (checked++, next()), 30), logReadSlot, async (_req, res) => {
-    await pause(5); // reads the log
-    if (!res.destroyed) res.end("log");
-  });
+  app.get(
+    "/logs",
+    (_req, _res, next) => void setTimeout(() => (checked++, next()), 30),
+    logReadSlot(async (_req, res) => {
+      await pause(5); // reads the log
+      if (!res.destroyed) res.end("log");
+    }),
+  );
   const url = new URL(await listen(app));
   for (let i = 1; i <= 6; i++) {
-    const socket = net.connect(Number(url.port), url.hostname, () => socket.write("GET /logs HTTP/1.1\r\nHost: x\r\n\r\n"));
-    await pause(10);
+    const socket = net.connect(Number(url.port), url.hostname, () =>
+      socket.write("GET /logs HTTP/1.1\r\nHost: x\r\n\r\n"),
+    );
+    await until(() => arrived === i); // on a busy machine, 10 ms were not enough
     socket.destroy();
     await until(() => checked === i);
   }
@@ -44,7 +52,12 @@ test("a log request that is cancelled during the session check keeps no slot", a
 test("a cAdvisor host whose machine address fails keeps its memory, so alerts stay as they are", async (t) => {
   let machine: "ok" | "error" | "silent" = "ok";
   const limits: number[] = [];
-  const entry = { name: PATH, aliases: ["web"], spec: { memory: { limit: 0 } }, stats: [{ timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 950 } }] };
+  const entry = {
+    name: PATH,
+    aliases: ["web"],
+    spec: { memory: { limit: 0 } },
+    stats: [{ timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 950 } }],
+  };
   const base = await listen((req, res) => {
     if (!req.url?.endsWith("/machine")) return void res.end(JSON.stringify([entry]));
     if (machine === "ok") res.end('{"memory_capacity":1000}');
@@ -75,7 +88,12 @@ test("a cAdvisor host whose machine address fails keeps its memory, so alerts st
 });
 
 test("the first question for the memory of a cAdvisor host holds up an answer for a few seconds only", async () => {
-  const entry = { name: PATH, aliases: ["web"], spec: { memory: { limit: 0 } }, stats: [{ timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 950 } }] };
+  const entry = {
+    name: PATH,
+    aliases: ["web"],
+    spec: { memory: { limit: 0 } },
+    stats: [{ timestamp: "2026-12-24T00:00:05Z", memory: { working_set: 950 } }],
+  };
   const base = await listen((req, res) => void (req.url?.endsWith("/machine") || res.end(JSON.stringify([entry]))));
   const host = { ...remoteHost, id: "slow", cadvisorUrl: base };
   const before = performance.now();
@@ -87,7 +105,10 @@ test("the first question for the memory of a cAdvisor host holds up an answer fo
 test("a memory rule says nothing about a container without a known limit", async () => {
   const { w, check } = setup();
   w.rules = [rule({ conditionType: "memory_percent", operator: "<", threshold: "5" })];
-  w.stats = async () => ({ cpuPercent: 0, memoryPercent: 0, memoryUsage: 900, memoryLimit: 0 }) as Awaited<ReturnType<typeof docker.getContainerStats>>;
+  w.stats = async () =>
+    ({ cpuPercent: 0, memoryPercent: 0, memoryUsage: 900, memoryLimit: 0 }) as Awaited<
+      ReturnType<typeof docker.getContainerStats>
+    >;
   await check(3);
   assert.equal(w.rows.length, 0);
 });
@@ -108,7 +129,10 @@ test("a Docker answer that begins and never ends fails, also when Docker cuts th
   const host = { ...remoteHost, id: "stall", provider: "DOCKER" as const, docker: { socketPath } };
   await withPatched(docker.DOCKER_TIMEOUT_MS, { call: 150 }, async () => {
     for (cut of [false, true]) {
-      const call = docker.listContainers(host).then(() => "answer", () => "failed");
+      const call = docker.listContainers(host).then(
+        () => "answer",
+        () => "failed",
+      );
       assert.equal(await Promise.race([call, pause(2000).then(() => "still waiting")]), "failed", `cut: ${cut}`);
     }
   });
@@ -165,7 +189,10 @@ test("a check without time to read a container does not end its streak, for ten 
 
 test("before the end, the worker waits for a delivery that is under way", async () => {
   const { w, worker } = setup();
-  w.containers.local = [container({ id: "a", name: "a", state: "exited" }), container({ id: "b", name: "b", state: "exited" })];
+  w.containers.local = [
+    container({ id: "a", name: "a", state: "exited" }),
+    container({ id: "b", name: "b", state: "exited" }),
+  ];
   w.send = async (_channel, message) => {
     await pause(100);
     w.sent.push(message);

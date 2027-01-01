@@ -21,9 +21,7 @@ type ThemeProviderState = {
 const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(
-    () => themeFromDocument() ?? readStoredTheme(),
-  );
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => themeFromDocument() ?? readStoredTheme());
 
   useEffect(() => {
     applyTheme(resolvedTheme);

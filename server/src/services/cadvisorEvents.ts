@@ -50,7 +50,10 @@ interface Identity {
 }
 
 /** Opens the event stream of the host's cAdvisor. Errors never contain its address: users can read this log. */
-export async function openCadvisorEvents(host: HostConfig, { answerMs = ANSWER_MS, namesMs = NAMES_MS } = {}): Promise<PassThrough> {
+export async function openCadvisorEvents(
+  host: HostConfig,
+  { answerMs = ANSWER_MS, namesMs = NAMES_MS } = {},
+): Promise<PassThrough> {
   const response = await requestEvents(host.cadvisorUrl!.trim().replace(/\/+$/, "") + EVENTS_PATH, answerMs);
   const status = response.statusCode ?? 0;
   if (status !== 200) {
@@ -78,10 +81,15 @@ function requestEvents(url: string, answerMs: number): Promise<http.IncomingMess
     const timer = setTimeout(() => request.destroy(new Error("no answer")), answerMs);
     // Without this, a host that lost its power looks like a quiet one.
     request.on("socket", (socket) => socket.setKeepAlive(true, KEEP_ALIVE_MS));
-    request.on("error", (error: NodeJS.ErrnoException) => {
+    const fail = (reason: string) => {
       clearTimeout(timer);
-      reject(new Error(`cAdvisor events: ${error.code ?? (error.message === "no answer" ? error.message : "request failed")}`));
-    });
+      reject(new Error(`cAdvisor events: ${reason}`));
+    };
+    request.on("error", (error: NodeJS.ErrnoException) =>
+      fail(error.code ?? (error.message === "no answer" ? error.message : "request failed")),
+    );
+    // An answer that changes the protocol (101) ends in "close" alone. After a normal answer this does nothing.
+    request.on("close", () => fail("request failed"));
   });
 }
 
@@ -112,7 +120,12 @@ function keep(names: Map<string, Identity>, id: string, identity: Identity): voi
   if (names.size > MAX_NAMES) names.delete(names.keys().next().value!);
 }
 
-async function translate(host: HostConfig, response: http.IncomingMessage, out: PassThrough, namesMs: number): Promise<void> {
+async function translate(
+  host: HostConfig,
+  response: http.IncomingMessage,
+  out: PassThrough,
+  namesMs: number,
+): Promise<void> {
   const service = getCadvisorService(host);
   const names = new Names();
   const readList = async () => {
@@ -135,12 +148,28 @@ async function translate(host: HostConfig, response: http.IncomingMessage, out: 
     isReading = false;
   };
   const identify = async (id: string) => {
+    // When the time is over the request ends too: nobody would use the answer.
+    const signal = AbortSignal.timeout(NAME_MS);
     for (const pause of [0, ...NAME_RETRY_MS]) {
       if (pause) await sleep(pause);
-      const identity = await service?.identify(id).catch(() => undefined);
+      if (signal.aborted) return undefined;
+      const identity = await service?.identify(id, signal).catch(() => undefined);
       if (identity) return identity;
     }
     return undefined;
+  };
+  /** Waits while the hub is busy. Then no more is read from cAdvisor either. */
+  const send = async (line: string) => {
+    if (out.destroyed || out.write(line)) return;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        out.off("drain", done);
+        out.off("close", done);
+        resolve();
+      };
+      out.on("drain", done);
+      out.on("close", done);
+    });
   };
 
   // The questions run side by side, the events stay in order: a "stop" must not pass its "start".
@@ -155,14 +184,16 @@ async function translate(host: HostConfig, response: http.IncomingMessage, out: 
       const { id, action } = event;
       const receivedAt = Date.now();
       const isNeeded = action === "start" || (action === "oom" && !names.get(id));
-      const answer = isNeeded ? Promise.race([identify(id), sleep(NAME_MS, undefined, { ref: false })]) : undefined;
+      const answer = isNeeded ? identify(id) : undefined;
       last = last.then(async () => {
         const identity = await answer;
         if (identity) names.started(id, identity);
         else if (action === "start" && !names.get(id)) void readListLater();
         const attributes = names.get(id) ?? { name: shortId(id) };
         if (action === "stop") names.stopped(id);
-        out.write(`${JSON.stringify({ Type: "container", Action: action, Actor: { ID: id, Attributes: attributes }, receivedAt })}\n`);
+        await send(
+          `${JSON.stringify({ Type: "container", Action: action, Actor: { ID: id, Attributes: attributes }, receivedAt })}\n`,
+        );
       });
       waiting.push(last);
       if (waiting.length > MAX_WAITING) await waiting.shift();

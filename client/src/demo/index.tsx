@@ -139,7 +139,10 @@ export function mountDemo(root: HTMLElement, world?: DemoWorld): void {
   onlineManager.setEventListener(() => () => {});
   onlineManager.setOnline(true);
   // Read by the E2E stream-limit and contract tests.
-  (window as unknown as { __cyDemoStats?: unknown }).__cyDemoStats = { streams: demoStreamStats, answers: demoAnswerStats };
+  (window as unknown as { __cyDemoStats?: unknown }).__cyDemoStats = {
+    streams: demoStreamStats,
+    answers: demoAnswerStats,
+  };
   // Answer an API address through the demo transport (never the network), so
   // tests can compare the demo's answers with the real API field by field.
   (window as unknown as { __cyDemoFetch?: unknown }).__cyDemoFetch = async (url: string) => {
@@ -156,6 +159,6 @@ export function mountDemo(root: HTMLElement, world?: DemoWorld): void {
   createRoot(root).render(
     <ErrorBoundary>
       <DemoApp />
-    </ErrorBoundary>
+    </ErrorBoundary>,
   );
 }

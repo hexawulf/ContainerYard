@@ -37,7 +37,13 @@ before(() => {
 });
 beforeEach(async () => {
   engine = await startFakeDockerEngine(containers());
-  host = { id: "local", name: "local", provider: "DOCKER", nodeLabel: "local", docker: { socketPath: engine.socketPath } };
+  host = {
+    id: "local",
+    name: "local",
+    provider: "DOCKER",
+    nodeLabel: "local",
+    docker: { socketPath: engine.socketPath },
+  };
 });
 afterEach(() => engine.close());
 after(() => mock.restoreAll());
@@ -69,11 +75,20 @@ async function withLocalHost(fn: (audit: Array<Record<string, unknown>>) => Prom
   assert.ok(prisma);
   const rows: Array<Record<string, unknown>> = [];
   const user = { sessionVersion: 0, role: "ADMIN" };
-  await withPatched(prisma.auditLog, {
-    create: async ({ data }: { data: Record<string, unknown> }) => (rows.push(data), { ...data, id: rows.length }),
-    update: async ({ where, data }: { where: { id: number }; data: object }) => Object.assign(rows[where.id - 1], data),
-  }, () => withPatched(prisma.user, { findUnique: async () => user }, () =>
-    withPatched(getHost("local"), { provider: "DOCKER", docker: { socketPath: engine.socketPath } }, () => fn(rows))));
+  await withPatched(
+    prisma.auditLog,
+    {
+      create: async ({ data }: { data: Record<string, unknown> }) => (rows.push(data), { ...data, id: rows.length }),
+      update: async ({ where, data }: { where: { id: number }; data: object }) =>
+        Object.assign(rows[where.id - 1], data),
+    },
+    () =>
+      withPatched(prisma.user, { findUnique: async () => user }, () =>
+        withPatched(getHost("local"), { provider: "DOCKER", docker: { socketPath: engine.socketPath } }, () =>
+          fn(rows),
+        ),
+      ),
+  );
 }
 
 const post = (url: string, action: string) =>
@@ -116,13 +131,23 @@ describe("container logs", () => {
     const first = splitter.push("x".repeat(112 * 1024));
     const second = splitter.push("x".repeat(16 * 1024));
     const all = [...first, ...second];
-    assert.deepEqual(all.map((p) => p.length), [64 * 1024, 64 * 1024]);
+    assert.deepEqual(
+      all.map((p) => p.length),
+      [64 * 1024, 64 * 1024],
+    );
     assert.deepEqual(splitter.end(), []);
   });
 
   test("API-003: a live log hands on output without a newline in pieces", async () => {
     const got: string[] = [];
-    const stop = await docker.streamContainerLogs(host, WEB, {}, (l) => got.push(l), () => {}, () => {});
+    const stop = await docker.streamContainerLogs(
+      host,
+      WEB,
+      {},
+      (l) => got.push(l),
+      () => {},
+      () => {},
+    );
     await until(() => engine.followers.size === 1);
     const [res] = Array.from(engine.followers);
     for (let i = 0; i < 64; i++) res.write(logFrame(1, "x".repeat(16 * 1024)));
@@ -134,7 +159,14 @@ describe("container logs", () => {
   test("API-007: a live log ends when Docker ends it, with the last partial line", async () => {
     const got: string[] = [];
     let ended = 0;
-    await docker.streamContainerLogs(host, WEB, {}, (l) => got.push(l), () => {}, () => ended++);
+    await docker.streamContainerLogs(
+      host,
+      WEB,
+      {},
+      (l) => got.push(l),
+      () => {},
+      () => ended++,
+    );
     await until(() => engine.followers.size === 1);
     Array.from(engine.followers)[0].end(logFrame(1, "last words"));
     await until(() => ended > 0, "the end is reported");
@@ -176,15 +208,28 @@ describe("Docker calls", () => {
   test("LOGIC-001: a call that Docker never answers fails, also inside the metrics round", async () => {
     intercept((req) => req.url?.includes(`/containers/${WEB}/stats`) ?? false);
     await withPatched(docker.DOCKER_TIMEOUT_MS ?? {}, { call: 100 }, async () => {
-      const call = docker.getContainerStats(host, WEB).then(() => "answer", () => "failed");
-      assert.equal(await Promise.race([call, new Promise((r) => setTimeout(() => r("still waiting"), 2000))]), "failed");
+      const call = docker.getContainerStats(host, WEB).then(
+        () => "answer",
+        () => "failed",
+      );
+      assert.equal(
+        await Promise.race([call, new Promise((r) => setTimeout(() => r("still waiting"), 2000))]),
+        "failed",
+      );
     });
   });
 
   test("API-007: a quiet live log has no time limit", async () => {
     await withPatched(docker.DOCKER_TIMEOUT_MS ?? {}, { call: 50 }, async () => {
       let ended = 0;
-      const stop = await docker.streamContainerLogs(host, WEB, {}, () => {}, () => ended++, () => ended++);
+      const stop = await docker.streamContainerLogs(
+        host,
+        WEB,
+        {},
+        () => {},
+        () => ended++,
+        () => ended++,
+      );
       await new Promise((r) => setTimeout(r, 200));
       assert.equal(ended, 0);
       stop();
@@ -198,10 +243,18 @@ describe("container actions", () => {
     const redisUrl = process.env.REDIS_URL;
     process.env.REDIS_URL = "redis://:pw@redis:6379/0";
     t.after(() => (process.env.REDIS_URL = redisUrl));
-    for (const [ref, action] of [[OWN, "stop"], ["containeryard", "remove"], [REDIS, "stop"], [REDIS, "pause"]] as const) {
+    for (const [ref, action] of [
+      [OWN, "stop"],
+      ["containeryard", "remove"],
+      [REDIS, "stop"],
+      [REDIS, "pause"],
+    ] as const) {
       await assert.rejects(docker.performAction(host, ref, action), { status: 409 }, `${action} ${ref}`);
     }
-    assert.deepEqual(engine.requests.filter((r) => r.method !== "GET"), []);
+    assert.deepEqual(
+      engine.requests.filter((r) => r.method !== "GET"),
+      [],
+    );
     engine.containers.get(REDIS)!.labels = compose("shop", "redis");
     await docker.performAction(host, REDIS, "stop"); // the Redis of another project
     await docker.performAction(host, OWN, "restart");
@@ -219,7 +272,13 @@ describe("container actions", () => {
       assert.equal(res.status, 207);
       const body = (await res.json()) as { success: boolean; results: Array<{ name: string; outcome: string }> };
       assert.equal(body.success, false);
-      assert.deepEqual(body.results.map((r) => [r.name, r.outcome]), [["web", "success"], ["db", "failed"]]);
+      assert.deepEqual(
+        body.results.map((r) => [r.name, r.outcome]),
+        [
+          ["web", "success"],
+          ["db", "failed"],
+        ],
+      );
       assert.doesNotMatch(JSON.stringify(body), /secret detail/);
       assert.equal(audit.length, 1);
       assert.equal(audit[0].outcome, "failure");
@@ -249,7 +308,10 @@ describe("container actions", () => {
       });
       assert.equal((await post(`${url}/containers/${WEB}/actions`, "stop")).status, 200);
       assert.equal(seen, "started");
-      assert.deepEqual(audit.map((r) => [r.outcome, r.target, r.detail]), [["success", "web", "state: exited"]]);
+      assert.deepEqual(
+        audit.map((r) => [r.outcome, r.target, r.detail]),
+        [["success", "web", "state: exited"]],
+      );
     });
   });
 });

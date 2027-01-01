@@ -4,25 +4,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import {
-  FileText,
-  ExternalLink,
-  ArrowLeft,
-  AlertCircle,
-  Box,
-  Terminal,
-  ScrollText,
-  Search,
-} from "lucide-react";
+import { FileText, ExternalLink, ArrowLeft, AlertCircle, Box, Terminal, ScrollText, Search } from "lucide-react";
 import { StatusPill } from "@/components/StatusPill";
 import { HostLogView } from "@/features/hostlogs/HostLogView";
 import { Link, useLocation } from "wouter";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { API_BASE, ApiError, apiFetch } from "@/lib/api";
 import { useFocusReturn } from "@/lib/focusReturn";
 import { hostLogReasonMessage } from "@/lib/hostLogErrors";
@@ -178,11 +164,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
   const filteredLogs = useMemo(() => {
     const q = filterText.trim().toLowerCase();
     if (!q) return logs;
-    return logs.filter(
-      (log) =>
-        log.name.toLowerCase().includes(q) ||
-        resolveLogTitle(log).toLowerCase().includes(q),
-    );
+    return logs.filter((log) => log.name.toLowerCase().includes(q) || resolveLogTitle(log).toLowerCase().includes(q));
   }, [logs, filterText]);
 
   const groupedLogs = useMemo(() => {
@@ -203,17 +185,11 @@ export default function HostLogs({ hostId }: { hostId: string }) {
 
   function renderBody() {
     if (isLoading) {
-      return (
-        <div className="text-muted-foreground text-sm">Loading available logs...</div>
-      );
+      return <div className="text-muted-foreground text-sm">Loading available logs...</div>;
     }
 
     if (error) {
-      return (
-        <div className="text-status-danger text-sm">
-          Error loading logs: {(error as Error).message}
-        </div>
-      );
+      return <div className="text-status-danger text-sm">Error loading logs: {(error as Error).message}</div>;
     }
 
     if (providerError) {
@@ -225,9 +201,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
               <p className="text-sm font-medium text-status-danger">
                 {hostLogReasonMessage(data?.reason, data?.message)}
               </p>
-              {data?.reason && (
-                <p className="text-xs text-muted-foreground font-mono">{data.reason}</p>
-              )}
+              {data?.reason && <p className="text-xs text-muted-foreground font-mono">{data.reason}</p>}
             </div>
           </CardContent>
         </Card>
@@ -260,7 +234,9 @@ export default function HostLogs({ hostId }: { hostId: string }) {
           <section key={group.kind} className="space-y-3">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-semibold tracking-tight">{group.label}</h2>
-              <Badge variant="outline" className="text-xs">{group.items.length}</Badge>
+              <Badge variant="outline" className="text-xs">
+                {group.items.length}
+              </Badge>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {group.items.map((log) => {
@@ -269,10 +245,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                 const kind: HostLogKind = log.kind ?? "file";
 
                 return (
-                  <Card
-                    key={log.name}
-                    className={!log.exists ? "border-dashed" : ""}
-                  >
+                  <Card key={log.name} className={!log.exists ? "border-dashed" : ""}>
                     <CardHeader className="space-y-2 pb-2 pt-3 sm:space-y-2.5 sm:pb-3 sm:pt-4">
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -287,16 +260,11 @@ export default function HostLogs({ hostId }: { hostId: string }) {
                           <StatusPill tone="neutral" label="unavailable" className="shrink-0" />
                         )}
                       </div>
-                      <CardDescription className="text-sm">
-                        {description}
-                      </CardDescription>
+                      <CardDescription className="text-sm">{description}</CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-2">
-                        <p
-                          className="text-xs text-muted-foreground font-mono truncate"
-                          title={log.path ?? log.name}
-                        >
+                        <p className="text-xs text-muted-foreground font-mono truncate" title={log.path ?? log.name}>
                           {log.path ?? log.name}
                         </p>
                         <Button
@@ -327,9 +295,7 @@ export default function HostLogs({ hostId }: { hostId: string }) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <h1 className="text-2xl sm:text-display font-semibold tracking-tight">Host Logs</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground truncate">
-              System and application logs from {hostName}
-            </p>
+            <p className="mt-0.5 text-sm text-muted-foreground truncate">System and application logs from {hostName}</p>
           </div>
           <Link href="/dashboard">
             <Button variant="outline" size="sm" className="self-start sm:self-auto">

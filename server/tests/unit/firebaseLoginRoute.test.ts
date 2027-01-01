@@ -114,6 +114,7 @@ describe("POST /api/auth/firebase-login and session re-check", () => {
             uid: "g-admin",
             email: "admin@example.com",
             email_verified: true,
+            auth_time: Math.floor(Date.now() / 1000),
             firebase: { identities: {}, sign_in_provider: "google.com" },
           } as DecodedIdToken;
         }
@@ -122,6 +123,7 @@ describe("POST /api/auth/firebase-login and session re-check", () => {
             uid: "g-viewer",
             email: "viewer@example.com",
             email_verified: true,
+            auth_time: Math.floor(Date.now() / 1000),
             firebase: { identities: {}, sign_in_provider: "google.com" },
           } as DecodedIdToken;
         }
@@ -130,6 +132,7 @@ describe("POST /api/auth/firebase-login and session re-check", () => {
             uid: "g-nodb",
             email: "missing-db@example.com",
             email_verified: true,
+            auth_time: Math.floor(Date.now() / 1000),
             firebase: { identities: {}, sign_in_provider: "google.com" },
           } as DecodedIdToken;
         }
@@ -261,7 +264,9 @@ describe("POST /api/auth/firebase-login and session re-check", () => {
     return {
       session: { user: sessions.get(sid)?.user },
       sessionID: sid,
-      sessionStore: { get: (id: string, cb: (err: unknown, data: unknown) => void) => cb(null, sessions.get(id) ?? null) },
+      sessionStore: {
+        get: (id: string, cb: (err: unknown, data: unknown) => void) => cb(null, sessions.get(id) ?? null),
+      },
     } as unknown as express.Request;
   }
 

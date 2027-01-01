@@ -11,7 +11,7 @@
 
 ![ContainerYard Dashboard](https://raw.githubusercontent.com/hexawulf/ContainerYard/main/docs/screenshots/v7.2/dashboard-light.png)
 
-ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and run `docker compose up -d`. Built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
+ContainerYard sits between a bare log viewer and a heavyweight monitoring stack. Point it at your local Docker socket (plus optional remote cAdvisor / PiDeck log-agent hosts) and run one script. Built on **React 19**, **Express 5**, **Prisma + SQLite**, and **Redis**.
 
 ## Features
 
@@ -41,7 +41,7 @@ ContainerYard sits between a bare log viewer and a heavyweight monitoring stack.
 - **Security** — `ADMIN`/`VIEWER` RBAC with strict VIEWER redaction, bcrypt
   cost 12, optional Firebase Google Sign-In, synchronizer CSRF tokens, strict
   CSP, `SameSite=Lax` `Secure` Redis sessions, full audit log.
-- **Hardened image** — non-root (`uid 1000`) under `tini`, read-only root
+- **Hardened image** — distroless (no shell), non-root (`uid 1000`) under `tini`, read-only root
   filesystem, `cap_drop: [ALL]`, multi-arch (`linux/amd64`, `linux/arm64`),
   Trivy-scanned, SBOM and SLSA provenance attestations.
 
@@ -73,8 +73,8 @@ Pictures of the dashboard show 7.2, the others 7.0.1, all with synthetic demo da
 
 | Tag | Meaning |
 | --- | --- |
-| `7.3.2` | Exact release (recommended for production; pin it) |
-| `7.3` | Latest patch of the 7.3 line |
+| `7.4.0` | Exact release (recommended for production; pin it) |
+| `7.4` | Latest patch of the 7.4 line |
 | `latest` | Most recent stable release |
 
 Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub Actions from signed `vX.Y.Z` tags with Trivy scanning, SBOM, and SLSA provenance attestations. See the [changelog](https://github.com/hexawulf/ContainerYard/blob/main/CHANGELOG.md), [architecture guide](https://github.com/hexawulf/ContainerYard/blob/main/docs/ARCHITECTURE.md), and [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md).
@@ -82,12 +82,21 @@ Multi-arch images for **`linux/amd64`** and **`linux/arm64`**, built by GitHub A
 ## Quick start (Docker Compose)
 
 ```bash
-git clone https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
-cp .env.example .env && nano .env
-docker compose pull
-docker compose up -d
+git clone --no-checkout https://github.com/hexawulf/ContainerYard.git && cd ContainerYard
+curl -fsS https://github.com/hexawulf.gpg | gpg --import
+# No file is checked out and nothing runs unless the tag is signed with this key.
+# Then: fill in .env, and paste a read-only token.
+SIG=$(git verify-tag --raw refs/tags/v7.4.0 2>&1) \
+  && grep -q '^\[GNUPG:\] VALIDSIG B8BE507F702AE38055C7412EBF5861E572B765CA ' <<<"$SIG" \
+  && git cat-file tag refs/tags/v7.4.0 | sed '/^$/q' | grep -qx 'tag v7.4.0' \
+  && git checkout --detach refs/tags/v7.4.0 \
+  && cp .env.example .env && nano .env \
+  && read -rs GH_TOKEN && export GH_TOKEN \
+  && scripts/docker-deploy.sh 7.4.0 \
+  || echo "STOPPED. Result of the signature check: $SIG"
 ```
 
+- The deploy script starts the image only when GitHub confirms that the repository built it. It needs the `gh` command and a token that can only read public repositories; the [deployment guide](https://github.com/hexawulf/ContainerYard/blob/main/DEPLOYMENT.md#quick-start) explains both checks.
 - Listens on `127.0.0.1:5008` behind a TLS reverse proxy (Nginx / Caddy / Traefik).
 - First boot automatically runs `prisma db push` on `/data/app.db` and seeds the initial `ADMIN` account (remove `ADMIN_PASSWORD` from `.env` afterwards).
 - Live demo: **[containeryard.org/demo](https://containeryard.org/demo)** · docs: **[containeryard.org](https://containeryard.org)**

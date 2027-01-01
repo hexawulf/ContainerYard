@@ -42,7 +42,11 @@ interface EventJson {
 }
 
 /** Attributes JSON string -> role-redacted object. */
-function attributesForRole(action: string, raw: string | null, role: string | undefined): Record<string, string> | null {
+function attributesForRole(
+  action: string,
+  raw: string | null,
+  role: string | undefined,
+): Record<string, string> | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, string>;

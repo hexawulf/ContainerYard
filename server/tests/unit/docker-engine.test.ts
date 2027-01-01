@@ -71,7 +71,13 @@ before(async () => {
         [1, "2026-11-20T10:00:02Z GET /health 200\n"],
       ],
     },
-    { id: DB, name: "shop-db-1", image: "postgres:17", state: "running", labels: { "com.docker.compose.project": "shop" } },
+    {
+      id: DB,
+      name: "shop-db-1",
+      image: "postgres:17",
+      state: "running",
+      labels: { "com.docker.compose.project": "shop" },
+    },
     { id: OLD, name: "old-job", image: "busybox", state: "exited" },
   ]);
   host = dockerHost(engine.socketPath);
@@ -129,7 +135,10 @@ describe("listContainers", () => {
 
   test("a host without a Docker socket is a 400", () => {
     const cad: HostConfig = { id: "cad", name: "cAdvisor", provider: "CADVISOR_ONLY", nodeLabel: "cad" };
-    assert.throws(() => getDockerClientForHost(cad), (e: unknown) => e instanceof HttpError && e.status === 400);
+    assert.throws(
+      () => getDockerClientForHost(cad),
+      (e: unknown) => e instanceof HttpError && e.status === 400,
+    );
   });
 });
 
@@ -228,7 +237,14 @@ describe("streamContainerLogs", () => {
   test("emits complete lines across split frames, filters with grep, and stops cleanly", async () => {
     const lines: string[] = [];
     const errors: Error[] = [];
-    const stop = await streamContainerLogs(host, WEB, { grep: "get" }, (l) => lines.push(l), (e) => errors.push(e), () => {});
+    const stop = await streamContainerLogs(
+      host,
+      WEB,
+      { grep: "get" },
+      (l) => lines.push(l),
+      (e) => errors.push(e),
+      () => {},
+    );
 
     // Wait for the follow connection, then push one frame split in two writes.
     for (let i = 0; i < 50 && engine.followers.size === 0; i++) await new Promise((r) => setTimeout(r, 10));
@@ -291,7 +307,10 @@ describe("performAction", () => {
   test("an unknown container is a 404 and nothing is sent after the inspect", async () => {
     const before = engine.requests.length;
     await assert.rejects(performAction(host, "ghost", "stop"), httpStatus(404));
-    assert.deepEqual(engine.requests.slice(before).map((r) => r.method), ["GET"]);
+    assert.deepEqual(
+      engine.requests.slice(before).map((r) => r.method),
+      ["GET"],
+    );
   });
 
   test("bulk actions report how many failed and log each failure", async (t) => {
@@ -301,7 +320,10 @@ describe("performAction", () => {
     const logged = t.mock.method(console, "error", () => {});
     const ref = (id: string) => ({ id, name: id });
     const results = await performBulkAction(host, [WEB, "ghost-1", "ghost-2"].map(ref), "restart");
-    assert.deepEqual(results.map((r) => r.outcome), ["success", "failed", "failed"]);
+    assert.deepEqual(
+      results.map((r) => r.outcome),
+      ["success", "failed", "failed"],
+    );
     assert.match(results[1].reason ?? "", /ghost-1 not found/);
     const messages = logged.mock.calls.map((c) => String(c.arguments[0]));
     assert.ok(

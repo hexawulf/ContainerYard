@@ -23,7 +23,11 @@ async function consoleText(fn: () => unknown): Promise<string> {
   return lines.join("\n");
 }
 
-const requestOf = (id: string) => ({ ip: "127.0.0.1", session: { user: { id, email: `${id}@example.invalid`, role: "VIEWER" } } }) as unknown as Request;
+const requestOf = (id: string) =>
+  ({
+    ip: "127.0.0.1",
+    session: { user: { id, email: `${id}@example.invalid`, role: "VIEWER" } },
+  }) as unknown as Request;
 
 describe("log lines", () => {
   test("INJECTION-002: a long word without a URL costs no time", async () => {
@@ -31,7 +35,10 @@ describe("log lines", () => {
     const started = performance.now();
     scrubUrlCredentials("a".repeat(100_000));
     assert.ok(performance.now() - started < 500, `${Math.round(performance.now() - started)} ms`);
-    assert.equal(scrubUrlCredentials("to redis://:pw@redis:6379 and https://u:p@h/x"), "to redis://redis:6379 and https://h/x");
+    assert.equal(
+      scrubUrlCredentials("to redis://:pw@redis:6379 and https://u:p@h/x"),
+      "to redis://redis:6379 and https://h/x",
+    );
     assert.equal(scrubUrlCredentials("1https://u:p@h _redis://:pw@redis"), "1https://h _redis://redis");
   });
 
@@ -55,18 +62,26 @@ describe("audit log", () => {
     const prisma = await db();
     const { recordAudit } = await import("../../src/services/audit");
     const rows: Array<{ outcome: string; detail: string | null }> = [];
-    await withPatched(prisma.auditLog, { create: async ({ data }: { data: (typeof rows)[number] }) => (rows.push(data), { id: 1 }) }, async () => {
-      for (let i = 0; i < 50; i++) await recordAudit(requestOf("noisy"), { action: "container.stop", outcome: "denied", target: "x" });
-      await recordAudit(requestOf("noisy"), { action: "auth.login", outcome: "success" });
-      await recordAudit(requestOf("other"), { action: "stack.stop", outcome: "denied" });
-    });
+    await withPatched(
+      prisma.auditLog,
+      { create: async ({ data }: { data: (typeof rows)[number] }) => (rows.push(data), { id: 1 }) },
+      async () => {
+        for (let i = 0; i < 50; i++)
+          await recordAudit(requestOf("noisy"), { action: "container.stop", outcome: "denied", target: "x" });
+        await recordAudit(requestOf("noisy"), { action: "auth.login", outcome: "success" });
+        await recordAudit(requestOf("other"), { action: "stack.stop", outcome: "denied" });
+      },
+    );
     assert.equal(rows.length, 22);
     assert.match(rows[19].detail ?? "", /further refused attempts are not recorded/);
   });
 
   test("LOGGING-004: a refused Google sign-in is recorded with the account", async () => {
     const { verifyGoogleToken } = await googleVerifier();
-    await assert.rejects(verifyGoogleToken("stranger@example.invalid"), { code: "not_allowlisted", account: "stranger@example.invalid" });
+    await assert.rejects(verifyGoogleToken("stranger@example.invalid"), {
+      code: "not_allowlisted",
+      account: "stranger@example.invalid",
+    });
   });
 
   test("LOGGING-005: an empty retention value means the default, a typing mistake is reported", async () => {
@@ -75,16 +90,28 @@ describe("audit log", () => {
     const old = process.env.AUDIT_RETENTION_DAYS;
     const cutoffs: number[] = [];
     const text = await consoleText(() =>
-      withPatched(prisma.auditLog, { deleteMany: async (q: { where: { createdAt: { lt: Date } } }) => (cutoffs.push(Date.now() - q.where.createdAt.lt.getTime()), { count: 0 }) }, async () => {
-        process.env.AUDIT_RETENTION_DAYS = "";
-        await pruneAudit();
-        process.env.AUDIT_RETENTION_DAYS = "90 days";
-        await pruneAudit();
-      }),
+      withPatched(
+        prisma.auditLog,
+        {
+          deleteMany: async (q: { where: { createdAt: { lt: Date } } }) => (
+            cutoffs.push(Date.now() - q.where.createdAt.lt.getTime()),
+            { count: 0 }
+          ),
+        },
+        async () => {
+          process.env.AUDIT_RETENTION_DAYS = "";
+          await pruneAudit();
+          process.env.AUDIT_RETENTION_DAYS = "90 days";
+          await pruneAudit();
+        },
+      ),
     );
     if (old === undefined) delete process.env.AUDIT_RETENTION_DAYS;
     else process.env.AUDIT_RETENTION_DAYS = old;
-    assert.deepEqual(cutoffs.map((ms) => Math.round(ms / 86_400_000)), [180]);
+    assert.deepEqual(
+      cutoffs.map((ms) => Math.round(ms / 86_400_000)),
+      [180],
+    );
     assert.match(text, /AUDIT_RETENTION_DAYS=90 days is not a number of days/);
   });
 
@@ -92,8 +119,13 @@ describe("audit log", () => {
     const prisma = await db();
     const { recordAudit } = await import("../../src/services/audit");
     const rows: Array<{ action: string; target: string }> = [];
-    await withPatched(prisma.auditLog, { create: async ({ data }: { data: (typeof rows)[number] }) => (rows.push(data), { id: 1 }) }, () =>
-      recordAudit(requestOf("uni"), { action: "container.stop", outcome: "failure", target: "x\ud83d" }).then(() => undefined),
+    await withPatched(
+      prisma.auditLog,
+      { create: async ({ data }: { data: (typeof rows)[number] }) => (rows.push(data), { id: 1 }) },
+      () =>
+        recordAudit(requestOf("uni"), { action: "container.stop", outcome: "failure", target: "x\ud83d" }).then(
+          () => undefined,
+        ),
     );
     assert.ok(rows[0].target.isWellFormed());
   });
@@ -114,6 +146,7 @@ async function googleVerifier() {
     verifyFirebaseLogin("token", env, (async () => ({
       email,
       email_verified: true,
+      auth_time: Date.now() / 1000,
       uid: "u",
       firebase: { sign_in_provider: "google.com" },
     })) as never);
@@ -134,24 +167,33 @@ describe("stored rows", () => {
       s: { name: "n", query: "q" },
     };
     const post = (path: "b" | "s") =>
-      fetch(`${url}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(bodies[path]) });
+      fetch(`${url}/${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(bodies[path]),
+      });
     let stored = 499;
     let created = 0;
     const table = { count: async () => stored, create: async () => (created++, { id: 1 }) };
-    await withPatched(prisma.logBookmark, table, () => withPatched(prisma.savedSearch, table, async () => {
-      assert.deepEqual([(await post("b")).status, (await post("s")).status], [201, 201]);
-      stored = 500;
-      assert.deepEqual([(await post("b")).status, (await post("s")).status], [409, 409]);
-      assert.equal(created, 2);
-      const more = await Promise.all(Array.from({ length: 40 }, () => post("s").then((r) => r.status)));
-      assert.ok(more.includes(429), "many at once are refused");
-    }));
+    await withPatched(prisma.logBookmark, table, () =>
+      withPatched(prisma.savedSearch, table, async () => {
+        assert.deepEqual([(await post("b")).status, (await post("s")).status], [201, 201]);
+        stored = 500;
+        assert.deepEqual([(await post("b")).status, (await post("s")).status], [409, 409]);
+        assert.equal(created, 2);
+        const more = await Promise.all(Array.from({ length: 40 }, () => post("s").then((r) => r.status)));
+        assert.ok(more.includes(429), "many at once are refused");
+      }),
+    );
   });
 
   test("AUTHZ-003: only an admin sees who acknowledged an alert", async () => {
     const prisma = await db();
     const { alertHistoryRouter } = await import("../../src/routes/alertHistory");
-    const rows = [{ id: 1, acknowledgedBy: "admin@example.invalid" }, { id: 2, acknowledgedBy: null }];
+    const rows = [
+      { id: 1, acknowledgedBy: "admin@example.invalid" },
+      { id: 2, acknowledgedBy: null },
+    ];
     await withPatched(prisma.alertHistory, { findMany: async () => rows }, async () => {
       const read = async (role: "ADMIN" | "VIEWER") => {
         const app = appAs({ id: role, role });
@@ -171,9 +213,16 @@ describe("stored rows", () => {
     const { pruneMonitoring } = await import("../../src/services/retention");
     let where: { OR?: unknown } = {};
     await withPatched(prisma.containerMetricsHourly, { deleteMany: async () => ({ count: 0 }) }, () =>
-      withPatched(prisma.alertHistory, { deleteMany: async (q: { where: typeof where }) => ((where = q.where), { count: 0 }) }, async () => {
-        await pruneMonitoring({ ALERT_HISTORY_RETENTION_DAYS: "30" } as unknown as NodeJS.ProcessEnv);
-      }),
+      withPatched(
+        prisma.alertHistory,
+        {
+          groupBy: async () => [],
+          deleteMany: async (q: { where: typeof where }) => ((where = q.where), { count: 0 }),
+        },
+        async () => {
+          await pruneMonitoring({ ALERT_HISTORY_RETENTION_DAYS: "30" } as unknown as NodeJS.ProcessEnv);
+        },
+      ),
     );
     assert.deepEqual(where.OR, [{ resolvedAt: { not: null } }, { hostId: null }]);
   });
@@ -181,15 +230,27 @@ describe("stored rows", () => {
   test("INJECTION-009: a CSV field with a semicolon is quoted", async () => {
     const { escapeCsvField } = await import("../../src/routes/metrics");
     assert.equal(escapeCsvField("web;=1+1"), '"web;=1+1"');
-      assert.equal(escapeCsvField("web-1"), "web-1");
+    assert.equal(escapeCsvField("web-1"), "web-1");
   });
 });
 
 describe("hourly metrics", () => {
   const container = { id: "c1", hostId: "local", name: "web", state: "running" } as ContainerSummary;
-  const sample = { cpuPercent: 10, memoryPercent: 5, memoryUsage: 1000, networkRx: 0, networkTx: 0, blockRead: 0, blockWrite: 0 } as ContainerStats;
+  const sample = {
+    cpuPercent: 10,
+    memoryPercent: 5,
+    memoryUsage: 1000,
+    networkRx: 0,
+    networkTx: 0,
+    blockRead: 0,
+    blockWrite: 0,
+  } as ContainerStats;
 
-  async function aggregator(save: (row: HourlyMetricsRow) => Promise<void>, stats: () => ContainerStats, now: () => Date) {
+  async function aggregator(
+    save: (row: HourlyMetricsRow) => Promise<void>,
+    stats: () => ContainerStats,
+    now: () => Date,
+  ) {
     const { MetricsAggregatorService } = await import("../../src/services/metricsAggregator");
     const deps = {
       listHosts: () => [{ id: "local" }],
@@ -206,11 +267,15 @@ describe("hourly metrics", () => {
     const rows: string[] = [];
     let broken = true;
     let now = new Date("2026-12-24T10:30:00Z");
-    const service = await aggregator(async (row) => {
-      if (broken) throw new Error("database is locked");
-      await new Promise((r) => setTimeout(r, 30));
-      rows.push(row.aggregatedAt.toISOString().slice(11, 16));
-    }, () => sample, () => now);
+    const service = await aggregator(
+      async (row) => {
+        if (broken) throw new Error("database is locked");
+        await new Promise((r) => setTimeout(r, 30));
+        rows.push(row.aggregatedAt.toISOString().slice(11, 16));
+      },
+      () => sample,
+      () => now,
+    );
     await consoleText(async () => {
       await service.collectMetrics();
       now = new Date("2026-12-24T11:01:00Z");
@@ -227,8 +292,17 @@ describe("hourly metrics", () => {
 
   test("LOGIC-016: one odd sample does not spoil the hour", async () => {
     const rows: HourlyMetricsRow[] = [];
-    const samples = [sample, { ...sample, memoryUsage: Number.NaN }, { ...sample, cpuPercent: "x" as unknown as number }, sample];
-    const service = await aggregator(async (row) => void rows.push(row), () => samples.shift()!, () => new Date("2026-12-24T10:30:00Z"));
+    const samples = [
+      sample,
+      { ...sample, memoryUsage: Number.NaN },
+      { ...sample, cpuPercent: "x" as unknown as number },
+      sample,
+    ];
+    const service = await aggregator(
+      async (row) => void rows.push(row),
+      () => samples.shift()!,
+      () => new Date("2026-12-24T10:30:00Z"),
+    );
     await consoleText(async () => {
       for (let i = 0; i < 4; i++) await service.collectMetrics();
       await service.flush();

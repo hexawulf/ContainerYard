@@ -48,11 +48,7 @@ test("safeWebhook blocks NAT64, 6to4, IPv4-compatible IPv6, and hex IPv4-mapped 
   ];
 
   for (const raw of alwaysBlockedUrls) {
-    assert.throws(
-      () => validateWebhookUrl(raw, strict),
-      WebhookBlockedError,
-      `strict policy must block ${raw}`,
-    );
+    assert.throws(() => validateWebhookUrl(raw, strict), WebhookBlockedError, `strict policy must block ${raw}`);
     assert.throws(
       () => validateWebhookUrl(raw, allowPriv),
       WebhookBlockedError,

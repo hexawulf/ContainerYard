@@ -17,7 +17,10 @@ test("a rule fires once and resolves once", async () => {
   w.containers.local = [container()];
   await check(3);
   assert.deepEqual(w.sent.slice(1), ["Resolved: r1 - Container web is back to normal"]);
-  assert.deepEqual(w.rows.map((r) => r.resolved), [true]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [true],
+  );
 });
 
 for (const minutes of [5, 10, 15, 60]) {
@@ -59,7 +62,10 @@ test("a failed stats read neither resolves an alert nor sends it again", async (
   w.cpu = 99;
   await check(2);
   assert.equal(w.sent.length, 1);
-  assert.deepEqual(w.rows.map((r) => r.resolved), [false]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [false],
+  );
 });
 
 test("two log rules on one container both see the same new line, read once", async () => {
@@ -71,7 +77,10 @@ test("two log rules on one container both see the same new line, read once", asy
   w.logs = "2026-12-18T12:00:00.000Z ERROR timeout one\n2026-12-18T12:00:01.000Z ERROR timeout two\n";
   await check();
   assert.equal(w.logReads, 1);
-  assert.deepEqual(w.sent.map((m) => m.split(" - ")[0]), ["Alert: errors", "Alert: timeouts"]);
+  assert.deepEqual(
+    w.sent.map((m) => m.split(" - ")[0]),
+    ["Alert: errors", "Alert: timeouts"],
+  );
 });
 
 test("a container that is removed while its alert fires is resolved", async () => {
@@ -81,7 +90,10 @@ test("a container that is removed while its alert fires is resolved", async () =
   w.containers.local = [];
   await check(2);
   assert.deepEqual(w.sent.slice(1), ["Resolved: r1 - Container web no longer exists"]);
-  assert.deepEqual(w.rows.map((r) => r.resolved), [true]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [true],
+  );
 });
 
 test("a host that does not answer resolves nothing", async () => {
@@ -91,7 +103,10 @@ test("a host that does not answer resolves nothing", async () => {
   w.containers.local = new Error("connect ENOENT");
   await check(3);
   assert.equal(w.sent.length, 1);
-  assert.deepEqual(w.rows.map((r) => r.resolved), [false]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [false],
+  );
 });
 
 test("a deleted or disabled rule closes its alert without a message, and fires again when it is back", async () => {
@@ -102,7 +117,10 @@ test("a deleted or disabled rule closes its alert without a message, and fires a
   w.rules = [];
   await check();
   assert.equal(w.sent.length, 1);
-  assert.deepEqual(w.rows.map((r) => r.resolved), [true]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [true],
+  );
   w.rules = rules;
   await check();
   assert.equal(w.sent.length, 2);
@@ -118,7 +136,10 @@ test("a delivery that fails is tried again, and the order stays", async () => {
   assert.equal(w.sent.length, 0);
   w.sendFails = false;
   await check(2);
-  assert.deepEqual(w.sent.map((m) => m.split(" ")[0]), ["Alert:", "Resolved:"]);
+  assert.deepEqual(
+    w.sent.map((m) => m.split(" ")[0]),
+    ["Alert:", "Resolved:"],
+  );
 });
 
 test("a delivery is given up after ten attempts", async () => {
@@ -157,11 +178,21 @@ test("after a restart an active alert is not sent again and can still resolve, h
 });
 
 test("history rows from 6.2 (no host, no resolved state) are closed without a message", async () => {
-  const old = (id: number): Row => ({ id, ruleId: 1, hostId: null, containerId: "c1", containerName: "web", resolved: false });
+  const old = (id: number): Row => ({
+    id,
+    ruleId: 1,
+    hostId: null,
+    containerId: "c1",
+    containerName: "web",
+    resolved: false,
+  });
   const { w, worker, check } = setup({ rows: [old(1), old(2)] });
   await worker.loadActiveAlerts();
   await check();
-  assert.deepEqual(w.rows.map((r) => r.resolved), [true, true]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [true, true],
+  );
   assert.equal(w.sent.length, 0);
 });
 
@@ -202,7 +233,10 @@ test("a slow receiver holds up neither the other channels nor the next check", a
   assert.deepEqual(sent, ["2 Alert: r2"]);
   w.containers.local = [container()];
   await worker.checkAlerts(); // returns although channel 1 still waits
-  assert.deepEqual(w.rows.map((r) => r.resolved), [true, true]);
+  assert.deepEqual(
+    w.rows.map((r) => r.resolved),
+    [true, true],
+  );
   release();
   await first;
   await worker.checkAlerts();

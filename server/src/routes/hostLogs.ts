@@ -22,12 +22,7 @@ import {
   REMOTE_SOURCE_ID_RE,
   type HostLogProvider,
 } from "../services/hostLogs";
-import {
-  parseLogQuery,
-  unavailable,
-  diffPollLines,
-  type FollowContext,
-} from "./hostLogShared";
+import { parseLogQuery, unavailable, diffPollLines, type FollowContext } from "./hostLogShared";
 import { followLocalFile } from "./hostLogFollowLocal";
 import { followLocalDocker } from "./hostLogFollowDocker";
 import { followRemoteAgent } from "./hostLogFollowRemote";
@@ -50,8 +45,7 @@ export function createHostLogsRouter(opts: HostLogsRouterOptions = {}): Router {
   const resolveProvider = opts.getProvider ?? defaultGetProvider;
   const remotePollMs = opts.remotePollMs ?? DEFAULT_REMOTE_POLL_MS;
   const heartbeatMs = opts.heartbeatMs ?? DEFAULT_HEARTBEAT_MS;
-  const checkSseSession =
-    opts.isSessionValid ?? ((req: Request) => isSseSessionValid(req, { requireRole: "ADMIN" }));
+  const checkSseSession = opts.isSessionValid ?? ((req: Request) => isSseSessionValid(req, { requireRole: "ADMIN" }));
 
   // Per-route (not router.use): this router shares the /api/hosts mount with others.
   const adminOnly = requireRole("ADMIN");
@@ -90,9 +84,7 @@ export function createHostLogsRouter(opts: HostLogsRouterOptions = {}): Router {
 
       res.json({
         logs,
-        ...(logs.length === 0
-          ? { message: result.message ?? "No log source is configured for this host." }
-          : {}),
+        ...(logs.length === 0 ? { message: result.message ?? "No log source is configured for this host." } : {}),
       });
     } catch (error) {
       next(error);
@@ -113,9 +105,7 @@ export function createHostLogsRouter(opts: HostLogsRouterOptions = {}): Router {
     const options = parseLogQuery(req.query);
     const keep = grepFilter(options.grep);
     // A repeated ?follow=1&follow=1 arrives as an array; accept any truthy value.
-    const follow = ([] as unknown[])
-      .concat(req.query.follow ?? [])
-      .some((v) => v === "1" || v === "true");
+    const follow = ([] as unknown[]).concat(req.query.follow ?? []).some((v) => v === "1" || v === "true");
 
     if (!follow) {
       try {

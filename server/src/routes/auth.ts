@@ -17,11 +17,7 @@ import {
 import { changePasswordSchema, loginSchema } from "../types/zod";
 import { validateNewPassword } from "../lib/userPolicy";
 import { recordAudit } from "../services/audit";
-import {
-  getFirebasePublicConfig,
-  verifyFirebaseLogin,
-  type VerifyIdTokenFn,
-} from "../services/firebaseAuth";
+import { getFirebasePublicConfig, verifyFirebaseLogin, type VerifyIdTokenFn } from "../services/firebaseAuth";
 
 const BCRYPT_COST = 12;
 
@@ -214,144 +210,139 @@ export function createAuthRouter(opts: AuthRouterOptions = {}): Router {
     return res.status(405).json({ message: "Method not allowed" });
   });
 
-  router.post(
-    "/change-password",
-    passwordChangeRateLimiter,
-    requireAuth,
-    async (req, res, next) => {
-      try {
-        const targetEmail = req.session.user?.email ?? "unknown";
-        const previousAuthMethod = req.session.user?.authMethod ?? "password";
-        const parsed = changePasswordSchema.safeParse(req.body);
-        if (!parsed.success) {
-          await recordAudit(req, {
-            action: "auth.password_change",
-            outcome: "failure",
-            target: targetEmail,
-            detail: "invalid payload",
-          });
-          return res.status(400).json({
-            message: "Current password and new password are required",
-            issues: z.flattenError(parsed.error),
-          });
-        }
-
-        const { currentPassword, newPassword } = parsed.data;
-
-        // Validate length and 72-byte bcrypt limit first
-        const formatCheck = validateNewPassword(newPassword);
-        if (!formatCheck.valid) {
-          await recordAudit(req, {
-            action: "auth.password_change",
-            outcome: "failure",
-            target: targetEmail,
-            detail: formatCheck.message,
-          });
-          return res.status(400).json({ message: formatCheck.message });
-        }
-
-        if (!prisma) {
-          return res.status(503).json({ message: "Authentication service temporarily unavailable" });
-        }
-
-        const user = await prisma.user.findUnique({
-          where: { id: req.session.user!.id },
+  router.post("/change-password", passwordChangeRateLimiter, requireAuth, async (req, res, next) => {
+    try {
+      const targetEmail = req.session.user?.email ?? "unknown";
+      const previousAuthMethod = req.session.user?.authMethod ?? "password";
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        await recordAudit(req, {
+          action: "auth.password_change",
+          outcome: "failure",
+          target: targetEmail,
+          detail: "invalid payload",
         });
-
-        if (!user) {
-          return res.status(401).json({ message: "Authentication required" });
-        }
-
-        const currentMatches = await comparePassword(currentPassword, user.password);
-        if (!currentMatches) {
-          await recordAudit(req, {
-            action: "auth.password_change",
-            outcome: "failure",
-            target: user.email,
-            detail: "incorrect current password",
-          });
-          return res.status(401).json({ message: "Current password is incorrect" });
-        }
-
-        const diffCheck = validateNewPassword(newPassword, currentPassword);
-        if (!diffCheck.valid) {
-          await recordAudit(req, {
-            action: "auth.password_change",
-            outcome: "failure",
-            target: user.email,
-            detail: diffCheck.message,
-          });
-          return res.status(400).json({ message: diffCheck.message });
-        }
-
-        const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
-        const updated = await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            password: hashedPassword,
-            sessionVersion: { increment: 1 },
-          },
-          select: {
-            id: true,
-            email: true,
-            role: true,
-            sessionVersion: true,
-          },
+        return res.status(400).json({
+          message: "Current password and new password are required",
+          issues: z.flattenError(parsed.error),
         });
-        invalidateUserSessionCache(updated.id);
+      }
 
-        const previousCsrfToken = req.session?.csrfToken;
-        const previousLoginAt = req.session?.loginAt;
-        await new Promise<void>((resolve, reject) => {
-          req.session.regenerate((err) => {
-            if (err) {
-              reject(err);
-            } else {
-              resolve();
-            }
-          });
+      const { currentPassword, newPassword } = parsed.data;
+
+      // Validate length and 72-byte bcrypt limit first
+      const formatCheck = validateNewPassword(newPassword);
+      if (!formatCheck.valid) {
+        await recordAudit(req, {
+          action: "auth.password_change",
+          outcome: "failure",
+          target: targetEmail,
+          detail: formatCheck.message,
         });
+        return res.status(400).json({ message: formatCheck.message });
+      }
 
-        req.session.user = {
+      if (!prisma) {
+        return res.status(503).json({ message: "Authentication service temporarily unavailable" });
+      }
+
+      const user = await prisma.user.findUnique({
+        where: { id: req.session.user!.id },
+      });
+
+      if (!user) {
+        return res.status(401).json({ message: "Authentication required" });
+      }
+
+      const currentMatches = await comparePassword(currentPassword, user.password);
+      if (!currentMatches) {
+        await recordAudit(req, {
+          action: "auth.password_change",
+          outcome: "failure",
+          target: user.email,
+          detail: "incorrect current password",
+        });
+        return res.status(401).json({ message: "Current password is incorrect" });
+      }
+
+      const diffCheck = validateNewPassword(newPassword, currentPassword);
+      if (!diffCheck.valid) {
+        await recordAudit(req, {
+          action: "auth.password_change",
+          outcome: "failure",
+          target: user.email,
+          detail: diffCheck.message,
+        });
+        return res.status(400).json({ message: diffCheck.message });
+      }
+
+      const hashedPassword = await bcrypt.hash(newPassword, BCRYPT_COST);
+      const updated = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          password: hashedPassword,
+          sessionVersion: { increment: 1 },
+        },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          sessionVersion: true,
+        },
+      });
+      invalidateUserSessionCache(updated.id);
+
+      const previousCsrfToken = req.session?.csrfToken;
+      const previousLoginAt = req.session?.loginAt;
+      await new Promise<void>((resolve, reject) => {
+        req.session.regenerate((err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+
+      req.session.user = {
+        id: updated.id,
+        email: updated.email,
+        role: updated.role,
+        sessionVersion: updated.sessionVersion,
+        authMethod: previousAuthMethod,
+      };
+      req.session.loginAt = previousLoginAt ?? Date.now();
+      req.session.csrfToken = previousCsrfToken ?? randomBytes(24).toString("hex");
+
+      await new Promise<void>((resolve, reject) => {
+        req.session.save((err) => {
+          if (err) {
+            reject(err);
+          } else {
+            resolve();
+          }
+        });
+      });
+
+      await recordAudit(req, {
+        action: "auth.password_change",
+        outcome: "success",
+        target: updated.email,
+      });
+
+      return res.status(200).json({
+        success: true,
+        user: {
           id: updated.id,
           email: updated.email,
           role: updated.role,
-          sessionVersion: updated.sessionVersion,
           authMethod: previousAuthMethod,
-        };
-        req.session.loginAt = previousLoginAt ?? Date.now();
-        req.session.csrfToken = previousCsrfToken ?? randomBytes(24).toString("hex");
-
-        await new Promise<void>((resolve, reject) => {
-          req.session.save((err) => {
-            if (err) {
-              reject(err);
-            } else {
-              resolve();
-            }
-          });
-        });
-
-        await recordAudit(req, {
-          action: "auth.password_change",
-          outcome: "success",
-          target: updated.email,
-        });
-
-        return res.status(200).json({
-          success: true,
-          user: {
-            id: updated.id,
-            email: updated.email,
-            role: updated.role,
-            authMethod: previousAuthMethod,
-          },
-        });
-      } catch (error) {
-        handleError(error, req, res, next);
-      }
-    },
-  );
+        },
+      });
+    } catch (error) {
+      handleError(error, req, res, next);
+    }
+  });
 
   router.post("/logout", requireAuth, (req, res, next) => {
     req.session.destroy((err) => {

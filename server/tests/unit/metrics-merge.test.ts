@@ -153,7 +153,10 @@ function stubMetricsTable() {
   return store;
 }
 
-function makeDeps(saveHourlyRow: (row: HourlyMetricsRow) => Promise<void>, stats: () => ContainerStats): MetricsAggregatorDeps {
+function makeDeps(
+  saveHourlyRow: (row: HourlyMetricsRow) => Promise<void>,
+  stats: () => ContainerStats,
+): MetricsAggregatorDeps {
   return {
     listHosts: () => [{ id: host.id, name: host.name, provider: host.provider, nodeLabel: host.nodeLabel }],
     getHost: () => host,
@@ -170,9 +173,12 @@ test("a restart inside the same hour merges into one row instead of writing a se
 
   // "Process 1": two samples in hour 10, then flush (shutdown inside the hour).
   let cpu = 10;
-  const svc1 = new MetricsAggregatorService(makeDeps(save, () => makeStats({ cpuPercent: cpu })), {
-    now: () => new Date("2026-12-18T10:05:00.000Z"),
-  });
+  const svc1 = new MetricsAggregatorService(
+    makeDeps(save, () => makeStats({ cpuPercent: cpu })),
+    {
+      now: () => new Date("2026-12-18T10:05:00.000Z"),
+    },
+  );
   await svc1.collectMetrics();
   cpu = 20;
   await svc1.collectMetrics();
@@ -180,9 +186,12 @@ test("a restart inside the same hour merges into one row instead of writing a se
   assert.equal(store.size, 1, "first process writes one row");
 
   // "Restart": a new service instance, same hour, one more sample, flush again.
-  const svc2 = new MetricsAggregatorService(makeDeps(save, () => makeStats({ cpuPercent: 60 })), {
-    now: () => new Date("2026-12-18T10:40:00.000Z"),
-  });
+  const svc2 = new MetricsAggregatorService(
+    makeDeps(save, () => makeStats({ cpuPercent: 60 })),
+    {
+      now: () => new Date("2026-12-18T10:40:00.000Z"),
+    },
+  );
   await svc2.collectMetrics();
   await svc2.flush();
 

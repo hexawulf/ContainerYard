@@ -119,15 +119,12 @@ export function ChangePasswordModal() {
         <TooltipContent>Change password</TooltipContent>
       </Tooltip>
 
-      <DialogContent
-        data-testid="change-password-dialog"
-        className="max-h-[85vh] overflow-y-auto sm:max-w-md"
-      >
+      <DialogContent data-testid="change-password-dialog" className="max-h-[85vh] overflow-y-auto sm:max-w-md">
         <DialogHeader className="text-left">
           <DialogTitle>Change Password</DialogTitle>
           <DialogDescription>
-            Choose a new password ({PASSWORD_MIN_CHARS}–{PASSWORD_MAX_BYTES} bytes). Any other
-            active sessions for your account will be signed out.
+            Choose a new password ({PASSWORD_MIN_CHARS}–{PASSWORD_MAX_BYTES} bytes). Any other active sessions for your
+            account will be signed out.
           </DialogDescription>
         </DialogHeader>
 
@@ -219,19 +216,10 @@ export function ChangePasswordModal() {
           </div>
 
           <DialogFooter className="gap-2 pt-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => handleOpenChange(false)}
-              disabled={isPending}
-            >
+            <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={isPending}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              data-testid="button-submit-change-password"
-              disabled={isPending}
-            >
+            <Button type="submit" data-testid="button-submit-change-password" disabled={isPending}>
               {isPending ? "Updating…" : "Update Password"}
             </Button>
           </DialogFooter>

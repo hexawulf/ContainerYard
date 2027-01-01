@@ -33,9 +33,11 @@ const DEMO_PAGES: Array<[string, (page: Page) => Locator]> = [
   ["/demo/hosts/local/logs", (page) => page.getByText("Nginx Access Log").first()],
 ];
 
-type Stats = { streams: { opened: number; closed: number; openNow: number; maxConcurrent: number }; answers: { answers: number } };
-const statsOf = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __cyDemoStats: Stats }).__cyDemoStats);
+type Stats = {
+  streams: { opened: number; closed: number; openNow: number; maxConcurrent: number };
+  answers: { answers: number };
+};
+const statsOf = (page: Page) => page.evaluate(() => (window as unknown as { __cyDemoStats: Stats }).__cyDemoStats);
 
 /** JS chunk urls requested by the first /demo load (filled by the pages test). */
 let collectedDemoJs: string[] = [];
@@ -78,7 +80,10 @@ test.describe("demo pages, banner, a11y and network", () => {
       // banner text and links on every page
       const banner = page.getByTestId("demo-banner");
       await expect(banner).toContainText("Demo with made-up data. Changes stay in this tab and reset on reload.");
-      await expect(banner.getByRole("link", { name: "Install" })).toHaveAttribute("href", /github\.com\/hexawulf\/ContainerYard/);
+      await expect(banner.getByRole("link", { name: "Install" })).toHaveAttribute(
+        "href",
+        /github\.com\/hexawulf\/ContainerYard/,
+      );
       await expect(banner.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
       await scan(page, `${route} light 1440`);
       expect(wrong, `no request may leave the page on ${route}`).toEqual([]);
@@ -97,7 +102,9 @@ test.describe("demo pages, banner, a11y and network", () => {
     }
     // a host log opens and can be followed (still on the host logs page)
     const errors: string[] = [];
-    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
     await page.getByRole("button", { name: "View Logs" }).first().click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText(/GET .* HTTP/).first()).toBeVisible({ timeout: 10000 });
@@ -128,7 +135,9 @@ test.describe("demo pages, banner, a11y and network", () => {
       if (r.url().endsWith(".js")) normalJs.add(r.url());
     });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: /self-hosted container management/i }).first()).toBeVisible({ timeout: 20000 });
+    await expect(page.getByRole("heading", { name: /self-hosted container management/i }).first()).toBeVisible({
+      timeout: 20000,
+    });
     await page.goto("/dashboard");
     await expect(page.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({ timeout: 20000 });
     await page.waitForLoadState("networkidle");
@@ -163,7 +172,9 @@ test.describe("demo actions and stream limits (§5)", () => {
     // The graphs go when a container stops, and one that ended long ago has none.
     await expect(page.getByTestId("timeline-not-running")).toBeVisible({ timeout: 15000 });
     await page.locator("tr", { hasText: "shop-migrate-1" }).first().click();
-    await expect(page.getByTestId("container-inspector").getByRole("heading", { name: "shop-migrate-1", exact: true })).toBeVisible();
+    await expect(
+      page.getByTestId("container-inspector").getByRole("heading", { name: "shop-migrate-1", exact: true }),
+    ).toBeVisible();
     await page.waitForTimeout(6000); // the first samples have arrived
     await expect(page.getByTestId("timeline-not-running")).toBeVisible();
     await expect(page.getByTestId("timeline-strip")).toHaveCount(0);
@@ -197,7 +208,9 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByText("shop-migrate-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
   });
 
-  test("drawer, keyboard and thirty page changes: lines flow, focus returns, streams stay bounded", async ({ page }) => {
+  test("drawer, keyboard and thirty page changes: lines flow, focus returns, streams stay bounded", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDemo(page);
     await expect(page.getByText("shop-api-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
@@ -222,7 +235,10 @@ test.describe("demo actions and stream limits (§5)", () => {
     const before = await received();
     await expect.poll(received, { timeout: 10000 }).toBeGreaterThan(before);
     const newest = await page.getByTestId("log-line").last().innerText();
-    expect(Math.abs(Date.now() - Date.parse(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.exec(newest)![0] + "Z")), `the tail shows the present: ${newest}`).toBeLessThan(60_000);
+    expect(
+      Math.abs(Date.now() - Date.parse(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.exec(newest)![0] + "Z")),
+      `the tail shows the present: ${newest}`,
+    ).toBeLessThan(60_000);
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("log-line")).toHaveCount(0);
     await expect(logBtn).toBeFocused({ timeout: 10000 });
@@ -260,17 +276,24 @@ test.describe("demo actions and stream limits (§5)", () => {
     await expect(page.getByTestId("system-page")).toBeVisible({ timeout: 10000 });
 
     const stats = await statsOf(page);
-    expect(stats.streams.maxConcurrent, `at most one log and one event stream at a time (saw ${stats.streams.maxConcurrent})`).toBeLessThanOrEqual(2);
+    expect(
+      stats.streams.maxConcurrent,
+      `at most one log and one event stream at a time (saw ${stats.streams.maxConcurrent})`,
+    ).toBeLessThanOrEqual(2);
     await page.getByTestId("button-open-alerts").click();
     await expect(page.getByTestId("alerts-page")).toBeVisible({ timeout: 10000 });
     await page.waitForTimeout(300);
     expect((await statsOf(page)).streams.openNow, "no stream stays open after leaving the page").toBe(0);
   });
 
-  test("§5.1/§5.10 an hour on the Playwright clock, far timezone, midnight, storage blocked: values move, buffers bounded", async ({ page }) => {
+  test("§5.1/§5.10 an hour on the Playwright clock, far timezone, midnight, storage blocked: values move, buffers bounded", async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
     // midnight during the visit, a timezone far from UTC (UTC+14), and
     // storage blocked — all on one page load
     await page.clock.install({ time: Date.parse("2026-12-31T23:58:00.000Z") });
@@ -325,7 +348,9 @@ test.describe("demo actions and stream limits (§5)", () => {
     const ctx = await browser.newContext({ baseURL: BASE, storageState: ADMIN });
     const signedIn = await ctx.newPage();
     await signedIn.goto("/dashboard");
-    await expect(signedIn.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({ timeout: 20000 });
+    await expect(signedIn.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({
+      timeout: 20000,
+    });
     await signedIn.getByPlaceholder("Search name…").fill("cy-test");
     await signedIn.waitForTimeout(300);
     const storedBefore = await signedIn.evaluate(() => localStorage.getItem("cy.containerFilters"));
@@ -340,13 +365,18 @@ test.describe("demo actions and stream limits (§5)", () => {
     // the demo did not touch the real app's keys; any key it added is cy.demo.*
     const keysAfter = await demo.evaluate(() => Object.keys(localStorage));
     const added = keysAfter.filter((k) => !keysBefore.includes(k));
-    expect(added.every((k) => k.startsWith("cy.demo.")), `demo added only cy.demo.* keys, saw ${added.join(",")}`).toBe(true);
+    expect(
+      added.every((k) => k.startsWith("cy.demo.")),
+      `demo added only cy.demo.* keys, saw ${added.join(",")}`,
+    ).toBe(true);
     expect(await demo.evaluate(() => localStorage.getItem("cy.containerFilters"))).toEqual(storedBefore);
     expect(wrong).toEqual([]);
 
     // back to the real dashboard: still signed in, same filter
     await signedIn.goto("/dashboard");
-    await expect(signedIn.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({ timeout: 20000 });
+    await expect(signedIn.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({
+      timeout: 20000,
+    });
     expect(await signedIn.evaluate(() => localStorage.getItem("cy.containerFilters"))).toEqual(storedBefore);
     await expect(signedIn.getByPlaceholder("Search name…")).toHaveValue("cy-test");
     await ctx.close();
@@ -439,7 +469,9 @@ test.describe("demo contract: same fields and types as the real API", () => {
     }
     if (typeOf(real) !== typeOf(demo)) {
       if (demo === undefined && seg in MAY_BE_ABSENT) return;
-      errors.push(`${path}: real ${typeOf(real)} (${JSON.stringify(real)?.slice(0, 40)}), demo ${typeOf(demo)} (${JSON.stringify(demo)?.slice(0, 40)})`);
+      errors.push(
+        `${path}: real ${typeOf(real)} (${JSON.stringify(real)?.slice(0, 40)}), demo ${typeOf(demo)} (${JSON.stringify(demo)?.slice(0, 40)})`,
+      );
       return;
     }
     if (typeOf(real) === "object") {
@@ -453,7 +485,8 @@ test.describe("demo contract: same fields and types as the real API", () => {
       }
       for (const k of Object.keys(r)) compare(r[k], d[k], `${path}.${k}`, errors);
       for (const k of Object.keys(d)) {
-        if (!(k in r) && !(k in MAY_BE_ABSENT)) errors.push(`${path}.${k}: only in demo answer (${JSON.stringify(d[k])?.slice(0, 40)})`);
+        if (!(k in r) && !(k in MAY_BE_ABSENT))
+          errors.push(`${path}.${k}: only in demo answer (${JSON.stringify(d[k])?.slice(0, 40)})`);
       }
     }
   }
@@ -465,7 +498,10 @@ test.describe("demo contract: same fields and types as the real API", () => {
     const hostIds = await page.evaluate(async () => {
       const hosts = (await (await fetch("/api/hosts")).json()) as Array<{ id: string; provider: string }>;
       const docker = hosts.find((h) => h.provider === "DOCKER")!.id;
-      const list = (await (await fetch(`/api/hosts/${docker}/containers`)).json()) as Array<{ id: string; state: string }>;
+      const list = (await (await fetch(`/api/hosts/${docker}/containers`)).json()) as Array<{
+        id: string;
+        state: string;
+      }>;
       return {
         docker,
         cad: hosts.find((h) => h.provider === "CADVISOR_ONLY")!.id,
@@ -511,14 +547,18 @@ test.describe("demo contract: same fields and types as the real API", () => {
     await page.goto("/demo");
     await expect(page.getByText("shop-db-1", { exact: true }).first()).toBeVisible({ timeout: 15000 });
     const demoContainer = await page.evaluate(async () => {
-      const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ json: unknown }> }).__cyDemoFetch("/api/hosts/local/containers");
+      const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ json: unknown }> }).__cyDemoFetch(
+        "/api/hosts/local/containers",
+      );
       return (r.json as Array<{ id: string; state: string }>).find((c) => c.state === "running")!.id;
     });
     const demoEndpoints = endpointsFor("local", "nas", demoContainer);
     const demo: Record<string, unknown> = {};
     for (const ep of demoEndpoints) {
       demo[ep] = await page.evaluate(async (url) => {
-        const r = await (window as unknown as { __cyDemoFetch: (u: string) => Promise<{ status: number; json: unknown }> }).__cyDemoFetch(url);
+        const r = await (
+          window as unknown as { __cyDemoFetch: (u: string) => Promise<{ status: number; json: unknown }> }
+        ).__cyDemoFetch(url);
         return r.status >= 400 ? { __status: r.status } : r.json;
       }, ep);
     }
@@ -542,6 +582,9 @@ test.describe("demo contract: same fields and types as the real API", () => {
       }
       compare(r, d, ep, errors);
     }
-    expect(errors, `contract mismatches (fields the real answer may leave out are listed in MAY_BE_ABSENT):\n${errors.join("\n")}`).toEqual([]);
+    expect(
+      errors,
+      `contract mismatches (fields the real answer may leave out are listed in MAY_BE_ABSENT):\n${errors.join("\n")}`,
+    ).toEqual([]);
   });
 });

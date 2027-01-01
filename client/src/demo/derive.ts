@@ -33,7 +33,8 @@ function statusText(c: DemoContainer, now: number): string {
     const up = h > 48 ? `Up ${Math.round(h / 24)} days` : `Up ${h} hours${m ? ` ${m} minutes` : ""}`;
     return c.state === "paused" ? `${up} (Paused)` : up;
   }
-  if (c.state === "exited") return `Exited (${c.exitCode ?? 0}) ${c.exitedAt ? timeAgo(now, Date.parse(c.exitedAt)) : ""} ago`;
+  if (c.state === "exited")
+    return `Exited (${c.exitCode ?? 0}) ${c.exitedAt ? timeAgo(now, Date.parse(c.exitedAt)) : ""} ago`;
   return c.state;
 }
 
@@ -95,13 +96,19 @@ export function findContainer(world: DemoWorld, hostId: string, containerId: str
   return world.containers.find((c) => c.id === containerId);
 }
 
-export function containerDetail(world: DemoWorld, now: number, hostId: string, containerId: string): ContainerDetail | null {
+export function containerDetail(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+  containerId: string,
+): ContainerDetail | null {
   const c = findContainer(world, hostId, containerId);
   if (!c) return null;
   const s = containerSummary(world, now, c);
   return {
     ...s,
-    command: c.kind === "db" ? "postgres" : c.kind === "cache" ? "redis-server" : `/${c.image.split(":")[0].split("/").pop()}`,
+    command:
+      c.kind === "db" ? "postgres" : c.kind === "cache" ? "redis-server" : `/${c.image.split(":")[0].split("/").pop()}`,
     env: [
       { key: "PATH", value: "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" },
       { key: "NODE_ENV", value: "production" },
@@ -153,7 +160,12 @@ function nasStats(world: DemoWorld, now: number, c: DemoNasContainer): Normalize
   };
 }
 
-export function statsForAny(world: DemoWorld, now: number, hostId: string, containerId: string): NormalizedStats | null {
+export function statsForAny(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+  containerId: string,
+): NormalizedStats | null {
   if (hostId === DEMO_HOST_NAS) {
     const c = world.nas.find((n) => n.id === containerId);
     return c ? nasStats(world, now, c) : null;
@@ -173,24 +185,47 @@ export interface DemoHostSummary {
 
 /** The cards: the sum of the rows, computed from the same statsFor as the list. */
 export function summaryFor(world: DemoWorld, now: number, hostId: string): DemoHostSummary {
-  const rows = hostId === DEMO_HOST_NAS
-    ? world.nas.map((c) => ({ name: c.name, id: c.id, state: "running", s: nasStats(world, now, c) }))
-    : world.containers.filter((c) => c.state === "running" || c.state === "paused").map((c) => ({ name: c.name, id: c.id, state: c.state, s: statsFor(world, now, c) }));
+  const rows =
+    hostId === DEMO_HOST_NAS
+      ? world.nas.map((c) => ({ name: c.name, id: c.id, state: "running", s: nasStats(world, now, c) }))
+      : world.containers
+          .filter((c) => c.state === "running" || c.state === "paused")
+          .map((c) => ({ name: c.name, id: c.id, state: c.state, s: statsFor(world, now, c) }));
   const strip = (r: { name: string; id: string; state: string; s: NormalizedStats }) => ({
-    name: r.name, id: r.id, state: r.state, cpuPct: r.s.cpuPct, memBytes: r.s.memBytes, memLimit: r.s.memLimitBytes ?? 0,
+    name: r.name,
+    id: r.id,
+    state: r.state,
+    cpuPct: r.s.cpuPct,
+    memBytes: r.s.memBytes,
+    memLimit: r.s.memLimitBytes ?? 0,
   });
   return {
     totalCpu: rows.length ? rows.reduce((a, r) => a + r.s.cpuPct, 0) / rows.length : 0,
     memUsed: rows.reduce((a, r) => a + r.s.memBytes, 0),
-    topCpu: [...rows].sort((a, b) => b.s.cpuPct - a.s.cpuPct).slice(0, 5).map(strip),
-    topMem: [...rows].sort((a, b) => b.s.memBytes - a.s.memBytes).slice(0, 5).map(strip),
-    byContainer: Object.fromEntries(rows.map((r) => [r.id, { cpuPct: r.s.cpuPct, memPct: r.s.memPct, memBytes: r.s.memBytes, memLimitBytes: r.s.memLimitBytes ?? 0 }])),
+    topCpu: [...rows]
+      .sort((a, b) => b.s.cpuPct - a.s.cpuPct)
+      .slice(0, 5)
+      .map(strip),
+    topMem: [...rows]
+      .sort((a, b) => b.s.memBytes - a.s.memBytes)
+      .slice(0, 5)
+      .map(strip),
+    byContainer: Object.fromEntries(
+      rows.map((r) => [
+        r.id,
+        { cpuPct: r.s.cpuPct, memPct: r.s.memPct, memBytes: r.s.memBytes, memLimitBytes: r.s.memLimitBytes ?? 0 },
+      ]),
+    ),
     containers: rows.length,
   };
 }
 
 /** Compose stacks of a host, grouped exactly like server/src/models/stacks.ts. */
-export function stacksFor(world: DemoWorld, now: number, hostId: string): { stacks: StackSummary[]; standaloneContainers: ContainerSummary[] } {
+export function stacksFor(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+): { stacks: StackSummary[]; standaloneContainers: ContainerSummary[] } {
   const list = listContainers(world, now, hostId);
   const byProject = new Map<string, ContainerSummary[]>();
   const standalone: ContainerSummary[] = [];
@@ -219,7 +254,13 @@ export function stacksFor(world: DemoWorld, now: number, hostId: string): { stac
       stoppedCount: stopped,
       restartingCount: restarting,
       pausedCount: paused,
-      healthStatus: unhealthy ? "unhealthy" : healthyCount === containers.length && containers.length > 0 ? "healthy" : containers.length > 0 ? "partial" : "unknown",
+      healthStatus: unhealthy
+        ? "unhealthy"
+        : healthyCount === containers.length && containers.length > 0
+          ? "healthy"
+          : containers.length > 0
+            ? "partial"
+            : "unknown",
     };
   });
   return { stacks, standaloneContainers: standalone };
@@ -252,7 +293,7 @@ export function historyFor(world: DemoWorld, now: number, containerId: string, d
       maxCpuPercent: (cpu + 9 + j * 14).toFixed(2),
       avgMemoryPercent: mem.toFixed(2),
       maxMemoryPercent: (mem + 3 + j * 4).toFixed(2),
-      avgMemoryBytes: String(Math.round(((mem / 100) * limitMB * MB))),
+      avgMemoryBytes: String(Math.round((mem / 100) * limitMB * MB)),
       maxMemoryBytes: String(Math.round(((mem + 4) / 100) * limitMB * MB)),
       totalNetworkRx: String(Math.round((60 + day * 150 + j * 20) * MB)),
       totalNetworkTx: String(Math.round((110 + day * 260 + j * 30) * MB)),
@@ -305,15 +346,43 @@ export interface DemoHostLogSource {
   mtime?: string;
 }
 
-export function hostLogsList(world: DemoWorld, now: number, hostId: string): { logs: DemoHostLogSource[]; message?: string } {
+export function hostLogsList(
+  world: DemoWorld,
+  now: number,
+  hostId: string,
+): { logs: DemoHostLogSource[]; message?: string } {
   if (hostId !== DEMO_HOST_LOCAL) {
     return { logs: [], message: "No log source is configured for this host." };
   }
   return {
     logs: [
-      { name: "nginx_access", title: "Nginx Access Log", kind: "file", path: "/var/log/nginx/access.log", exists: true, size: 4821100, mtime: new Date(now - 30000).toISOString() },
-      { name: "nginx_error", title: "Nginx Error Log", kind: "file", path: "/var/log/nginx/error.log", exists: true, size: 90412, mtime: new Date(now - 120000).toISOString() },
-      { name: "app", title: "Application Log", kind: "docker", exists: true, hint: "Container stdout of the app", size: 2210340, mtime: new Date(now - 5000).toISOString() },
+      {
+        name: "nginx_access",
+        title: "Nginx Access Log",
+        kind: "file",
+        path: "/var/log/nginx/access.log",
+        exists: true,
+        size: 4821100,
+        mtime: new Date(now - 30000).toISOString(),
+      },
+      {
+        name: "nginx_error",
+        title: "Nginx Error Log",
+        kind: "file",
+        path: "/var/log/nginx/error.log",
+        exists: true,
+        size: 90412,
+        mtime: new Date(now - 120000).toISOString(),
+      },
+      {
+        name: "app",
+        title: "Application Log",
+        kind: "docker",
+        exists: true,
+        hint: "Container stdout of the app",
+        size: 2210340,
+        mtime: new Date(now - 5000).toISOString(),
+      },
     ],
   };
 }

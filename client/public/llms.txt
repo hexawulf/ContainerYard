@@ -2,7 +2,7 @@
 
 > ContainerYard is a self-hosted, log-first Docker observability dashboard: real-time container log streaming, Docker Compose stack views and controls, live and 90-day hourly metrics, alerting, and roles with an audit log, across one or more Docker and cAdvisor hosts.
 
-It ships as a hardened multi-arch Docker image (amd64 and arm64) on Docker Hub, with an SBOM and provenance from CI, and starts with `docker compose up -d`. containeryard.org runs the project's own instance.
+It ships as a hardened multi-arch Docker image (amd64 and arm64) on Docker Hub, with an SBOM and provenance from CI, and a script checks the image before Docker Compose starts it. containeryard.org runs the project's own instance.
 
 ## Docs
 - [Home](https://containeryard.org/): overview and the project's own instance
@@ -14,9 +14,10 @@ It ships as a hardened multi-arch Docker image (amd64 and arm64) on Docker Hub, 
 ## Source
 - [ContainerYard on GitHub](https://github.com/hexawulf/ContainerYard): source code and releases (MIT)
 - [README](https://github.com/hexawulf/ContainerYard#readme): features, install and configuration
+- [User guide](https://github.com/hexawulf/ContainerYard/blob/main/docs/GUIDE.md): what each part of the app does, and the keyboard shortcuts
 - [Changelog](https://github.com/hexawulf/ContainerYard/blob/main/CHANGELOG.md): release history
 - [Security policy](https://github.com/hexawulf/ContainerYard/blob/main/SECURITY.md): how to report a vulnerability
-- [Security audit](https://github.com/hexawulf/ContainerYard/blob/main/docs/security/SECURITY_AUDIT_2026-11-28.md): latest published audit and its fixes
+- [Security audit](https://github.com/hexawulf/ContainerYard/blob/main/docs/security/SECURITY_AUDIT_2027-01-01.md): latest published audit and its fixes
 
 ## Optional
 - [0xwulf.dev](https://0xwulf.dev/): the author, 0xWulf, and other projects

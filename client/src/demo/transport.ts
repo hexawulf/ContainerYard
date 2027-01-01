@@ -28,7 +28,7 @@ export function createDemoTransport(env: DemoEnv): DemoTransport {
     const r = answer(env.world, env.now(), method, url, body);
     const headers = new Headers({ "content-type": r.contentType ?? "application/json; charset=utf-8" });
     for (const [k, v] of Object.entries(r.headers ?? {})) headers.set(k, v);
-    const text = r.json !== undefined ? JSON.stringify(r.json) : r.text ?? "";
+    const text = r.json !== undefined ? JSON.stringify(r.json) : (r.text ?? "");
     return new Response(text, { status: r.status, headers });
   };
 
@@ -42,7 +42,9 @@ export function createDemoTransport(env: DemoEnv): DemoTransport {
       void Promise.resolve(call(url, { method: "GET", credentials: "include" }))
         .then(async (res) => res.blob())
         .then((blob) => {
-          const name = opts?.downloadName ?? `${new URL(url, "https://demo.invalid").pathname.split("/").filter(Boolean).pop() ?? "download"}.txt`;
+          const name =
+            opts?.downloadName ??
+            `${new URL(url, "https://demo.invalid").pathname.split("/").filter(Boolean).pop() ?? "download"}.txt`;
           const blobUrl = URL.createObjectURL(blob);
           const a = document.createElement("a");
           a.href = blobUrl;

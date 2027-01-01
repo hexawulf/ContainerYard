@@ -41,6 +41,7 @@ docs
 deploy
 scripts/*
 !scripts/verify-dist.sh
+!scripts/check-engines.mjs
 e2e
 screenshots
 attached_assets

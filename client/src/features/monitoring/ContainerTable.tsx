@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusPill, containerStatus } from "@/components/StatusPill";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { FileText, Info } from "lucide-react";
 import type { ContainerSummary, ContainerStats, HostSummary } from "@shared/monitoring";
@@ -51,7 +44,11 @@ function Meter({ value }: { value?: number }) {
 
 /** Memory in bytes, with a meter for the share of the limit. The share is also a tooltip, for mouse and keyboard. */
 function MemoryCell({ name, stats }: { name: string; stats: ContainerStats }) {
-  const { value, share } = memoryCell({ memPct: stats.memoryPercent, memBytes: stats.memoryUsage, memLimitBytes: stats.memoryLimit });
+  const { value, share } = memoryCell({
+    memPct: stats.memoryPercent,
+    memBytes: stats.memoryUsage,
+    memLimitBytes: stats.memoryLimit,
+  });
   const content = (
     <>
       <span className="block text-xs font-mono tabular-nums">{value}</span>
@@ -134,7 +131,9 @@ export function ContainerTable({
       return;
     }
     setHint((prev) =>
-      prev && prev.visible === visible && prev.total === rows.length ? prev : { visible: Math.min(visible, rows.length), total: rows.length },
+      prev && prev.visible === visible && prev.total === rows.length
+        ? prev
+        : { visible: Math.min(visible, rows.length), total: rows.length },
     );
   }, [isLoading, containers.length]);
 
@@ -163,136 +162,157 @@ export function ContainerTable({
           className="list-window-scroll overflow-y-auto [&>div]:overflow-visible"
           data-testid="container-list-scroll"
         >
-      <Table className="w-full table-fixed">
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 sm:pl-4">Name</TableHead>
-            <TableHead className="sticky top-0 z-10 bg-card px-2 h-9 w-[100px] sm:w-[120px]">Status</TableHead>
-            {hasNetworkData && (
-              <>
-                <TableHead className="sticky top-0 z-10 bg-card hidden 2xl:table-cell px-2 h-9 w-[140px]">Networks</TableHead>
-                <TableHead className="sticky top-0 z-10 bg-card hidden xl:table-cell px-2 h-9 w-[130px]">Ports</TableHead>
-              </>
-            )}
-            <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">CPU</TableHead>
-            <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">Memory</TableHead>
-            <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 w-[96px] sm:w-[132px] sm:pr-4 text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {isLoading ? (
-            <TableRow>
-              <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
-                Loading containers…
-              </TableCell>
-            </TableRow>
-          ) : null}
-          {!isLoading && containers.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
-                No containers match the current filters.
-              </TableCell>
-            </TableRow>
-          ) : null}
-          {containers.map((container) => {
-            // The sample of a stopped container is all zeros, which are not values.
-            const sample = statsByContainer[container.id];
-            const stats = sample?.stopped ? undefined : sample;
-            const isSelected = container.id === selectedId;
-            const networks = Array.isArray(container.networks) && container.networks.length
-              ? container.networks.map((net) => net.name).join(", ")
-              : "—";
-            const ports = formatPorts(container.ports);
-
-            return (
-              <TableRow
-                key={container.id}
-                tabIndex={0}
-                aria-selected={isSelected}
-                className={
-                  isSelected
-                    ? "h-12 sm:h-14 border-l-2 border-l-primary bg-primary/5 dark:bg-primary/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                    : "h-12 sm:h-14 border-l-2 border-l-transparent hover:bg-muted/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                }
-                onClick={() => onSelect(container.id)}
-                onKeyDown={(event) => {
-                  if (event.target !== event.currentTarget) return;
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    onSelect(container.id);
-                  }
-                }}
-              >
-                <TableCell className="px-2 py-1 sm:pl-3.5 sm:pr-3">
-                  <div className="font-medium text-sm leading-5 truncate" title={container.name}>{container.name}</div>
-                  <div className="flex text-xs leading-4 text-muted-foreground" title={container.image}>
-                    <span className="truncate">{container.image}</span>
-                    <span className="sm:hidden shrink-0 font-mono">{" "}· {formatPercent(stats?.cpuPercent)}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="px-1 py-1 sm:px-2 whitespace-nowrap">
-                  <StatusPill {...containerStatus(container.state, container.health)} />
-                </TableCell>
+          <Table className="w-full table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 sm:pl-4">Name</TableHead>
+                <TableHead className="sticky top-0 z-10 bg-card px-2 h-9 w-[100px] sm:w-[120px]">Status</TableHead>
                 {hasNetworkData && (
                   <>
-                    <TableCell className="hidden 2xl:table-cell px-2 py-1 text-xs text-muted-foreground max-w-[120px] truncate">{networks}</TableCell>
-                    <TableCell className="hidden xl:table-cell px-2 py-1 text-xs font-mono text-muted-foreground max-w-[140px] truncate">{ports}</TableCell>
+                    <TableHead className="sticky top-0 z-10 bg-card hidden 2xl:table-cell px-2 h-9 w-[140px]">
+                      Networks
+                    </TableHead>
+                    <TableHead className="sticky top-0 z-10 bg-card hidden xl:table-cell px-2 h-9 w-[130px]">
+                      Ports
+                    </TableHead>
                   </>
                 )}
-                <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
-                  <div className="text-xs font-mono tabular-nums">{formatPercent(stats?.cpuPercent)}</div>
-                  <div className="flex justify-end"><Meter value={stats?.cpuPercent} /></div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
-                  {stats ? (
-                    <MemoryCell name={container.name} stats={stats} />
-                  ) : (
-                    <>
-                      <div className="text-xs font-mono tabular-nums">—</div>
-                      <div className="flex justify-end"><Meter /></div>
-                    </>
-                  )}
-                </TableCell>
-                <TableCell className="px-2 py-1 sm:pl-3 sm:pr-4 text-right">
-                  <div className="flex items-center justify-end gap-0.5">
-                    {onLogsClick && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6 sm:h-7 sm:w-7"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onLogsClick(container.id);
-                        }}
-                        title="View logs"
-                        aria-label={`View logs for ${container.name}`}
-                      >
-                        <FileText className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    {onInspectClick && (
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-6 w-6 sm:h-7 sm:w-7"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onInspectClick(container.id);
-                        }}
-                        title="Inspect"
-                        aria-label={`Inspect ${container.name}`}
-                      >
-                        <Info className="h-3.5 w-3.5" />
-                      </Button>
-                    )}
-                    <ContainerActions container={container} host={host} />
-                  </div>
-                </TableCell>
+                <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">
+                  CPU
+                </TableHead>
+                <TableHead className="sticky top-0 z-10 bg-card hidden sm:table-cell px-2 h-9 w-[76px] text-right">
+                  Memory
+                </TableHead>
+                <TableHead className="sticky top-0 z-10 bg-card px-3 h-9 w-[96px] sm:w-[132px] sm:pr-4 text-right">
+                  Actions
+                </TableHead>
               </TableRow>
-            );
-          })}
-        </TableBody>
-        </Table>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
+                    Loading containers…
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {!isLoading && containers.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-8">
+                    No containers match the current filters.
+                  </TableCell>
+                </TableRow>
+              ) : null}
+              {containers.map((container) => {
+                // The sample of a stopped container is all zeros, which are not values.
+                const sample = statsByContainer[container.id];
+                const stats = sample?.stopped ? undefined : sample;
+                const isSelected = container.id === selectedId;
+                const networks =
+                  Array.isArray(container.networks) && container.networks.length
+                    ? container.networks.map((net) => net.name).join(", ")
+                    : "—";
+                const ports = formatPorts(container.ports);
+
+                return (
+                  <TableRow
+                    key={container.id}
+                    tabIndex={0}
+                    aria-selected={isSelected}
+                    className={
+                      isSelected
+                        ? "h-12 sm:h-14 border-l-2 border-l-primary bg-primary/5 dark:bg-primary/10 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        : "h-12 sm:h-14 border-l-2 border-l-transparent hover:bg-muted/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    }
+                    onClick={() => onSelect(container.id)}
+                    onKeyDown={(event) => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onSelect(container.id);
+                      }
+                    }}
+                  >
+                    <TableCell className="px-2 py-1 sm:pl-3.5 sm:pr-3">
+                      <div className="font-medium text-sm leading-5 truncate" title={container.name}>
+                        {container.name}
+                      </div>
+                      <div className="flex text-xs leading-4 text-muted-foreground" title={container.image}>
+                        <span className="truncate">{container.image}</span>
+                        <span className="sm:hidden shrink-0 font-mono"> · {formatPercent(stats?.cpuPercent)}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="px-1 py-1 sm:px-2 whitespace-nowrap">
+                      <StatusPill {...containerStatus(container.state, container.health)} />
+                    </TableCell>
+                    {hasNetworkData && (
+                      <>
+                        <TableCell className="hidden 2xl:table-cell px-2 py-1 text-xs text-muted-foreground max-w-[120px] truncate">
+                          {networks}
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell px-2 py-1 text-xs font-mono text-muted-foreground max-w-[140px] truncate">
+                          {ports}
+                        </TableCell>
+                      </>
+                    )}
+                    <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
+                      <div className="text-xs font-mono tabular-nums">{formatPercent(stats?.cpuPercent)}</div>
+                      <div className="flex justify-end">
+                        <Meter value={stats?.cpuPercent} />
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell px-2 py-1 text-right">
+                      {stats ? (
+                        <MemoryCell name={container.name} stats={stats} />
+                      ) : (
+                        <>
+                          <div className="text-xs font-mono tabular-nums">—</div>
+                          <div className="flex justify-end">
+                            <Meter />
+                          </div>
+                        </>
+                      )}
+                    </TableCell>
+                    <TableCell className="px-2 py-1 sm:pl-3 sm:pr-4 text-right">
+                      <div className="flex items-center justify-end gap-0.5">
+                        {onLogsClick && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-6 w-6 sm:h-7 sm:w-7"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onLogsClick(container.id);
+                            }}
+                            title="View logs"
+                            aria-label={`View logs for ${container.name}`}
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        {onInspectClick && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-6 w-6 sm:h-7 sm:w-7"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onInspectClick(container.id);
+                            }}
+                            title="Inspect"
+                            aria-label={`Inspect ${container.name}`}
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        <ContainerActions container={container} host={host} />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         </div>
         {hint && (
           <div
@@ -300,14 +320,14 @@ export function ContainerTable({
             className="pointer-events-none relative -mt-4 h-4 bg-gradient-to-t from-card to-transparent"
           />
         )}
-      {hint && (
-        <div
-          data-testid="container-list-hint"
-          className="border-t border-border/60 px-3 py-1 text-right text-xs text-muted-foreground"
-        >
-          {hint.visible} of {hint.total} shown
-        </div>
-      )}
+        {hint && (
+          <div
+            data-testid="container-list-hint"
+            className="border-t border-border/60 px-3 py-1 text-right text-xs text-muted-foreground"
+          >
+            {hint.visible} of {hint.total} shown
+          </div>
+        )}
       </div>
     </div>
   );

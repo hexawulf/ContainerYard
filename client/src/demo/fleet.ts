@@ -7,7 +7,19 @@
 import type { HostSummary } from "@shared/monitoring";
 import { firstLineSince, lineCount, lineTime, logLine } from "./logs";
 import { hashString, stableId } from "./rng";
-import type { DemoAlert, DemoAudit, DemoBookmark, DemoChannel, DemoContainer, DemoEvent, DemoNasContainer, DemoRule, DemoSavedSearch, DemoUser, DemoWorld } from "./types";
+import type {
+  DemoAlert,
+  DemoAudit,
+  DemoBookmark,
+  DemoChannel,
+  DemoContainer,
+  DemoEvent,
+  DemoNasContainer,
+  DemoRule,
+  DemoSavedSearch,
+  DemoUser,
+  DemoWorld,
+} from "./types";
 
 const MB = 1048576;
 
@@ -28,14 +40,110 @@ interface FleetDef {
 }
 
 const FLEET: FleetDef[] = [
-  { name: "shop-web-1", image: "nginx:1.29-alpine", state: "running", health: "healthy", cpu: 1.8, memMB: 46, limitMB: 256, upMin: 74 * 60, project: "shop", kind: "web", ports: [[8080, 80]] },
-  { name: "shop-api-1", image: "ghcr.io/example/shop-api:2.8.1", state: "running", health: "healthy", cpu: 38.4, memMB: 412, limitMB: 768, upMin: 26 * 60, project: "shop", kind: "api", ports: [[3000, 3000]] },
-  { name: "shop-worker-1", image: "ghcr.io/example/shop-worker:2.8.1", state: "running", health: null, cpu: 61.7, memMB: 338, limitMB: 512, upMin: 132, project: "shop", kind: "worker", ports: [] },
-  { name: "shop-db-1", image: "postgres:17-alpine", state: "running", health: "healthy", cpu: 12.6, memMB: 604, limitMB: 1024, upMin: 74 * 60, project: "shop", kind: "db", ports: [[5432, 5432]] },
-  { name: "shop-cache-1", image: "redis:7-alpine", state: "running", health: "healthy", cpu: 2.4, memMB: 88, limitMB: 256, upMin: 74 * 60, project: "shop", kind: "cache", ports: [[6379, 6379]] },
-  { name: "shop-migrate-1", image: "ghcr.io/example/shop-api:2.8.1", state: "exited", health: null, cpu: 0, memMB: 0, limitMB: 0, upMin: 0, project: "shop", kind: "migrate", ports: [] },
-  { name: "monitoring-grafana-1", image: "grafana/grafana:12.1", state: "running", health: "healthy", cpu: 3.1, memMB: 142, limitMB: 512, upMin: 190 * 60, project: "monitoring", kind: "grafana", ports: [[3001, 3000]] },
-  { name: "monitoring-prometheus-1", image: "prom/prometheus:v3.5", state: "running", health: "unhealthy", cpu: 7.9, memMB: 466, limitMB: 1024, upMin: 190 * 60, project: "monitoring", kind: "prometheus", ports: [[9090, 9090]] },
+  {
+    name: "shop-web-1",
+    image: "nginx:1.29-alpine",
+    state: "running",
+    health: "healthy",
+    cpu: 1.8,
+    memMB: 46,
+    limitMB: 256,
+    upMin: 74 * 60,
+    project: "shop",
+    kind: "web",
+    ports: [[8080, 80]],
+  },
+  {
+    name: "shop-api-1",
+    image: "ghcr.io/example/shop-api:2.8.1",
+    state: "running",
+    health: "healthy",
+    cpu: 38.4,
+    memMB: 412,
+    limitMB: 768,
+    upMin: 26 * 60,
+    project: "shop",
+    kind: "api",
+    ports: [[3000, 3000]],
+  },
+  {
+    name: "shop-worker-1",
+    image: "ghcr.io/example/shop-worker:2.8.1",
+    state: "running",
+    health: null,
+    cpu: 61.7,
+    memMB: 338,
+    limitMB: 512,
+    upMin: 132,
+    project: "shop",
+    kind: "worker",
+    ports: [],
+  },
+  {
+    name: "shop-db-1",
+    image: "postgres:17-alpine",
+    state: "running",
+    health: "healthy",
+    cpu: 12.6,
+    memMB: 604,
+    limitMB: 1024,
+    upMin: 74 * 60,
+    project: "shop",
+    kind: "db",
+    ports: [[5432, 5432]],
+  },
+  {
+    name: "shop-cache-1",
+    image: "redis:7-alpine",
+    state: "running",
+    health: "healthy",
+    cpu: 2.4,
+    memMB: 88,
+    limitMB: 256,
+    upMin: 74 * 60,
+    project: "shop",
+    kind: "cache",
+    ports: [[6379, 6379]],
+  },
+  {
+    name: "shop-migrate-1",
+    image: "ghcr.io/example/shop-api:2.8.1",
+    state: "exited",
+    health: null,
+    cpu: 0,
+    memMB: 0,
+    limitMB: 0,
+    upMin: 0,
+    project: "shop",
+    kind: "migrate",
+    ports: [],
+  },
+  {
+    name: "monitoring-grafana-1",
+    image: "grafana/grafana:12.1",
+    state: "running",
+    health: "healthy",
+    cpu: 3.1,
+    memMB: 142,
+    limitMB: 512,
+    upMin: 190 * 60,
+    project: "monitoring",
+    kind: "grafana",
+    ports: [[3001, 3000]],
+  },
+  {
+    name: "monitoring-prometheus-1",
+    image: "prom/prometheus:v3.5",
+    state: "running",
+    health: "unhealthy",
+    cpu: 7.9,
+    memMB: 466,
+    limitMB: 1024,
+    upMin: 190 * 60,
+    project: "monitoring",
+    kind: "prometheus",
+    ports: [[9090, 9090]],
+  },
 ];
 
 const NAS_FLEET: Array<Omit<DemoNasContainer, "id">> = [
@@ -80,10 +188,20 @@ function containerFromDef(def: FleetDef, now: number): DemoContainer {
     kind: def.kind,
     ports: def.ports.map(([pub, priv]) => ({ ip: "127.0.0.1", publicPort: pub, privatePort: priv, protocol: "tcp" })),
     networks: running
-      ? [{ name: `${def.project}_default`, ipAddress: `192.0.2.${10 + (hashString(def.name) % 40)}`, gateway: "192.0.2.1", macAddress: `02:42:ac:11:${(10 + (hashString(def.name) % 40)).toString(16).padStart(2, "0")}:${(10 + (hashString(def.name + "mac") % 200)).toString(16).padStart(2, "0")}` }]
+      ? [
+          {
+            name: `${def.project}_default`,
+            ipAddress: `192.0.2.${10 + (hashString(def.name) % 40)}`,
+            gateway: "192.0.2.1",
+            macAddress: `02:42:ac:11:${(10 + (hashString(def.name) % 40)).toString(16).padStart(2, "0")}:${(10 + (hashString(def.name + "mac") % 200)).toString(16).padStart(2, "0")}`,
+          },
+        ]
       : [],
     labels: def.project
-      ? { "com.docker.compose.project": def.project, "com.docker.compose.service": def.name.replace(/^(shop|monitoring)-/, "").replace(/-1$/, "") }
+      ? {
+          "com.docker.compose.project": def.project,
+          "com.docker.compose.service": def.name.replace(/^(shop|monitoring)-/, "").replace(/-1$/, ""),
+        }
       : {},
   };
 }
@@ -140,14 +258,49 @@ export function createWorld(seed: number, now: number): DemoWorld {
   ];
 
   const channels: DemoChannel[] = [
-    { id: 1, name: "Phone (ntfy)", type: "ntfy", config: JSON.stringify({ url: "https://ntfy.example.com", topic: "ops" }), enabled: "true", createdAt: ago(now, 9000), updatedAt: ago(now, 9000) },
-    { id: 2, name: "Ops webhook", type: "webhook", config: JSON.stringify({ url: "https://hooks.example.com/ops" }), enabled: "true", createdAt: ago(now, 9000), updatedAt: ago(now, 9000) },
+    {
+      id: 1,
+      name: "Phone (ntfy)",
+      type: "ntfy",
+      config: JSON.stringify({ url: "https://ntfy.example.com", topic: "ops" }),
+      enabled: "true",
+      createdAt: ago(now, 9000),
+      updatedAt: ago(now, 9000),
+    },
+    {
+      id: 2,
+      name: "Ops webhook",
+      type: "webhook",
+      config: JSON.stringify({ url: "https://hooks.example.com/ops" }),
+      enabled: "true",
+      createdAt: ago(now, 9000),
+      updatedAt: ago(now, 9000),
+    },
   ];
 
-  const rule = (id: number, name: string, conditionType: string, operator: string, threshold: string, durationMinutes: number, container: string | null, channelId: number, enabled = "true"): DemoRule => ({
-    id, name, description: null, conditionType, operator, threshold, durationMinutes,
-    containerFilter: container ? filt(container) : null, channelId, enabled,
-    createdAt: ago(now, 8000), updatedAt: ago(now, 8000),
+  const rule = (
+    id: number,
+    name: string,
+    conditionType: string,
+    operator: string,
+    threshold: string,
+    durationMinutes: number,
+    container: string | null,
+    channelId: number,
+    enabled = "true",
+  ): DemoRule => ({
+    id,
+    name,
+    description: null,
+    conditionType,
+    operator,
+    threshold,
+    durationMinutes,
+    containerFilter: container ? filt(container) : null,
+    channelId,
+    enabled,
+    createdAt: ago(now, 8000),
+    updatedAt: ago(now, 8000),
   });
   const rules: DemoRule[] = [
     rule(1, "Prometheus unhealthy", "unhealthy", "==", "unhealthy", 2, "monitoring-prometheus-1", 1),
@@ -157,8 +310,20 @@ export function createWorld(seed: number, now: number): DemoWorld {
     rule(5, "Database memory", "memory_percent", ">", "85", 10, "shop-db-1", 2, "false"),
   ];
 
-  const al = (id: number, ruleId: number, name: string, what: string, severity: DemoAlert["severity"], min: number, ackMin: number | null, resMin: number | null): DemoAlert => ({
-    id, ruleId, containerId: byName(name).id, containerName: name,
+  const al = (
+    id: number,
+    ruleId: number,
+    name: string,
+    what: string,
+    severity: DemoAlert["severity"],
+    min: number,
+    ackMin: number | null,
+    resMin: number | null,
+  ): DemoAlert => ({
+    id,
+    ruleId,
+    containerId: byName(name).id,
+    containerName: name,
     message: `Alert: ${rules[ruleId - 1].name} - Container ${name} ${what}`,
     severity,
     acknowledgedAt: ackMin !== null ? ago(now, ackMin) : null,
@@ -173,8 +338,23 @@ export function createWorld(seed: number, now: number): DemoWorld {
     al(1, 3, "shop-worker-1", "cpu_percent is 94.2% (threshold: > 90)", "critical", 1570, 1560, 1541),
   ];
 
-  const au = (id: number, min: number, action: string, target: string | null, hostId: string | null = null): DemoAudit => ({
-    id, createdAt: ago(now, min), userId: "u1", userEmail: DEMO_USER_EMAIL, action, outcome: "success", hostId, target, detail: null, ip: "192.0.2.10",
+  const au = (
+    id: number,
+    min: number,
+    action: string,
+    target: string | null,
+    hostId: string | null = null,
+  ): DemoAudit => ({
+    id,
+    createdAt: ago(now, min),
+    userId: "u1",
+    userEmail: DEMO_USER_EMAIL,
+    action,
+    outcome: "success",
+    hostId,
+    target,
+    detail: null,
+    ip: "192.0.2.10",
   });
   const audit: DemoAudit[] = [
     au(5, 3, "auth.login", DEMO_USER_EMAIL),
@@ -185,11 +365,32 @@ export function createWorld(seed: number, now: number): DemoWorld {
   ];
 
   const savedSearches: DemoSavedSearch[] = [
-    { id: 1, userId: "u1", name: "Payment errors", description: "timeouts on the api", query: "payment provider timeout", createdAt: ago(now, 8000) },
+    {
+      id: 1,
+      userId: "u1",
+      name: "Payment errors",
+      description: "timeouts on the api",
+      query: "payment provider timeout",
+      createdAt: ago(now, 8000),
+    },
   ];
   const users: DemoUser[] = [
-    { id: "u1", email: DEMO_USER_EMAIL, role: "ADMIN", authMethod: "password", createdAt: ago(now, 40000), updatedAt: ago(now, 40000) },
-    { id: "u2", email: "viewer@example.com", role: "VIEWER", authMethod: "password", createdAt: ago(now, 39000), updatedAt: ago(now, 38000) },
+    {
+      id: "u1",
+      email: DEMO_USER_EMAIL,
+      role: "ADMIN",
+      authMethod: "password",
+      createdAt: ago(now, 40000),
+      updatedAt: ago(now, 40000),
+    },
+    {
+      id: "u2",
+      email: "viewer@example.com",
+      role: "VIEWER",
+      authMethod: "password",
+      createdAt: ago(now, 39000),
+      updatedAt: ago(now, 38000),
+    },
   ];
 
   const world: DemoWorld = {
@@ -207,9 +408,21 @@ export function createWorld(seed: number, now: number): DemoWorld {
     alerts,
     alertSeq: 3,
     ruleState: {
-      [`1:${byName("monitoring-prometheus-1").id}`]: { firedAlertId: 3, holdingSinceMs: null, checkedAtMs: null, logCursor: 0, logRun: null },
+      [`1:${byName("monitoring-prometheus-1").id}`]: {
+        firedAlertId: 3,
+        holdingSinceMs: null,
+        checkedAtMs: null,
+        logCursor: 0,
+        logRun: null,
+      },
       // The payment errors go on in the log of shop-api-1, so this alert is still open.
-      [`2:${byName("shop-api-1").id}`]: { firedAlertId: 2, holdingSinceMs: null, checkedAtMs: now, logCursor: lineCount(byName("shop-api-1"), now), logRun: byName("shop-api-1").runStartedAt },
+      [`2:${byName("shop-api-1").id}`]: {
+        firedAlertId: 2,
+        holdingSinceMs: null,
+        checkedAtMs: now,
+        logCursor: lineCount(byName("shop-api-1"), now),
+        logRun: byName("shop-api-1").runStartedAt,
+      },
     },
     audit,
     auditSeq: 5,
@@ -225,8 +438,15 @@ export function createWorld(seed: number, now: number): DemoWorld {
     removedImageIds: [],
   };
   const timeout = paymentTimeoutBefore(world, now, 6);
-  const bookmark: DemoBookmark = { id: 1, userId: "u1", containerId: byName("shop-api-1").id, timestamp: timeout, note: "payment timeout during deploy", filters: null, createdAt: ago(now, 5) };
+  const bookmark: DemoBookmark = {
+    id: 1,
+    userId: "u1",
+    containerId: byName("shop-api-1").id,
+    timestamp: timeout,
+    note: "payment timeout during deploy",
+    filters: null,
+    createdAt: ago(now, 5),
+  };
   world.bookmarks.push(bookmark);
   return world;
 }
-

@@ -1,20 +1,11 @@
 import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { useIsPhone } from "@/hooks/useIsPhone";
 import { shortcutLabel } from "@/lib/shortcut";
-import type {
-  ContainerFilterState,
-  ContainerSortState,
-} from "@/features/monitoring/dashboardFilters";
+import type { ContainerFilterState, ContainerSortState } from "@/features/monitoring/dashboardFilters";
 
 interface FilterSortToolbarProps {
   filters: ContainerFilterState;
@@ -48,13 +39,7 @@ function activeFilterCount(filters: ContainerFilterState, sort: ContainerSortSta
  * untouched (usePersistentFilters). Each control is rendered exactly once
  * (matchMedia switches layout), so aria-labels never duplicate in the DOM.
  */
-export function FilterSortToolbar({
-  filters,
-  setFilters,
-  sort,
-  setSort,
-  nameSearchInputRef,
-}: FilterSortToolbarProps) {
+export function FilterSortToolbar({ filters, setFilters, sort, setSort, nameSearchInputRef }: FilterSortToolbarProps) {
   const isPhone = useIsPhone();
   const [panelOpen, setPanelOpen] = useState(false);
   const activeCount = activeFilterCount(filters, sort);
@@ -87,7 +72,10 @@ export function FilterSortToolbar({
 
   const stateSelect = (
     <Select value={filters.state} onValueChange={(value) => setFilters((prev) => ({ ...prev, state: value }))}>
-      <SelectTrigger className="w-[6.5rem] sm:max-xl:w-[5.5rem] sm:max-xl:px-2 h-8 text-xs" aria-label="Filter by state">
+      <SelectTrigger
+        className="w-[6.5rem] sm:max-xl:w-[5.5rem] sm:max-xl:px-2 h-8 text-xs"
+        aria-label="Filter by state"
+      >
         <SelectValue placeholder="State" />
       </SelectTrigger>
       <SelectContent>
@@ -133,10 +121,7 @@ export function FilterSortToolbar({
   );
 
   const sortDirectionSelect = (
-    <Select
-      value={sort.direction}
-      onValueChange={(direction) => setSort((prev) => ({ ...prev, direction }))}
-    >
+    <Select value={sort.direction} onValueChange={(direction) => setSort((prev) => ({ ...prev, direction }))}>
       <SelectTrigger className="w-20 sm:max-xl:w-[4.5rem] sm:max-xl:px-2 h-8 text-xs" aria-label="Sort direction">
         <SelectValue />
       </SelectTrigger>

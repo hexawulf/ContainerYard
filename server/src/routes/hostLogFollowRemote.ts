@@ -1,11 +1,6 @@
 import { acquireSseStreamSlot, isClientGone, writeSse } from "../lib/sseGuard";
 import { HostLogSourceError, type HostLogProvider } from "../services/hostLogs";
-import {
-  REMOTE_POLL_LINES,
-  diffPollLines,
-  sanitizeSseLine,
-  type FollowContext,
-} from "./hostLogShared";
+import { REMOTE_POLL_LINES, diffPollLines, sanitizeSseLine, type FollowContext } from "./hostLogShared";
 
 /** Live tail of a remote PiDeck agent: poll with a 20-line overlap anchor. */
 export async function followRemoteAgent(
@@ -83,7 +78,8 @@ export async function followRemoteAgent(
       // only the last ?tail= lines of it, like the local `tail -n N -F`.
       const newLines = isFirstPoll ? diff.newLines.slice(-Math.min(options.tail, 500)) : diff.newLines;
       if (gap) {
-        writeSse(res,
+        writeSse(
+          res,
           `event: gap\ndata: ${JSON.stringify({ message: "Some log lines were skipped between polls" })}\n\n`,
         );
       }

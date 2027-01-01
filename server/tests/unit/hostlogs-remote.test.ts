@@ -80,7 +80,12 @@ describe("CY_REMOTE_HOSTS logs schema", () => {
         id: "host-a",
         name: "Host A",
         cadvisorUrl: "http://10.0.0.10:8080",
-        logs: { type: "pideck-agent", url: "http://10.0.0.10:5016", tokenEnv: "CY_HOSTLOG_TOKEN_HOST_A", timeoutMs: 200 },
+        logs: {
+          type: "pideck-agent",
+          url: "http://10.0.0.10:5016",
+          tokenEnv: "CY_HOSTLOG_TOKEN_HOST_A",
+          timeoutMs: 200,
+        },
       },
     ];
     for (const entry of badEntries) {

@@ -74,7 +74,10 @@ export function normalizeDiskUsage(raw: RawDiskUsage): DiskUsage {
           total: containers.length,
           active: running,
           size: sum(containers, (c) => known(c.SizeRw)),
-          reclaimable: sum(containers.filter((c) => !isRunning(c)), (c) => known(c.SizeRw)),
+          reclaimable: sum(
+            containers.filter((c) => !isRunning(c)),
+            (c) => known(c.SizeRw),
+          ),
         },
     volumes: raw.VolumeUsage
       ? fromTotals(raw.VolumeUsage, raw.VolumeUsage.ActiveCount ?? 0)
@@ -82,15 +85,24 @@ export function normalizeDiskUsage(raw: RawDiskUsage): DiskUsage {
           total: volumes.length,
           active: usedVolumes.length,
           size: sum(volumes, (v) => known(v.UsageData?.Size)),
-          reclaimable: sum(volumes.filter((v) => !usedVolumes.includes(v)), (v) => known(v.UsageData?.Size)),
+          reclaimable: sum(
+            volumes.filter((v) => !usedVolumes.includes(v)),
+            (v) => known(v.UsageData?.Size),
+          ),
         },
     buildCache: raw.BuildCacheUsage
       ? fromTotals(raw.BuildCacheUsage, raw.BuildCacheUsage.ActiveCount ?? null)
       : {
           total: cache.length,
           active: cache.filter((c) => c.InUse).length,
-          size: sum(cache.filter((c) => !c.Shared), (c) => known(c.Size)),
-          reclaimable: sum(cache.filter((c) => !c.Shared && !c.InUse), (c) => known(c.Size)),
+          size: sum(
+            cache.filter((c) => !c.Shared),
+            (c) => known(c.Size),
+          ),
+          reclaimable: sum(
+            cache.filter((c) => !c.Shared && !c.InUse),
+            (c) => known(c.Size),
+          ),
         },
   };
 }
@@ -136,11 +148,21 @@ function hasName(tags: string[] | null | undefined): boolean {
  * the click, so each image is looked at again right before it goes: one that got
  * a name or a container in the meantime stays.
  */
-export async function removeDanglingImages(host: HostConfig, ids: string[]): Promise<ImageCleanupResult[]> {
+export async function removeDanglingImages(
+  host: HostConfig,
+  ids: string[],
+  /** Called before each image, and its answer after it: what is removed must be on record if the app ends half way. */
+  begin: (id: string) => Promise<(result: ImageCleanupResult) => Promise<void>> = async () => async () => undefined,
+): Promise<ImageCleanupResult[]> {
   const docker = getDockerClientForHost(host, "diskUsage");
   const results: ImageCleanupResult[] = [];
   const inUse = await imagesInUse(docker);
-  for (const id of ids) results.push(await removeOne(docker, id, inUse));
+  for (const id of ids) {
+    const finish = await begin(id);
+    const result = await removeOne(docker, id, inUse);
+    results.push(result);
+    await finish(result);
+  }
   usageCache.invalidate(`df:${host.id}`);
   return results;
 }

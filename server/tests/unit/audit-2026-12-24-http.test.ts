@@ -29,7 +29,11 @@ describe("request pipeline", () => {
     return { url: await listen(app), parsed: () => parsed };
   }
   const post = (url: string, body: BodyInit, headers: Record<string, string> = {}) =>
-    fetch(url, { method: "POST", body, headers: { "content-type": "application/json", "x-csrf-token": "t", ...headers } });
+    fetch(url, {
+      method: "POST",
+      body,
+      headers: { "content-type": "application/json", "x-csrf-token": "t", ...headers },
+    });
 
   test("API-001: a compressed body is refused before it is unpacked", async () => {
     const { url, parsed } = await pipelineApp();
@@ -123,7 +127,12 @@ describe("sign-in", () => {
       assert.equal((await fetch(`${url}/api/auth/me`)).status, 200);
       assert.ok(Date.now() - (stored.loginAt as unknown as number) < 5000);
     });
-    const req = { sessionID: "s", sessionStore: { get: (_: string, cb: (e: null, d: unknown) => void) => cb(null, { loginAt: Date.now() - 8 * day }) } };
+    const req = {
+      sessionID: "s",
+      sessionStore: {
+        get: (_: string, cb: (e: null, d: unknown) => void) => cb(null, { loginAt: Date.now() - 8 * day }),
+      },
+    };
     assert.equal(await sessionStillStored(req as unknown as Request), false, "an open stream ends too");
   });
 
@@ -148,12 +157,24 @@ describe("live streams", () => {
     const app = appAs({ id: "body", role: "ADMIN" });
     app.get("/", (req, res) =>
       followLocalFile(
-        { req, res, hostId: "local", name: "a", options: { tail: 5 }, keep: () => true, heartbeatMs: 60_000, checkSseSession: async () => true } as unknown as FollowContext,
+        {
+          req,
+          res,
+          hostId: "local",
+          name: "a",
+          options: { tail: 5 },
+          keep: () => true,
+          heartbeatMs: 60_000,
+          checkSseSession: async () => true,
+        } as unknown as FollowContext,
         file,
       ),
     );
     const url = await listen(app);
-    const request = http.request(url, { method: "GET", headers: { "content-type": "application/json", "content-length": 2 } });
+    const request = http.request(url, {
+      method: "GET",
+      headers: { "content-type": "application/json", "content-length": 2 },
+    });
     request.on("error", () => undefined);
     request.end("{}");
     await until(() => getActiveSseStreamCount("body") === 1, "the stream is open");
@@ -165,7 +186,10 @@ describe("live streams", () => {
   test("AUTHN-004: a session store that does not answer ends the stream", async () => {
     const { sessionStillStored } = await import("../../src/lib/sseGuard");
     const req = { sessionID: "s", sessionStore: { get: () => undefined } } as unknown as Request;
-    const answer = await Promise.race([sessionStillStored(req, 50), new Promise((r) => setTimeout(() => r("no answer"), 1000))]);
+    const answer = await Promise.race([
+      sessionStillStored(req, 50),
+      new Promise((r) => setTimeout(() => r("no answer"), 1000)),
+    ]);
     assert.equal(answer, false);
   });
 });

@@ -40,10 +40,7 @@ export function readStoredTheme(storage?: Pick<Storage, "getItem"> | null): Reso
   }
 }
 
-export function writeStoredTheme(
-  theme: ResolvedTheme,
-  storage?: Pick<Storage, "setItem"> | null,
-): void {
+export function writeStoredTheme(theme: ResolvedTheme, storage?: Pick<Storage, "setItem"> | null): void {
   try {
     const store = storage !== undefined ? storage : getStorage();
     store?.setItem(THEME_STORAGE_KEY, theme);

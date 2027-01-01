@@ -24,18 +24,14 @@ export function validateClientPassword(
   ) {
     return "New password must differ from current password.";
   }
-  if (
-    options?.confirmPassword !== undefined &&
-    newPassword !== options.confirmPassword
-  ) {
+  if (options?.confirmPassword !== undefined && newPassword !== options.confirmPassword) {
     return "New password and confirmation do not match.";
   }
   return null;
 }
 
 export function generateRandomPassword(length = 16): string {
-  const charset =
-    "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_=+";
+  const charset = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_=+";
   const bytes = new Uint32Array(length);
   if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
     window.crypto.getRandomValues(bytes);

@@ -30,7 +30,7 @@ r.get("/:hostId/summary", requireAuth, async (req, res) => {
       return res.status(404).json({ error: message || "Unknown host" });
     }
     const clientMessage =
-      process.env.NODE_ENV === "production" ? "Host summary unavailable" : (message || "summary failed");
+      process.env.NODE_ENV === "production" ? "Host summary unavailable" : message || "summary failed";
     res.status(502).json({ error: clientMessage });
   }
 });

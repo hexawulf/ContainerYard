@@ -12,10 +12,7 @@ const activeStreamsByUser = new Map<string, number>();
  * Reserves an SSE stream slot for the given user key.
  * Returns a release callback when under the per-user limit, or null when the limit is reached.
  */
-export function acquireSseStreamSlot(
-  userKey: string,
-  maxStreams = MAX_SSE_STREAMS_PER_USER
-): (() => void) | null {
+export function acquireSseStreamSlot(userKey: string, maxStreams = MAX_SSE_STREAMS_PER_USER): (() => void) | null {
   const current = activeStreamsByUser.get(userKey) ?? 0;
   if (current >= maxStreams) {
     return null;
@@ -102,7 +99,7 @@ export function sessionStillStored(req: Request, timeoutMs = SESSION_CHECK_TIMEO
  */
 export async function isSseSessionValid(
   req: Request,
-  options?: { requireRole?: "ADMIN" | "VIEWER" }
+  options?: { requireRole?: "ADMIN" | "VIEWER" },
 ): Promise<boolean> {
   const sessionUser = req.session?.user;
   if (!sessionUser?.id) return false;

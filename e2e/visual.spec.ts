@@ -1,10 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import {
-  HOST_ID,
-  NO_ANIMATION_CSS,
-  installVisualEnvironment,
-  installVisualMocks,
-} from "./visualMocks";
+import { HOST_ID, NO_ANIMATION_CSS, installVisualEnvironment, installVisualMocks } from "./visualMocks";
 
 /**
  * B8 visual reference tests. Every screen is rendered against the fixed API
@@ -29,9 +24,7 @@ async function settle(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   await page.addStyleTag({ content: NO_ANIMATION_CSS });
   // Two frames so the no-animation style is applied before the capture.
-  await page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
-  );
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
 async function shot(page: Page, name: string) {
@@ -57,9 +50,7 @@ for (const theme of THEMES) {
       test(`landing ${tag}`, async ({ page }) => {
         await installVisualMocks(page, { signedOut: true });
         await page.goto("/");
-        await expect(
-          page.getByRole("heading", { name: /self-hosted container management/i }).first(),
-        ).toBeVisible();
+        await expect(page.getByRole("heading", { name: /self-hosted container management/i }).first()).toBeVisible();
         await shot(page, `landing-${tag}`);
       });
 
@@ -74,9 +65,9 @@ for (const theme of THEMES) {
         // Two fixed samples, so that the picture has the graphs in it.
         await installVisualMocks(page, { samples: 2 });
         await page.goto("/dashboard");
-        await expect(
-          page.getByTestId("container-list-scroll").locator("tbody tr").first(),
-        ).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId("container-list-scroll").locator("tbody tr").first()).toBeVisible({
+          timeout: 15000,
+        });
         await expect(page.getByTestId("timeline-net")).toBeVisible({ timeout: 15000 });
         await shot(page, `dashboard-${tag}`);
       });
@@ -88,7 +79,10 @@ for (const theme of THEMES) {
         await expect(rows.first()).toBeVisible({ timeout: 15000 });
         // Live tail is off by default, so the drawer shows the fixed log
         // snapshot and needs no stream.
-        await page.getByRole("button", { name: /view logs for/i }).first().click();
+        await page
+          .getByRole("button", { name: /view logs for/i })
+          .first()
+          .click();
         await expect(page.getByText("server listening on :8080").first()).toBeVisible({
           timeout: 15000,
         });
@@ -140,4 +134,3 @@ for (const theme of THEMES) {
     });
   }
 }
-

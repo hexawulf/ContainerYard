@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -10,14 +10,14 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-} from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { ArrowUpRight, Bookmark, BookmarkPlus, Clock, Filter, Link2, Trash2 } from 'lucide-react';
-import { queryClient, apiRequest } from '@/lib/queryClient';
-import { useToast } from '@/hooks/use-toast';
-import type { LogBookmark } from '@shared/schema';
-import { formatRelativeTime } from '@/lib/utils';
-import { buildLogMomentUrl } from '@/lib/logMomentLink';
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { ArrowUpRight, Bookmark, BookmarkPlus, Clock, Filter, Link2, Trash2 } from "lucide-react";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import type { LogBookmark } from "@shared/schema";
+import { formatRelativeTime } from "@/lib/utils";
+import { buildLogMomentUrl } from "@/lib/logMomentLink";
 
 interface LogBookmarksProps {
   hostId?: string;
@@ -27,53 +27,47 @@ interface LogBookmarksProps {
   onJumpTo?: (containerId: string, timestamp: string, filters?: string) => void;
 }
 
-export function LogBookmarks({
-  hostId,
-  containerId,
-  currentTimestamp,
-  currentFilters,
-  onJumpTo,
-}: LogBookmarksProps) {
+export function LogBookmarks({ hostId, containerId, currentTimestamp, currentFilters, onJumpTo }: LogBookmarksProps) {
   const [open, setOpen] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState("");
   const { toast } = useToast();
 
   const { data: bookmarks = [], isLoading } = useQuery<LogBookmark[]>({
-    queryKey: ['/api/bookmarks'],
+    queryKey: ["/api/bookmarks"],
   });
 
   const createMutation = useMutation({
     mutationFn: async (data: { containerId: string; timestamp: string; note?: string; filters?: string }) => {
-      return apiRequest('POST', '/api/bookmarks', data);
+      return apiRequest("POST", "/api/bookmarks", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/bookmarks'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/bookmarks"] });
       toast({
-        title: 'Bookmark saved',
-        description: 'Log moment bookmarked successfully',
+        title: "Bookmark saved",
+        description: "Log moment bookmarked successfully",
       });
       setSaveDialogOpen(false);
-      setNote('');
+      setNote("");
     },
     onError: () => {
       toast({
-        title: 'Error',
-        description: 'Failed to save bookmark',
-        variant: 'destructive',
+        title: "Error",
+        description: "Failed to save bookmark",
+        variant: "destructive",
       });
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
-      return apiRequest('DELETE', `/api/bookmarks/${id}`);
+      return apiRequest("DELETE", `/api/bookmarks/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/bookmarks'] });
+      queryClient.invalidateQueries({ queryKey: ["/api/bookmarks"] });
       toast({
-        title: 'Bookmark deleted',
-        description: 'Bookmark removed successfully',
+        title: "Bookmark deleted",
+        description: "Bookmark removed successfully",
       });
     },
   });
@@ -81,9 +75,9 @@ export function LogBookmarks({
   const handleSaveBookmark = () => {
     if (!containerId || !currentTimestamp) {
       toast({
-        title: 'Cannot save bookmark',
-        description: 'No container or timestamp selected',
-        variant: 'destructive',
+        title: "Cannot save bookmark",
+        description: "No container or timestamp selected",
+        variant: "destructive",
       });
       return;
     }
@@ -111,20 +105,20 @@ export function LogBookmarks({
 
     navigator.clipboard.writeText(deepLink);
     toast({
-      title: 'Link copied',
-      description: 'Deep link copied to clipboard',
+      title: "Link copied",
+      description: "Deep link copied to clipboard",
     });
   };
 
   const formatTimestamp = (ts: string) => {
     try {
       const date = new Date(ts);
-      return date.toLocaleString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
+      return date.toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
       });
     } catch {
       return ts;
@@ -150,11 +144,9 @@ export function LogBookmarks({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Save Log Moment</DialogTitle>
-            <DialogDescription>
-              Bookmark this point in time for easy reference later
-            </DialogDescription>
+            <DialogDescription>Bookmark this point in time for easy reference later</DialogDescription>
           </DialogHeader>
-          
+
           <div className="space-y-4">
             <div className="text-sm">
               <div className="flex items-center gap-2 text-muted-foreground">
@@ -213,18 +205,14 @@ export function LogBookmarks({
         <DialogContent className="max-w-2xl max-h-[80vh]">
           <DialogHeader>
             <DialogTitle>Log Bookmarks</DialogTitle>
-            <DialogDescription>
-              Jump to saved log moments
-            </DialogDescription>
+            <DialogDescription>Jump to saved log moments</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2 overflow-y-auto max-h-[60vh]">
             {isLoading && <div className="text-center text-muted-foreground">Loading...</div>}
-            
+
             {!isLoading && bookmarks.length === 0 && (
-              <div className="text-center text-muted-foreground py-8">
-                No bookmarks saved yet
-              </div>
+              <div className="text-center text-muted-foreground py-8">No bookmarks saved yet</div>
             )}
 
             {bookmarks.map((bookmark) => (
@@ -239,22 +227,18 @@ export function LogBookmarks({
                       <Badge variant="outline" className="text-xs">
                         {bookmark.containerId}
                       </Badge>
-                      <span className="text-xs text-muted-foreground">
-                        {formatTimestamp(bookmark.timestamp)}
-                      </span>
+                      <span className="text-xs text-muted-foreground">{formatTimestamp(bookmark.timestamp)}</span>
                     </div>
-                    
-                    {bookmark.note && (
-                      <p className="text-sm text-muted-foreground mb-2">{bookmark.note}</p>
-                    )}
-                    
+
+                    {bookmark.note && <p className="text-sm text-muted-foreground mb-2">{bookmark.note}</p>}
+
                     {bookmark.filters && (
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
                         <Filter className="h-3 w-3" />
                         {bookmark.filters}
                       </div>
                     )}
-                    
+
                     <div className="text-xs text-muted-foreground mt-1">
                       Saved {formatRelativeTime(bookmark.createdAt)}
                     </div>

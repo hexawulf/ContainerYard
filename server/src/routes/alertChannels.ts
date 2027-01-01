@@ -8,7 +8,7 @@ import { channelConfigForRole } from "../lib/redact";
 import { sendNotification, UnsupportedChannelTypeError } from "../services/notifications";
 import { WebhookBlockedError } from "../lib/safeWebhook";
 import { rateLimitUserKey } from "../lib/rateLimitKey";
-import { isNotFoundError, parseIntParam, webhookConfigError } from "./alertShared";
+import { auditChange, isNotFoundError, parseIntParam, webhookConfigError } from "./alertShared";
 
 const router = Router();
 const patchChannelSchema = insertNotificationChannelSchema.partial();
@@ -76,6 +76,7 @@ router.post("/channels", async (req, res, next) => {
         enabled: result.data.enabled ?? "true",
       },
     });
+    auditChange(res, channel);
     res.status(201).json(channel);
   } catch (error) {
     next(error);
@@ -120,6 +121,7 @@ router.patch("/channels/:id", async (req, res, next) => {
       where: { id },
       data,
     });
+    auditChange(res, channel, data);
     res.json(channel);
   } catch (error) {
     if (isNotFoundError(error)) {
@@ -137,10 +139,18 @@ router.delete("/channels/:id", async (req, res, next) => {
 
     const rules = await prisma.alertRule.findMany({ where: { channelId: id }, select: { name: true }, take: 4 });
     if (rules.length > 0) {
-      const names = rules.slice(0, 3).map((rule) => `"${rule.name}"`).join(", ") + (rules.length > 3 ? " and others" : "");
-      return res.status(409).json({ error: `Alert rules still use this channel: ${names}. Change or delete them first.` });
+      const names =
+        rules
+          .slice(0, 3)
+          .map((rule) => `"${rule.name}"`)
+          .join(", ") + (rules.length > 3 ? " and others" : "");
+      return res
+        .status(409)
+        .json({ error: `Alert rules still use this channel: ${names}. Change or delete them first.` });
     }
+    const channel = await prisma.notificationChannel.findUnique({ where: { id }, select: { id: true, name: true } });
     await prisma.notificationChannel.deleteMany({ where: { id } });
+    if (channel) auditChange(res, channel);
     res.json({ success: true });
   } catch (error) {
     next(error);
@@ -183,9 +193,7 @@ router.post("/channels/:id/test", channelTestRateLimiter, async (req, res, next)
       );
       const isProd = process.env.NODE_ENV === "production";
       const safeDetail =
-        error instanceof WebhookBlockedError || !isProd
-          ? errorMessage(error)
-          : "Delivery failed (check server logs)";
+        error instanceof WebhookBlockedError || !isProd ? errorMessage(error) : "Delivery failed (check server logs)";
       res.status(error instanceof WebhookBlockedError ? 400 : 500).json({
         error: "Failed to send test notification",
         details: safeDetail,

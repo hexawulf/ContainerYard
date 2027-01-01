@@ -6,7 +6,7 @@
 #              that is started again cannot take :latest back.
 #              Usage: scripts/move-tags.sh <repository> <X.Y.Z> <digest> <move latest: true|false>
 # Created: 2026-12-24
-# Modified: 2026-12-24
+# Modified: 2027-01-01
 set -euo pipefail
 
 REPO="$1"
@@ -24,7 +24,7 @@ version_at() {
   local out
   if out="$(docker buildx imagetools inspect "${REPO}:$1" --format '{{json .Image}}' 2>&1)"; then
     jq -er '."linux/amd64".config.Labels["org.opencontainers.image.version"]' <<<"$out"
-  elif ! grep -q 'not found' <<<"$out"; then
+  elif ! grep -qF "${REPO}:$1: not found" <<<"$out"; then
     echo "::error::cannot read ${REPO}:$1: ${out}" >&2
     return 1
   fi

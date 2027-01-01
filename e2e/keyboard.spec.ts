@@ -119,7 +119,8 @@ test.describe("keyboard walk (B8)", () => {
     // The graphs open the logs too: the arrow keys choose a time, Enter opens it.
     await page.getByRole("row", { name: new RegExp(name) }).click();
     const graph = page.getByTestId("timeline-cpu");
-    const samples = () => graph.locator("polyline").evaluateAll((l) => l.reduce((n, e) => n + Number(e.getAttribute("data-samples")), 0));
+    const samples = () =>
+      graph.locator("polyline").evaluateAll((l) => l.reduce((n, e) => n + Number(e.getAttribute("data-samples")), 0));
     await expect.poll(samples, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
     await page.getByTestId("timeline-mem").focus();
     await page.keyboard.press("Shift+Tab");
@@ -158,7 +159,9 @@ test.describe("keyboard walk (B8)", () => {
     await expect(addRule).toBeFocused();
   });
 
-  test("row menu: focus returns to the menu button after a cancelled confirmation and after an action", async ({ page }) => {
+  test("row menu: focus returns to the menu button after a cancelled confirmation and after an action", async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     // No action reaches Docker: the answer comes from the browser, late enough
     // that the button is busy for a moment.
@@ -193,7 +196,10 @@ test.describe("keyboard walk (B8)", () => {
   test("saved searches: focus returns to its button and the log drawer stays open", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard");
-    await page.getByRole("button", { name: /^View logs for / }).first().click();
+    await page
+      .getByRole("button", { name: /^View logs for / })
+      .first()
+      .click();
     const button = page.getByRole("button", { name: "Saved Searches" });
     await button.focus();
     await page.keyboard.press("Enter");
@@ -202,7 +208,9 @@ test.describe("keyboard walk (B8)", () => {
   });
 
   test("user administration: focus returns from the reset and delete dialogs", async ({ page }) => {
-    const viewer = JSON.parse(fs.readFileSync(path.join(__dirname, ".auth", "viewer-creds.json"), "utf8")) as { email: string };
+    const viewer = JSON.parse(fs.readFileSync(path.join(__dirname, ".auth", "viewer-creds.json"), "utf8")) as {
+      email: string;
+    };
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/dashboard");
     await page.getByTestId("button-users").click();
@@ -220,7 +228,11 @@ test.describe("keyboard walk (B8)", () => {
   test("host log viewer: focus returns to the card's button", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.route(/\/api\/hosts\/[^/]+\/logs$/, (route) =>
-      route.fulfill({ json: { logs: [{ name: "sample", title: "Sample Log", kind: "file", path: "/var/log/sample.log", exists: true }] } }),
+      route.fulfill({
+        json: {
+          logs: [{ name: "sample", title: "Sample Log", kind: "file", path: "/var/log/sample.log", exists: true }],
+        },
+      }),
     );
     await page.route(/\/api\/hosts\/[^/]+\/logs\/sample/, (route) => route.fulfill({ json: { content: "one line" } }));
     await page.goto("/hosts/local/logs");
@@ -238,7 +250,9 @@ test.describe("keyboard walk (B8)", () => {
     const fakeId = `sha256:${"b".repeat(64)}`;
     let posted = 0;
     await page.route(/\/api\/hosts\/[^/]+\/images\/dangling$/, (route) =>
-      route.fulfill({ json: { total: 1, images: [{ id: fakeId, createdAt: new Date().toISOString(), size: 1000, uniqueSize: 500 }] } }),
+      route.fulfill({
+        json: { total: 1, images: [{ id: fakeId, createdAt: new Date().toISOString(), size: 1000, uniqueSize: 500 }] },
+      }),
     );
     await page.route(/\/api\/hosts\/[^/]+\/images\/cleanup$/, (route) => {
       posted += 1;

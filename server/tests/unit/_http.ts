@@ -44,7 +44,11 @@ export function appAs(user: TestUser) {
 }
 
 /** Runs `fn` with some methods of an object replaced, and puts them back. */
-export async function withPatched<T extends object>(target: T, patch: Record<string, unknown>, fn: () => Promise<void>): Promise<void> {
+export async function withPatched<T extends object>(
+  target: T,
+  patch: Record<string, unknown>,
+  fn: () => Promise<void>,
+): Promise<void> {
   const record = target as Record<string, unknown>;
   const own = Object.keys(patch).map((k) => [k, Object.hasOwn(record, k), record[k]] as const);
   Object.assign(record, patch);

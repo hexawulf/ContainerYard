@@ -76,7 +76,11 @@ describe("first administrator", () => {
   async function seed(env: Record<string, string>) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cy-seed-"));
     const url = `file:${dir}/app.db`;
-    const options = { cwd: dir, encoding: "utf8" as const, env: { PATH: process.env.PATH, HOME: dir, DATABASE_URL: url, ...env } };
+    const options = {
+      cwd: dir,
+      encoding: "utf8" as const,
+      env: { PATH: process.env.PATH, HOME: dir, DATABASE_URL: url, ...env },
+    };
     const prisma = path.join(root, "node_modules/prisma/build/index.js");
     const schema = path.join(root, "server/prisma/schema.prisma");
     const push = spawnSync(process.execPath, [prisma, "db", "push", "--skip-generate", "--schema", schema], options);
@@ -102,7 +106,10 @@ describe("first administrator", () => {
   });
 
   test("AUTHN-007: the address is stored in lower case, and the log does not show it", async () => {
-    const { status, output, users } = await seed({ ADMIN_EMAIL: "Admin@Example.invalid", ADMIN_PASSWORD: "long-enough-password-1" });
+    const { status, output, users } = await seed({
+      ADMIN_EMAIL: "Admin@Example.invalid",
+      ADMIN_PASSWORD: "long-enough-password-1",
+    });
     assert.equal(status, 0, output);
     assert.equal(users[0].email, "admin@example.invalid");
     assert.doesNotMatch(output, /@/);

@@ -37,7 +37,7 @@ describe("Security Audit Hardening (PR 1)", () => {
         assert.throws(
           () => assertDockerContainerRef(input),
           (err: unknown) => errorInfo(err).status === 400 && /Invalid container id/.test(errorInfo(err).message),
-          `Expected ${JSON.stringify(input)} to be rejected with 400`
+          `Expected ${JSON.stringify(input)} to be rejected with 400`,
         );
       }
     });

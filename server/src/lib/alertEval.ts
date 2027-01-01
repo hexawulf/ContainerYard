@@ -75,10 +75,13 @@ const LOG_PATTERN_MAX_AGE_MS = 10 * 60 * 1000;
  */
 export class LogReadCursor {
   private newest: number;
+  /** Where the last read ended. It counts only once the rules have used its lines. */
+  private readTo: number;
 
   /** startMs: lines up to this time were already looked at, before a restart of the app. */
   constructor(startMs = 0) {
     this.newest = startMs;
+    this.readTo = startMs;
   }
 
   /** Epoch milliseconds to pass as "since" for the next read. */
@@ -88,24 +91,34 @@ export class LogReadCursor {
 
   /**
    * The lines of freshly read log text (each with an RFC3339 timestamp prefix)
-   * that are newer than the cursor, which then moves to the newest of them.
+   * that are newer than the cursor. It moves only with done(), so lines whose
+   * alert could not be stored come again with the next read.
    * Docker's "since" has a resolution of one second, so it returns lines that
    * were already seen. One cursor serves every log rule of a container: read
    * once per check, then count per rule with countMatches.
    */
   takeNew(text: string): string[] {
     const prev = this.newest;
+    this.readTo = prev;
     const fresh: string[] = [];
-    for (const line of text.split("\n").filter((l) => l.trim().length > 0).slice(-LOG_PATTERN_MAX_LINES)) {
+    for (const line of text
+      .split("\n")
+      .filter((l) => l.trim().length > 0)
+      .slice(-LOG_PATTERN_MAX_LINES)) {
       const m = /^(\S+)\s/.exec(line);
       const t = m ? Date.parse(m[1]) : NaN;
       if (Number.isFinite(t)) {
-        if (t > this.newest) this.newest = t;
+        if (t > this.readTo) this.readTo = t;
         if (t <= prev) continue;
       }
       fresh.push(line);
     }
     return fresh;
+  }
+
+  /** The lines of the last read have been used. */
+  done(): void {
+    this.newest = this.readTo;
   }
 }
 

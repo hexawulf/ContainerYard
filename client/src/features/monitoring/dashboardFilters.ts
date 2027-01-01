@@ -95,9 +95,7 @@ export function filterAndSortContainers(
 
   const nameQuery = filters.name.trim().toLowerCase();
   if (nameQuery) {
-    filtered = filtered.filter((container) =>
-      container.name.toLowerCase().includes(nameQuery),
-    );
+    filtered = filtered.filter((container) => container.name.toLowerCase().includes(nameQuery));
   }
 
   if (filters.state !== "all") {
@@ -115,9 +113,7 @@ export function filterAndSortContainers(
 
   const imageQuery = filters.image.trim().toLowerCase();
   if (imageQuery) {
-    filtered = filtered.filter((container) =>
-      container.image.toLowerCase().includes(imageQuery),
-    );
+    filtered = filtered.filter((container) => container.image.toLowerCase().includes(imageQuery));
   }
 
   return [...filtered].sort((a, b) => {
@@ -126,9 +122,7 @@ export function filterAndSortContainers(
 
     switch (sort.field) {
       case "name":
-        return sort.direction === "asc"
-          ? a.name.localeCompare(b.name)
-          : b.name.localeCompare(a.name);
+        return sort.direction === "asc" ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
       case "cpu": {
         const aCpu = aStats?.cpuPercent ?? 0;
         const bCpu = bStats?.cpuPercent ?? 0;

@@ -49,11 +49,8 @@ export function useStatsHistory(
     });
   }, [stats, selectedHostId, selectedContainerId, provider, failedAt]);
 
-  const statsKey =
-    selectedHostId && selectedContainerId
-      ? createHistoryKey(selectedHostId, selectedContainerId)
-      : null;
-  const history = statsKey ? statsHistory[statsKey] ?? [] : [];
+  const statsKey = selectedHostId && selectedContainerId ? createHistoryKey(selectedHostId, selectedContainerId) : null;
+  const history = statsKey ? (statsHistory[statsKey] ?? []) : [];
 
   return { history, statsHistory };
 }
